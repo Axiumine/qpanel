@@ -54,15 +54,16 @@ serve other projects. Tests use a separate `qpanel_test` database on the same se
 
 ## Rules that apply to every task
 
-- **Never commit on `main`.** Branch first — `git switch -c <type>/<slug>` — in every repo; merging
-  into `main` is the owner's decision alone. Commit or push only when asked.
+- **Never commit on `main` directly.** Branch first — `git switch -c <type>/<slug>` — commit there, then
+  merge into `main` locally (`git merge --ff-only`), push `main` and delete the branch. **No pull
+  requests** (owner, 2026-11-25). This holds in every repo.
 - **One logical change = N+1 commits**: one per affected sub-repo, plus one in the parent bumping the
   submodule pointers. Land dependencies first; say which repos you touched.
 - ⚠️ **`git submodule update` leaves sub-repos on a detached HEAD.** Run
   `git submodule foreach 'git switch main'` before editing anything.
-- ⚠️ **`qpanel-common` reaches a consumer only by being published** — privately, to GitHub Packages
-  (`npm.pkg.github.com`), since the repo is private. Bump, changelog, tag, publish, then move each
-  consumer's range. Never `yarn link`, `file:`, `portal:`, `cp` or `rsync` a build into
+- ⚠️ **`qpanel-common` reaches a consumer only by being published** — as the **private** npmjs.org
+  package `@thedoctorweb_agency/qpanel-common`. Bump, changelog, tag, publish, then move each consumer's range.
+  Registry and credentials: §Package registry below. Never `yarn link`, `file:`, `portal:`, `cp` or `rsync` a build into
   a consumer's `node_modules`.
 - **Never lower a coverage or mutation threshold and never remove a gate.** Target is 100% on all four
   coverage metrics and mutation score 100, as in the blueprint. A commit that needs a lower threshold
@@ -82,6 +83,41 @@ serve other projects. Tests use a separate `qpanel_test` database on the same se
   (one row, enforced by a constraint). No user management, no second account, no roles.
 - Commit messages: `<type>(<scope>): <subject>`, types `feat|fix|chore|docs|refactor|ci`. The ported
   `commit-msg` hook rejects `Co-Authored-By` trailers; AI-made commits start with 🤖.
+
+## Package registry (Yarn 4)
+
+- **Each repo commits a `.yarnrc.yml` with exactly three settings**: `nodeLinker: node-modules`,
+  `enableScripts: false`, `enableTelemetry: false`. ⚠️ **No `npmRegistryServer` and no credential in
+  it** — a project-level registry would override every developer's own mirror. Each `.gitignore` carries
+  `.yarn/`, `.pnp.*` and `!.yarnrc.yml`.
+- **Installs go through the LAN proxy `http://yarnproxy.gio.lan:4873` (Verdaccio)**, set machine-wide
+  in `~/.yarnrc.yml` (`npmRegistryServer` + `unsafeHttpWhitelist`), never in a repo. A Yarn 4 lockfile
+  records no registry URL, so the proxy never reaches git.
+- **npm credentials live only in the owner's home rc files** (`~/.yarnrc.yml`, `~/.npmrc`; owner-managed —
+  never read, print or create them) and in the proxy's own config — never in a repo, `env` template or `.env`:
+  - the **proxy** holds a read-only npm token for its npmjs uplink, so it can fetch `@thedoctorweb_agency/qpanel-*`;
+  - the **owner's** `~/.npmrc` holds the granular publish token (allowed to stage and publish) as `//registry.npmjs.org/:_authToken=…`. Only the npm CLI reads it. **Yarn 4 never reads any
+    `.npmrc`**, and no repo ever has one.
+- ⚠️ **Releases are staged, then approved with 2FA**: `yarn upload` =
+  `npm stage publish --registry=https://registry.npmjs.org/`, then the owner approves with
+  `npm stage approve <id> --otp <code>` or on npmjs.com → Staged Packages. Direct `npm publish` with a
+  granular token is removed by npm in January 2027, and trusted publishing (OIDC) does not support
+  self-hosted runners, so this is the path that fits D14. Needs npm ≥ 11.15 (this machine: 12.2.2).
+- ⚠️ **No npm token on GitHub, ever** — no Actions secret, no Dependabot secret (owner, 2026-11-25).
+
+## CI
+
+- ⚠️ **CI runs only on the owner's self-hosted runners, never on GitHub-hosted ones** (owner,
+  2026-11-25). Every job declares `runs-on: [self-hosted, Linux, X64, <label>]` — never `ubuntu-latest`
+  or any other GitHub-hosted image. The runner installs through the LAN proxy with its own Yarn config
+  in its home directory, and reaches the test PostgreSQL and Redis, so CI can run the integration tests.
+- The gates run twice: in the local `pre-commit` / `pre-push` hooks and in CI.
+- Org runners today: `app1-gio-home-github-ci` (home LAN) and `Hetzner-github-ci`. Which custom label
+  pins jobs to a runner that reaches `yarnproxy.gio.lan` is decided in Phase 1.
+- Dependabot, if enabled, must run on the self-hosted runners as well (org setting), or its pull requests
+  cannot resolve `@thedoctorweb_agency/qpanel-common`.
+- **Publishing never goes through the proxy**: `qpanel-common`'s `package.json` pins
+  `"publishConfig": { "access": "restricted", "registry": "https://registry.npmjs.org/" }`.
 
 ## Secrets: the product is a credential vault
 

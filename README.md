@@ -118,6 +118,22 @@ cp envrc .envrc && direnv allow             # then fill .env.shared (DATABASE_UR
 Open `http://127.0.0.1:3141`, paste the setup token from the `qpanel-public-authorization` log, and
 choose the admin email and password.
 
+## Package registry
+
+`@thedoctorweb_agency/qpanel-common` is a private npmjs package. Installs on the LAN go through the Verdaccio proxy
+`http://yarnproxy.gio.lan:4873`; publishing goes straight to npmjs. No registry URL or token is ever
+committed.
+
+| Where | What it holds |
+|---|---|
+| repo `.yarnrc.yml` | `nodeLinker: node-modules`, `enableScripts: false`, `enableTelemetry: false` — nothing else |
+| `~/.yarnrc.yml` (each machine) | `npmRegistryServer: "http://yarnproxy.gio.lan:4873"`, `unsafeHttpWhitelist: [yarnproxy.gio.lan]` |
+| `~/.npmrc` (publishing machine) | `//registry.npmjs.org/:_authToken=<publish token>`, read by `npm stage publish` only; each release is then approved with 2FA (Yarn 4 ignores `.npmrc`) |
+| Verdaccio config | npmjs uplink with a read-only npm token, so the proxy can fetch the private package |
+
+No npm token is stored on GitHub. CI runs only on self-hosted runners on the owner's servers, which install
+through the proxy; the same quality gates also run in the local git hooks.
+
 ## Environment keys
 
 Names only. Values live in `.env` / `.env.shared`, never in git.
