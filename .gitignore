@@ -1,0 +1,26 @@
+# The seven sub-projects are deliberately NOT listed here. Each is its own git
+# repo, tracked by this root as a submodule: the root records a gitlink (a pinned
+# commit SHA) and nothing else. Ignoring those paths would make
+# `git submodule add` refuse them.
+
+/.idea/
+node_modules/
+
+# Secrets never enter this repo. `env` / `envrc` (no dot) are committed
+# placeholder templates and stay tracked.
+.env
+.env.*
+.envrc
+.npmrc
+.yarnrc
+.yarnrc.yml
+.netrc
+*.pem
+*.p12
+*.key
+id_rsa
+id_ed25519
+/secrets/
+
+# Playwright MCP scratch output
+.playwright-mcp/

@@ -1,0 +1,122 @@
+# qPanel
+
+Single-admin back office for a web agency. It keeps the agency's clients, their domains, subdomains and
+services, the datacenters the agency runs in, the database instances there, and every credential needed
+to reach them, across four environments: `development`, `testing`, `staging`, `production`.
+
+**This directory is the parent workspace of several independent git repos, tracked as submodules — work
+from here, not from inside one repo.** The parent pins one commit per sub-repo and nothing more. The
+layout, stack and rules are copied from the reference project
+`/media/nvme/websites/fullstack-marketplace-blueprint` ("the blueprint"); when this file is silent, do
+what the blueprint does and say so.
+
+> **Status (2026-11-25): repos created, no code yet.** The root and its seven sub-repos exist as private
+> repos in the `Axiumine` GitHub org, each holding only a placeholder README. The ports and modules below
+> are the agreed target, not a description of existing code.
+
+## Shape
+
+One tier (`admin`) plus the public surface needed to set it up and log in. Services are split on
+**tier** (who) × **concern** (what), exactly as in the blueprint.
+
+| Repo | Kind | Port | Concern |
+|---|---|---|---|
+| `BEs/qpanel-common` | npm lib | — | DB types, encryption, session/rate-limit helpers, connection-string builders |
+| `BEs/qpanel-db-setup` | migrations | — | PostgreSQL schema, migrations, seed, maintenance CLIs |
+| `BEs/qpanel-public-authorization` | Koa + GraphQL | 4141 | first-run setup, login, email-change confirmation |
+| `BEs/qpanel-admin-authenticated-authorization` | Koa + GraphQL | 4142 | refresh token lifecycle only |
+| `BEs/qpanel-admin-authenticated-resource` | Koa + GraphQL | 4143 | all domain queries/mutations, secret reveal, stats |
+| `BEs/qpanel-authenticated-logout` | Koa + GraphQL | 4144 | logout |
+| `qpanel-admin` | React SPA | 3141 | the only frontend |
+| `nginx/` | folder in the root repo, not a submodule | 443 | edge: TLS, `Secure` cookie rewrite, rate limits |
+
+Remotes: `git@github.com:Axiumine/<repo>.git`, all private; `.gitmodules` uses relative URLs
+(`../qpanel-common.git`) with `branch = main`.
+
+**authorization** = token lifecycle only. **resource** = domain GraphQL. A new domain query or mutation
+goes in `qpanel-admin-authenticated-resource`.
+
+**No Docker, anywhere.** qPanel uses the PostgreSQL and Redis servers the owner has already deployed,
+reached through `DATABASE_URL` and `REDIS_URL`. qPanel gets its own PostgreSQL database and role, and in
+Redis its own logical database or ACL user with every key under the `qpanel:` prefix — the same Redis may
+serve other projects. Tests use a separate `qpanel_test` database on the same server.
+
+## Stack
+
+- Node **26.13.1** (`.nvmrc`), Yarn **4.18.1**, `nodeLinker: node-modules`, ESM (`"type": "module"`, `.mts`).
+- Backend: Koa 3, Apollo Server 5 (`@as-integrations/koa`), graphql 16, `@axiumine/koa-utils` ^9.3
+  (tokens, cookies, error handler, SocketLabs mail), `@node-rs/bcrypt` (14 rounds), `redis` 6.
+- App database: **PostgreSQL** via `pg` + Kysely (snake_case in SQL, camelCase in TS through
+  `CamelCasePlugin`). **Redis** holds sessions, rate-limit counters and one-shot tokens.
+- Frontend: React 19, Vite 8, TypeScript 6 strict, TanStack Router (code route tree) + TanStack Table,
+  urql + `@urql/exchange-auth`, GraphQL Codegen `client-preset`, Tailwind 4 + Radix, react-hook-form + zod.
+- Tests: Vitest 5 (`unit` + `integration` projects), Stryker 10. Lint: ESLint 10 flat config + Prettier.
+
+## Rules that apply to every task
+
+- **Never commit on `main`.** Branch first — `git switch -c <type>/<slug>` — in every repo; merging
+  into `main` is the owner's decision alone. Commit or push only when asked.
+- **One logical change = N+1 commits**: one per affected sub-repo, plus one in the parent bumping the
+  submodule pointers. Land dependencies first; say which repos you touched.
+- ⚠️ **`git submodule update` leaves sub-repos on a detached HEAD.** Run
+  `git submodule foreach 'git switch main'` before editing anything.
+- ⚠️ **`qpanel-common` reaches a consumer only by being published** — privately, to GitHub Packages
+  (`npm.pkg.github.com`), since the repo is private. Bump, changelog, tag, publish, then move each
+  consumer's range. Never `yarn link`, `file:`, `portal:`, `cp` or `rsync` a build into
+  a consumer's `node_modules`.
+- **Never lower a coverage or mutation threshold and never remove a gate.** Target is 100% on all four
+  coverage metrics and mutation score 100, as in the blueprint. A commit that needs a lower threshold
+  needs a test. Never start `yarn test:mutation` by hand — its callers are `pre-push` and CI.
+- **Never read, echo or commit a secret-bearing file** (`.env`, `.env.shared`, `.npmrc`, `.yarnrc.yml`,
+  `*.pem`, the master key file). `env` and `npmrc` without the dot are committed templates. Print key
+  names only: `grep -oE '^[A-Za-z_0-9]+' .env`.
+- **Migrations are immutable** — never edit an applied one, add a new one.
+- **Indentation is two spaces**, no semicolons, single quotes, `printWidth` 129, `trailingComma` none.
+  Shell scripts and git hooks stay tab-indented (`<<-` heredocs).
+- ⚠️ **Everything is English, with no exception** — identifiers, table and column names, GraphQL
+  fields, UI text, routes, comments, fixtures, migrations. The owner writes in Italian; the product
+  does not. Italian domain terms get an English name plus a comment: `pec` (Italian certified email),
+  `sdiCode` (Italian e-invoicing recipient code), `taxCode` (codice fiscale), `vatNumber` (partita IVA).
+  It is `registrar`, not "registar".
+- ⚠️ **There is exactly one admin, and no `role` field anywhere.** The `admin` table is a singleton
+  (one row, enforced by a constraint). No user management, no second account, no roles.
+- Commit messages: `<type>(<scope>): <subject>`, types `feat|fix|chore|docs|refactor|ci`. The ported
+  `commit-msg` hook rejects `Co-Authored-By` trailers; AI-made commits start with 🤖.
+
+## Secrets: the product is a credential vault
+
+Every stored password, API key or connection secret lives in the `secret` table and nowhere else.
+
+- **Envelope encryption in the application**: AES-256-GCM per value, random 96-bit IV, a fresh data key
+  per secret wrapped by the master key (KEK) read from the file at `QPANEL_MASTER_KEY_PATH`. AAD binds
+  the ciphertext to its row id and purpose, so ciphertexts cannot be swapped between rows. Each row
+  stores `key_version`, so the KEK can be rotated with a re-wrap script. Never use `pgcrypto`: the key
+  would travel inside SQL.
+- **No query returns plaintext except `revealSecret(id)`**, which is rate-limited and writes an
+  `audit_event`. List and detail queries return `hasSecret` / masked values only.
+- Plaintext never goes to logs, Sentry, error messages, GraphQL errors or the urql cache; the SPA keeps
+  a revealed value in component state only and drops it on unmount.
+- Losing the master key destroys every secret. Its backup procedure is part of the production phase.
+
+## Auth model (copied from the blueprint)
+
+- Opaque tokens in Redis, not JWT. Access token in memory only, sent as `Authorization: Bearer access:<uuid>`,
+  TTL 30–90 min. Refresh token in a signed httpOnly `SameSite=Strict` cookie (Keygrip, keys wrapped by
+  `KEYGRIP_KEK`), one-shot rotation with a 10 s grace window; session cap 1 day, 30 with "remember me".
+- No CSRF tokens: SameSite=Strict + Apollo `csrfPrevention` + POST-only GraphQL.
+- First run: while the `admin` table is empty, the SPA shows a setup form (email + password). Setup also
+  requires the one-time setup token the server prints at boot, so whoever reaches the URL first cannot
+  claim the instance.
+- Email change: current password → mail via SocketLabs (`@axiumine/koa-utils`) to the new address and a
+  notice to the old one → token stored as SHA-256 in Redis, 24 h TTL → confirm → all sessions end.
+
+## Where to read next
+
+| Topic | File |
+|---|---|
+| what qPanel does, how to run it | [`README.md`](./README.md) |
+| anything this file does not cover | the blueprint's `CLAUDE.md`, `REPO.md` and `docs/` |
+| traps of one specific repo | that repo's own `CLAUDE.md` (created with the repo) |
+
+`docs/architecture.md`, `docs/data-model.md`, `docs/security.md` and `docs/adr/` are created in the
+scaffolding phase; record each decision there as an ADR, the way the blueprint does.

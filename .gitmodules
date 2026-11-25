@@ -1,0 +1,28 @@
+[submodule "BEs/qpanel-common"]
+	path = BEs/qpanel-common
+	url = ../qpanel-common.git
+	branch = main
+[submodule "BEs/qpanel-db-setup"]
+	path = BEs/qpanel-db-setup
+	url = ../qpanel-db-setup.git
+	branch = main
+[submodule "BEs/qpanel-public-authorization"]
+	path = BEs/qpanel-public-authorization
+	url = ../qpanel-public-authorization.git
+	branch = main
+[submodule "BEs/qpanel-admin-authenticated-authorization"]
+	path = BEs/qpanel-admin-authenticated-authorization
+	url = ../qpanel-admin-authenticated-authorization.git
+	branch = main
+[submodule "BEs/qpanel-admin-authenticated-resource"]
+	path = BEs/qpanel-admin-authenticated-resource
+	url = ../qpanel-admin-authenticated-resource.git
+	branch = main
+[submodule "BEs/qpanel-authenticated-logout"]
+	path = BEs/qpanel-authenticated-logout
+	url = ../qpanel-authenticated-logout.git
+	branch = main
+[submodule "qpanel-admin"]
+	path = qpanel-admin
+	url = ../qpanel-admin.git
+	branch = main
