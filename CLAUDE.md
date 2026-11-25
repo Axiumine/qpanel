@@ -37,12 +37,21 @@ Remotes: `git@github.com:Axiumine/<repo>.git`, all private; `.gitmodules` uses r
 goes in `qpanel-admin-authenticated-resource`.
 
 **No Docker for development or production.** qPanel uses the PostgreSQL and Redis servers the owner has
-already deployed, reached through `DATABASE_URL` and `REDIS_URL`. PostgreSQL is
-`postgres.gio.lan:5432` (password auth, TLS offered: connect with `sslmode=require`). qPanel gets its own PostgreSQL database
-and role, and in Redis its own logical database or ACL user with every key under the `qpanel:` prefix —
-the same Redis may serve other projects. Local tests use a separate `qpanel_test` database on the same
-server. **CI is the one exception** (§CI): there, throwaway PostgreSQL and Redis run as Docker service
-containers.
+already deployed. **CI is the one exception** (§CI): there, throwaway PostgreSQL and Redis run as Docker
+service containers.
+
+- **PostgreSQL** — `postgres.gio.lan:5432`, password auth, TLS (`sslmode=require`). Databases `qpanel` and
+  `qpanel_test` (local integration tests), each with a `qpanel` schema. Two roles, created by
+  `BEs/qpanel-db-setup/sql/bootstrap.sql`: `qpanel_migrator` owns every object and is used only by
+  `qpanel-db-setup` (`DATABASE_MIGRATOR_URL`); `qpanel_app` has data access only — no DDL — and is what the
+  services use (`DATABASE_URL`). Never let a service connect as the migrator: the audit log is append-only
+  only because `qpanel_app` owns nothing.
+- **Redis** — a **cluster**, shared with other projects. qPanel is the ACL user `qpanel`, limited to keys and
+  channels `qpanel:*`, created on every node by `BEs/qpanel-db-setup/redis/bootstrap-acl.sh` (ACLs are
+  per node). Connect with node-redis `createCluster` (`REDIS_CLUSTER_NODES`, `REDIS_USERNAME`,
+  `REDIS_PASSWORD`). A cluster has only database 0, and a multi-key command, transaction or Lua script
+  fails with `CROSSSLOT` unless all its keys share a hash tag: keys that move together are written
+  `qpanel:{<group>}:<rest>` (e.g. `qpanel:{family:<id>}:refresh`). Local tests use the prefix `qpanel:test:`.
 
 ## Stack
 
@@ -117,7 +126,9 @@ containers.
   from npmjs. The read-only npm token (granular, read-only, `@thedoctorweb_agency`) lives **on each
   runner host**, in the runner user's home Yarn config (`npmScopes.thedoctorweb_agency`) — not on GitHub.
 - **Test databases in CI are Docker service containers** (`services:` with PostgreSQL and Redis images
-  pinned by digest), started per job and thrown away. Runner hosts need Docker, Node 26.13.1, corepack,
+  pinned by digest), started per job and thrown away. Redis runs there **as a cluster** too, so a missing
+  hash tag fails in CI with `CROSSSLOT` instead of in production. CI runs `sql/bootstrap.sql` with
+  `-v migrator_password=… -v app_password=…` (throwaway values). Runner hosts need Docker, Node 26.13.1, corepack,
   semgrep and trivy.
 - The gates run twice: in the local `pre-commit` / `pre-push` hooks and in CI.
 - Dependabot, if enabled, must run on the self-hosted runners as well (org setting), or its pull requests
