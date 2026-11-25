@@ -111,7 +111,7 @@ git clone --recurse-submodules git@github.com:Axiumine/qpanel.git qPanel
 cd qPanel
 git submodule foreach 'git switch main'
 cp envrc .envrc && direnv allow             # then fill .env.shared (DATABASE_URL, REDIS_URL, ...)
-# on the existing PostgreSQL: create role + databases qpanel and qpanel_test
+# on postgres.gio.lan: create role + databases qpanel and qpanel_test (sslmode=require)
 (cd BEs/qpanel-db-setup && yarn install && yarn key:mint && yarn migrate:up)   # key:mint writes the master key file
 # each service and qpanel-admin: yarn install && yarn dev
 ```

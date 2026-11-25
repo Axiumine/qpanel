@@ -37,7 +37,8 @@ Remotes: `git@github.com:Axiumine/<repo>.git`, all private; `.gitmodules` uses r
 goes in `qpanel-admin-authenticated-resource`.
 
 **No Docker for development or production.** qPanel uses the PostgreSQL and Redis servers the owner has
-already deployed, reached through `DATABASE_URL` and `REDIS_URL`. qPanel gets its own PostgreSQL database
+already deployed, reached through `DATABASE_URL` and `REDIS_URL`. PostgreSQL is
+`postgres.gio.lan:5432` (password auth, TLS offered: connect with `sslmode=require`). qPanel gets its own PostgreSQL database
 and role, and in Redis its own logical database or ACL user with every key under the `qpanel:` prefix —
 the same Redis may serve other projects. Local tests use a separate `qpanel_test` database on the same
 server. **CI is the one exception** (§CI): there, throwaway PostgreSQL and Redis run as Docker service
