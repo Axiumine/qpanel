@@ -112,7 +112,7 @@ cd qPanel
 git submodule foreach 'git switch main'
 cp envrc .envrc && direnv allow             # then fill .env.shared (DATABASE_URL, REDIS_*, ...)
 # once, as PostgreSQL superuser: roles, databases, schema, privileges
-psql "host=postgres.gio.lan port=5432 dbname=postgres user=postgres sslmode=require" -f BEs/qpanel-db-setup/sql/bootstrap.sql
+psql "host=postgres.gio.lan port=5432 dbname=postgres user=postgres sslmode=disable" -f BEs/qpanel-db-setup/sql/bootstrap.sql
 # once: ACL user qpanel on every Redis Cluster node (masters and replicas)
 BEs/qpanel-db-setup/redis/bootstrap-acl.sh <admin-user> <host:port> [<host:port> ...]
 (cd BEs/qpanel-db-setup && yarn install && yarn key:mint && yarn migrate:up)   # key:mint writes the master key file

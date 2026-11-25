@@ -40,7 +40,7 @@ goes in `qpanel-admin-authenticated-resource`.
 already deployed. **CI is the one exception** (§CI): there, throwaway PostgreSQL and Redis run as Docker
 service containers.
 
-- **PostgreSQL** — `postgres.gio.lan:5432`, password auth, TLS (`sslmode=require`). Databases `qpanel` and
+- **PostgreSQL** — `postgres.gio.lan:5432`, password auth (SCRAM), **no TLS** (`sslmode=disable`, owner decision). Databases `qpanel` and
   `qpanel_test` (local integration tests), each with a `qpanel` schema. Two roles, created by
   `BEs/qpanel-db-setup/sql/bootstrap.sql`: `qpanel_migrator` owns every object and is used only by
   `qpanel-db-setup` (`DATABASE_MIGRATOR_URL`); `qpanel_app` has data access only — no DDL — and is what the
