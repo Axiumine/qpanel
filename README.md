@@ -72,7 +72,7 @@ services ──> PostgreSQL (app data, encrypted secrets)   Redis (sessions, rat
 
 No Docker in development or production (CI test databases are the one exception): qPanel runs against
 PostgreSQL and Redis servers that are already deployed. It needs its own
-PostgreSQL database and role, and in Redis its own logical database or ACL user (keys prefixed `qpanel:`).
+PostgreSQL database and roles, and in the Redis Cluster an ACL user limited to keys `qpanel:*`.
 
 ### Stack
 
@@ -110,7 +110,9 @@ Available once the scaffolding phase is done.
 git clone --recurse-submodules git@github.com:Axiumine/qpanel.git qPanel
 cd qPanel
 git submodule foreach 'git switch main'
-cp envrc .envrc && direnv allow             # then fill .env.shared (DATABASE_URL, REDIS_*, ...)
+cp env.shared.example .env.shared             # fill it in: Redis, KEYGRIP_KEK, master key path, DATABASE_URL
+cp envrc .envrc && direnv allow               # loads .env.shared into every shell under the root
+git submodule foreach 'cp -n env.example .env'   # then fill each repo's own keys
 # once, as PostgreSQL superuser: roles, databases, schema, privileges
 psql "host=postgres.gio.lan port=5432 dbname=postgres user=postgres sslmode=disable" -f BEs/qpanel-db-setup/sql/bootstrap.sql
 # once: ACL user qpanel on every Redis Cluster node (masters and replicas)
@@ -141,17 +143,26 @@ PostgreSQL and Redis as Docker service containers. The same quality gates also r
 
 ## Environment keys
 
-Names only. Values live in `.env` / `.env.shared`, never in git.
+Names only. Values live in gitignored files, never in git. Two layers:
 
-| Key | Used by |
-|---|---|
-| `QPANEL_MASTER_KEY_PATH` | resource service, db-setup |
-| `KEYGRIP_KEK` | authorization services, logout |
-| `DATABASE_URL`, `DATABASE_URL_TEST` | services (role `qpanel_app`) |
-| `DATABASE_MIGRATOR_URL`, `DATABASE_MIGRATOR_URL_TEST` | db-setup only (role `qpanel_migrator`) |
-| `REDIS_CLUSTER_NODES`, `REDIS_USERNAME`, `REDIS_PASSWORD` | all services (Redis Cluster, ACL user `qpanel`) |
-| `SOCKETLABS_SERVER_ID`, `SOCKETLABS_SERVER_APIKEY`, `EMAIL_FROM`, `PLATFORM_NAME`, `APP_DOMAIN` | mail |
-| `VITE_GRAPHQL_ENDPOINT_*` | SPA |
+- `.env.shared` at the root, from the committed `env.shared.example`, loaded into every shell by direnv
+  (`envrc`). It holds only the keys whose value is the same in every repo that reads them.
+- `.env` in each repo, from that repo's committed `env.example`. It holds the repo's own keys and lists
+  the shared ones commented out, for processes direnv does not reach (systemd, IDE).
+
+The Redis names are fixed by `@axiumine/koa-utils`, whose session middleware opens its own client.
+
+| Key | Layer | Used by |
+|---|---|---|
+| `REDIS_IS_CLUSTER`, `REDIS_DB1..3_HOST`, `REDIS_DB1..3_PORT`, `REDIS_USERNAME`, `REDIS_PASSWORD`, `REDIS_KEY` | shared | all services, db-setup (Redis Cluster, ACL user `qpanel`, prefix `qpanel:`) |
+| `KEYGRIP_KEK` | shared | public-authorization, admin-authenticated-authorization, logout, db-setup |
+| `QPANEL_MASTER_KEY_PATH` | shared | resource service, db-setup |
+| `DATABASE_URL`, `DATABASE_URL_TEST` | shared | public-authorization, resource service (role `qpanel_app`) |
+| `DATABASE_MIGRATOR_URL`, `DATABASE_MIGRATOR_URL_TEST` | db-setup `.env` only | migrations (role `qpanel_migrator`) |
+| `SOCKETLABS_SERVER_ID`, `SOCKETLABS_SERVER_APIKEY`, `EMAIL_FROM`, `PLATFORM_NAME`, `APP_DOMAIN` | resource `.env` | email change mail |
+| `PORT`, `NODE_ENV`, `DSN`, `QODANA_TOKEN` | each repo | port, mode, Sentry, Qodana |
+| `SEED_DEMO` | db-setup `.env` | demo data |
+| `VITE_GRAPHQL_ENDPOINT_*`, `VITE_SENTRY_*` | SPA `.env` | SPA (public: compiled into the bundle) |
 
 ## License
 

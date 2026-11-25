@@ -48,8 +48,9 @@ service containers.
   only because `qpanel_app` owns nothing.
 - **Redis** — a **cluster**, shared with other projects. qPanel is the ACL user `qpanel`, limited to keys and
   channels `qpanel:*`, created on every node by `BEs/qpanel-db-setup/redis/bootstrap-acl.sh` (ACLs are
-  per node). Connect with node-redis `createCluster` (`REDIS_CLUSTER_NODES`, `REDIS_USERNAME`,
-  `REDIS_PASSWORD`). A cluster has only database 0, and a multi-key command, transaction or Lua script
+  per node). Connect through `@axiumine/koa-utils`' Redis client, whose names are fixed: `REDIS_IS_CLUSTER=1`,
+  three root nodes `REDIS_DB1..3_HOST` / `_PORT`, `REDIS_USERNAME`, `REDIS_PASSWORD`, and `REDIS_KEY=qpanel:`
+  (concatenated as is, so the trailing colon is required). A cluster has only database 0, and a multi-key command, transaction or Lua script
   fails with `CROSSSLOT` unless all its keys share a hash tag: keys that move together are written
   `qpanel:{<group>}:<rest>` (e.g. `qpanel:{family:<id>}:refresh`). Local tests use the prefix `qpanel:test:`.
 
@@ -81,7 +82,8 @@ service containers.
   coverage metrics and mutation score 100, as in the blueprint. A commit that needs a lower threshold
   needs a test. Never start `yarn test:mutation` by hand — its callers are `pre-push` and CI.
 - **Never read, echo or commit a secret-bearing file** (`.env`, `.env.shared`, `.npmrc`, `.yarnrc.yml`,
-  `*.pem`, the master key file). `env` and `npmrc` without the dot are committed templates. Print key
+  `*.pem`, the master key file). `env.example` (one per repo, for `.env`), `env.shared.example` and
+  `envrc` (root, for `.env.shared` and `.envrc`) are the committed templates. Print key
   names only: `grep -oE '^[A-Za-z_0-9]+' .env`.
 - **Migrations are immutable** — never edit an applied one, add a new one.
 - **Indentation is two spaces**, no semicolons, single quotes, `printWidth` 129, `trailingComma` none.
@@ -106,7 +108,7 @@ service containers.
   in `~/.yarnrc.yml` (`npmRegistryServer` + `unsafeHttpWhitelist`), never in a repo. A Yarn 4 lockfile
   records no registry URL, so the proxy never reaches git.
 - **npm credentials live only in the owner's home rc files** (`~/.yarnrc.yml`, `~/.npmrc`; owner-managed —
-  never read, print or create them) and in the proxy's own config — never in a repo, `env` template or `.env`:
+  never read, print or create them) and in the proxy's own config — never in a repo, `env.example` template or `.env`:
   - the **proxy** holds a read-only npm token for its npmjs uplink, so it can fetch `@thedoctorweb_agency/qpanel-*`;
   - the **owner's** `~/.npmrc` holds the granular publish token (allowed to stage and publish) as `//registry.npmjs.org/:_authToken=…`. Only the npm CLI reads it. **Yarn 4 never reads any
     `.npmrc`**, and no repo ever has one.

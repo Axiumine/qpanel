@@ -1,0 +1,38 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# qPanel: the workspace environment layer. COMMITTED TEMPLATE: copy it, do not use it in place.
+#
+#     cp envrc .envrc && direnv allow
+#
+# `.envrc` is gitignored, `envrc` is tracked. It holds no value: it loads `.env.shared` (made from the
+# committed `env.shared.example`), the keys every repo shares.
+#
+# ⚠️ ONE FILE, AT THE WORKSPACE ROOT, AND NO PER-REPO `.envrc`. direnv uses the nearest `.envrc` walking
+# up the filesystem and ignores git boundaries, so this one covers all seven repos. A `.envrc` inside a
+# sub-repo would REPLACE this one for that subtree, not add to it.
+#
+# ⚠️ WHAT WINS. This layer is exported first; dotenv never overwrites an exported variable, so a repo's
+# own `.env` only fills in the keys this layer leaves unset.
+#
+# ⚠️ ONLY SHELLS SEE IT. A systemd unit, a cron job or an IDE run configuration inherits nothing from
+# direnv: give those processes the shared keys through their own mechanism, or uncomment them in that
+# repo's `.env` (each `env.example` lists them at the bottom).
+# ─────────────────────────────────────────────────────────────────────────────
+
+# `set -euo pipefail` for the rest of this file: a failing command aborts the load instead of exporting
+# half a layer.
+strict_env
+
+# Before the existence test on purpose: creating `.env.shared` later then reloads the layer by itself.
+watch_file .env.shared
+
+if [[ -f .env.shared ]]; then
+	dotenv .env.shared
+
+	# Unset every name `.env.shared` left empty, so a blank key cannot shadow a repo's own value.
+	# `tr -d ' \t'`, never `tr -d '[:space:]'`: that class holds the newline and would join every key.
+	while read -r key; do
+		[[ -n ${!key:-} ]] || unset "$key"
+	done < <(grep -oE '^[[:space:]]*[A-Za-z_][A-Za-z_0-9]*' .env.shared | tr -d ' \t' | sort -u)
+else
+	log_status 'no .env.shared: copy env.shared.example to .env.shared and fill it in'
+fi

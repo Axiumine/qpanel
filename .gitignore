@@ -6,8 +6,8 @@
 /.idea/
 node_modules/
 
-# Secrets never enter this repo. `env` / `envrc` (no dot) are committed
-# placeholder templates and stay tracked.
+# Secrets never enter this repo. `env.shared.example` and `envrc` (no dot) are
+# committed placeholder templates and stay tracked.
 .env
 .env.*
 .envrc
