@@ -70,7 +70,8 @@ services ──> PostgreSQL (app data, encrypted secrets)   Redis (sessions, rat
 | `qpanel-admin` | React SPA |
 | `nginx/` | Edge configuration — a folder of this root repo, not a submodule |
 
-No Docker: qPanel runs against PostgreSQL and Redis servers that are already deployed. It needs its own
+No Docker in development or production (CI test databases are the one exception): qPanel runs against
+PostgreSQL and Redis servers that are already deployed. It needs its own
 PostgreSQL database and role, and in Redis its own logical database or ACL user (keys prefixed `qpanel:`).
 
 ### Stack
@@ -131,8 +132,9 @@ committed.
 | `~/.npmrc` (publishing machine) | `//registry.npmjs.org/:_authToken=<publish token>`, read by `npm stage publish` only; each release is then approved with 2FA (Yarn 4 ignores `.npmrc`) |
 | Verdaccio config | npmjs uplink with a read-only npm token, so the proxy can fetch the private package |
 
-No npm token is stored on GitHub. CI runs only on self-hosted runners on the owner's servers, which install
-through the proxy; the same quality gates also run in the local git hooks.
+No npm token is stored on GitHub. CI runs only on self-hosted runners on the owner's servers. They do not use
+the LAN: they install straight from npmjs with a read-only token kept on the runner host, and start their test
+PostgreSQL and Redis as Docker service containers. The same quality gates also run in the local git hooks.
 
 ## Environment keys
 

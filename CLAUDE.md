@@ -36,10 +36,12 @@ Remotes: `git@github.com:Axiumine/<repo>.git`, all private; `.gitmodules` uses r
 **authorization** = token lifecycle only. **resource** = domain GraphQL. A new domain query or mutation
 goes in `qpanel-admin-authenticated-resource`.
 
-**No Docker, anywhere.** qPanel uses the PostgreSQL and Redis servers the owner has already deployed,
-reached through `DATABASE_URL` and `REDIS_URL`. qPanel gets its own PostgreSQL database and role, and in
-Redis its own logical database or ACL user with every key under the `qpanel:` prefix — the same Redis may
-serve other projects. Tests use a separate `qpanel_test` database on the same server.
+**No Docker for development or production.** qPanel uses the PostgreSQL and Redis servers the owner has
+already deployed, reached through `DATABASE_URL` and `REDIS_URL`. qPanel gets its own PostgreSQL database
+and role, and in Redis its own logical database or ACL user with every key under the `qpanel:` prefix —
+the same Redis may serve other projects. Local tests use a separate `qpanel_test` database on the same
+server. **CI is the one exception** (§CI): there, throwaway PostgreSQL and Redis run as Docker service
+containers.
 
 ## Stack
 
@@ -90,7 +92,7 @@ serve other projects. Tests use a separate `qpanel_test` database on the same se
   `enableScripts: false`, `enableTelemetry: false`. ⚠️ **No `npmRegistryServer` and no credential in
   it** — a project-level registry would override every developer's own mirror. Each `.gitignore` carries
   `.yarn/`, `.pnp.*` and `!.yarnrc.yml`.
-- **Installs go through the LAN proxy `http://yarnproxy.gio.lan:4873` (Verdaccio)**, set machine-wide
+- **On developer machines, installs go through the LAN proxy `http://yarnproxy.gio.lan:4873` (Verdaccio)**, set machine-wide
   in `~/.yarnrc.yml` (`npmRegistryServer` + `unsafeHttpWhitelist`), never in a repo. A Yarn 4 lockfile
   records no registry URL, so the proxy never reaches git.
 - **npm credentials live only in the owner's home rc files** (`~/.yarnrc.yml`, `~/.npmrc`; owner-managed —
@@ -108,12 +110,15 @@ serve other projects. Tests use a separate `qpanel_test` database on the same se
 ## CI
 
 - ⚠️ **CI runs only on the owner's self-hosted runners, never on GitHub-hosted ones** (owner,
-  2026-11-25). Every job declares `runs-on: [self-hosted, Linux, X64, <label>]` — never `ubuntu-latest`
-  or any other GitHub-hosted image. The runner installs through the LAN proxy with its own Yarn config
-  in its home directory, and reaches the test PostgreSQL and Redis, so CI can run the integration tests.
+  2026-11-25). Every job declares `runs-on: [self-hosted, Linux, X64]` — never `ubuntu-latest` or any
+  other GitHub-hosted image. Org runners today: `app1-gio-home-github-ci` and `Hetzner-github-ci`.
+- **Runners never use the LAN** (owner, 2026-11-25): no proxy, no LAN database. They install straight
+  from npmjs. The read-only npm token (granular, read-only, `@thedoctorweb_agency`) lives **on each
+  runner host**, in the runner user's home Yarn config (`npmScopes.thedoctorweb_agency`) — not on GitHub.
+- **Test databases in CI are Docker service containers** (`services:` with PostgreSQL and Redis images
+  pinned by digest), started per job and thrown away. Runner hosts need Docker, Node 26.13.1, corepack,
+  semgrep and trivy.
 - The gates run twice: in the local `pre-commit` / `pre-push` hooks and in CI.
-- Org runners today: `app1-gio-home-github-ci` (home LAN) and `Hetzner-github-ci`. Which custom label
-  pins jobs to a runner that reaches `yarnproxy.gio.lan` is decided in Phase 1.
 - Dependabot, if enabled, must run on the self-hosted runners as well (org setting), or its pull requests
   cannot resolve `@thedoctorweb_agency/qpanel-common`.
 - **Publishing never goes through the proxy**: `qpanel-common`'s `package.json` pins
