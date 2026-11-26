@@ -45,7 +45,9 @@ service containers.
   `BEs/qpanel-db-setup/sql/bootstrap.sql`: `qpanel_migrator` owns every object and is used only by
   `qpanel-db-setup` (`DATABASE_MIGRATOR_URL`); `qpanel_app` has data access only — no DDL — and is what the
   services use (`DATABASE_URL`). Never let a service connect as the migrator: the audit log is append-only
-  only because `qpanel_app` owns nothing.
+  only because `qpanel_app` owns nothing. **Staging** has its own database `qpanel_staging` (schema `qpanel`)
+  and its own roles `qpanel_staging_migrator` / `qpanel_staging_app`, created by `sql/bootstrap-staging.sql`;
+  never share a role between staging and production. Guide: `BEs/qpanel-db-setup/docs/postgres.md`.
 - **Redis** — a **cluster**, shared with other projects. qPanel is the ACL user `qpanel`, limited to keys and
   channels `qpanel:*`, created on every node by `BEs/qpanel-db-setup/redis/bootstrap-acl.sh` (ACLs are
   per node). Connect through `@axiumine/koa-utils`' Redis client, whose names are fixed: `REDIS_IS_CLUSTER=1`,
@@ -53,6 +55,8 @@ service containers.
   (concatenated as is, so the trailing colon is required). A cluster has only database 0, and a multi-key command, transaction or Lua script
   fails with `CROSSSLOT` unless all its keys share a hash tag: keys that move together are written
   `qpanel:{<group>}:<rest>` (e.g. `qpanel:{family:<id>}:refresh`). Local tests use the prefix `qpanel:test:`.
+  **Staging** is its own ACL user `qpanel_staging`, keys and channels `qpanel_staging:*`, `REDIS_KEY=qpanel_staging:`
+  (never `qpanel:staging:`, which falls inside production's `qpanel:*`). Guide: `BEs/qpanel-db-setup/docs/redis.md`.
 
 ## Stack
 
