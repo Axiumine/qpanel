@@ -71,8 +71,10 @@ services ──> PostgreSQL (app data, encrypted secrets)   Redis (sessions, rat
 | `nginx/` | Edge configuration — a folder of this root repo, not a submodule |
 
 No Docker in development or production (CI test databases are the one exception): qPanel runs against
-PostgreSQL and Redis servers that are already deployed. It needs its own
-PostgreSQL database and roles, and in the Redis Cluster an ACL user limited to keys `qpanel:*`.
+PostgreSQL and Redis servers that are already deployed. Each environment (`dev` and
+`test` on the development PC, `staging`, `prod`) has its own PostgreSQL database and roles (`qpanel_dev`,
+`qpanel_test`, `qpanel_staging`, `qpanel_prod`), and in the Redis Cluster an ACL user limited to its own
+keys (`qpanel_dev`, which the tests share, `qpanel_staging`, `qpanel_prod`). Guides: `BEs/qpanel-db-setup/docs/postgres.md` and `redis.md`.
 
 ### Stack
 
@@ -110,13 +112,14 @@ Available once the scaffolding phase is done.
 git clone --recurse-submodules git@github.com:Axiumine/qpanel.git qPanel
 cd qPanel
 git submodule foreach 'git switch main'
-cp env.shared.example .env.shared             # fill it in: Redis, KEYGRIP_KEK, master key path, DATABASE_URL
+cp env.shared.example .env.shared             # this PC's values: Redis password, KEYGRIP_KEK, master key path, DATABASE_URL(_TEST)
 cp envrc .envrc && direnv allow               # loads .env.shared into every shell under the root
 git submodule foreach 'cp -n env.example .env'   # then fill each repo's own keys
-# once, as PostgreSQL superuser: roles, databases, schema, privileges
-psql "host=postgres.gio.lan port=5432 dbname=postgres user=postgres sslmode=disable" -f BEs/qpanel-db-setup/sql/bootstrap.sql
-# once: ACL user qpanel on every Redis Cluster node (masters and replicas)
-BEs/qpanel-db-setup/redis/bootstrap-acl.sh <admin-user> <host:port> [<host:port> ...]
+# once per environment, as PostgreSQL superuser: roles, database, schema, privileges (dev and test here)
+psql "host=postgres.gio.lan port=5432 dbname=postgres user=postgres sslmode=disable" -v env=dev -f BEs/qpanel-db-setup/sql/bootstrap.sql
+psql "host=postgres.gio.lan port=5432 dbname=postgres user=postgres sslmode=disable" -v env=test -f BEs/qpanel-db-setup/sql/bootstrap.sql
+# once per environment: its ACL user on every Redis Cluster node (qpanel_dev here)
+BEs/qpanel-db-setup/redis/bootstrap-acl.sh dev <admin-user> <host:port> [<host:port> ...]
 (cd BEs/qpanel-db-setup && yarn install && yarn key:mint && yarn migrate:up)   # key:mint writes the master key file
 # each service and qpanel-admin: yarn install && yarn dev
 ```
@@ -154,11 +157,11 @@ The Redis names are fixed by `@axiumine/koa-utils`, whose session middleware ope
 
 | Key | Layer | Used by |
 |---|---|---|
-| `REDIS_IS_CLUSTER`, `REDIS_DB1..3_HOST`, `REDIS_DB1..3_PORT`, `REDIS_USERNAME`, `REDIS_PASSWORD`, `REDIS_KEY` | shared | all services, db-setup (Redis Cluster, ACL user `qpanel`, prefix `qpanel:`) |
+| `REDIS_IS_CLUSTER`, `REDIS_DB1..3_HOST`, `REDIS_DB1..3_PORT`, `REDIS_USERNAME`, `REDIS_PASSWORD`, `REDIS_KEY` | shared | all services, db-setup (Redis Cluster, ACL user `qpanel_<env>`, prefix `qpanel_<env>:`) |
 | `KEYGRIP_KEK` | shared | public-authorization, admin-authenticated-authorization, logout, db-setup |
 | `QPANEL_MASTER_KEY_PATH` | shared | resource service, db-setup |
-| `DATABASE_URL`, `DATABASE_URL_TEST` | shared | public-authorization, resource service (role `qpanel_app`) |
-| `DATABASE_MIGRATOR_URL`, `DATABASE_MIGRATOR_URL_TEST` | db-setup `.env` only | migrations (role `qpanel_migrator`) |
+| `DATABASE_URL`, `DATABASE_URL_TEST` | shared | public-authorization, resource service (role `qpanel_<env>_app`; `_TEST`: `qpanel_test_app`, this PC only) |
+| `DATABASE_MIGRATOR_URL`, `DATABASE_MIGRATOR_URL_TEST` | db-setup `.env` only | migrations (role `qpanel_<env>_migrator`; `_TEST`: `qpanel_test_migrator`, this PC only) |
 | `SOCKETLABS_SERVER_ID`, `SOCKETLABS_SERVER_APIKEY`, `EMAIL_FROM`, `PLATFORM_NAME`, `APP_DOMAIN` | resource `.env` | email change mail |
 | `PORT`, `NODE_ENV`, `DSN`, `QODANA_TOKEN` | each repo | port, mode, Sentry, Qodana |
 | `SEED_DEMO` | db-setup `.env` | demo data |

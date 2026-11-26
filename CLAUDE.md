@@ -40,23 +40,28 @@ goes in `qpanel-admin-authenticated-resource`.
 already deployed. **CI is the one exception** (§CI): there, throwaway PostgreSQL and Redis run as Docker
 service containers.
 
-- **PostgreSQL** — `postgres.gio.lan:5432`, password auth (SCRAM), **no TLS** (`sslmode=disable`, owner decision). Databases `qpanel` and
-  `qpanel_test` (local integration tests), each with a `qpanel` schema. Two roles, created by
-  `BEs/qpanel-db-setup/sql/bootstrap.sql`: `qpanel_migrator` owns every object and is used only by
-  `qpanel-db-setup` (`DATABASE_MIGRATOR_URL`); `qpanel_app` has data access only — no DDL — and is what the
-  services use (`DATABASE_URL`). Never let a service connect as the migrator: the audit log is append-only
-  only because `qpanel_app` owns nothing. **Staging** has its own database `qpanel_staging` (schema `qpanel`)
-  and its own roles `qpanel_staging_migrator` / `qpanel_staging_app`, created by `sql/bootstrap-staging.sql`;
-  never share a role between staging and production. Guide: `BEs/qpanel-db-setup/docs/postgres.md`.
-- **Redis** — a **cluster**, shared with other projects. qPanel is the ACL user `qpanel`, limited to keys and
-  channels `qpanel:*`, created on every node by `BEs/qpanel-db-setup/redis/bootstrap-acl.sh` (ACLs are
-  per node). Connect through `@axiumine/koa-utils`' Redis client, whose names are fixed: `REDIS_IS_CLUSTER=1`,
-  three root nodes `REDIS_DB1..3_HOST` / `_PORT`, `REDIS_USERNAME`, `REDIS_PASSWORD`, and `REDIS_KEY=qpanel:`
-  (concatenated as is, so the trailing colon is required). A cluster has only database 0, and a multi-key command, transaction or Lua script
+- **Environments of qPanel itself** (owner, 2026-11-26): `dev` and `test` on this PC (the app while it is
+  developed, the integration tests), `staging` (a release, checked before production), `prod`. Every
+  database, role and Redis user ends with its environment (`_dev`, `_test`, `_staging`, `_prod`), and no
+  two environments share a role, a password or a key. Each machine has its own `.env.shared`; the
+  templates are filled with this PC's values and list staging's and production's per key.
+- **PostgreSQL** — `postgres.gio.lan:5432`, password auth (SCRAM), **no TLS** (`sslmode=disable`, owner decision). One database
+  `qpanel_<env>` per environment (`qpanel_dev`, `qpanel_test`, `qpanel_staging`, `qpanel_prod`), each with a
+  `qpanel` schema, and two roles per environment, created by `BEs/qpanel-db-setup/sql/bootstrap.sql -v env=<env>`:
+  `qpanel_<env>_migrator` owns every object and is used only by `qpanel-db-setup` (`DATABASE_MIGRATOR_URL`, and
+  `_TEST` for `qpanel_test`); `qpanel_<env>_app` has data access only — no DDL — and is what the services use
+  (`DATABASE_URL`, `DATABASE_URL_TEST`). Never let a service connect as a migrator: the audit log is append-only
+  only because the app role owns nothing. Guide: `BEs/qpanel-db-setup/docs/postgres.md`.
+- **Redis** — a **cluster**, shared with other projects. Each environment is one ACL user, `qpanel_dev`
+  (this PC: app and tests), `qpanel_staging`, `qpanel_prod`, limited to keys and channels `<user>:*`, created
+  on every node by `BEs/qpanel-db-setup/redis/bootstrap-acl.sh <env>` (ACLs are per node). Connect through
+  `@axiumine/koa-utils`' Redis client, whose names are fixed: `REDIS_IS_CLUSTER=1`, three root nodes
+  `REDIS_DB1..3_HOST` / `_PORT`, `REDIS_USERNAME`, `REDIS_PASSWORD`, and `REDIS_KEY` = the user plus a colon
+  (`qpanel_dev:`; concatenated as is, so the trailing colon is required). Never put one environment's keys
+  under another's prefix. A cluster has only database 0, and a multi-key command, transaction or Lua script
   fails with `CROSSSLOT` unless all its keys share a hash tag: keys that move together are written
-  `qpanel:{<group>}:<rest>` (e.g. `qpanel:{family:<id>}:refresh`). Local tests use the prefix `qpanel:test:`.
-  **Staging** is its own ACL user `qpanel_staging`, keys and channels `qpanel_staging:*`, `REDIS_KEY=qpanel_staging:`
-  (never `qpanel:staging:`, which falls inside production's `qpanel:*`). Guide: `BEs/qpanel-db-setup/docs/redis.md`.
+  `<REDIS_KEY>{<group>}:<rest>` (e.g. `qpanel_prod:{family:<id>}:refresh`). Integration tests add `test:` to the
+  prefix (`qpanel_dev:test:`). Guide: `BEs/qpanel-db-setup/docs/redis.md`.
 
 ## Stack
 
@@ -134,7 +139,7 @@ service containers.
 - **Test databases in CI are Docker service containers** (`services:` with PostgreSQL and Redis images
   pinned by digest), started per job and thrown away. Redis runs there **as a cluster** too, so a missing
   hash tag fails in CI with `CROSSSLOT` instead of in production. CI runs `sql/bootstrap.sql` with
-  `-v migrator_password=… -v app_password=…` (throwaway values). Runner hosts need Docker, Node 26.13.1, corepack,
+  `-v env=test -v migrator_password=… -v app_password=…` (throwaway values). Runner hosts need Docker, Node 26.13.1, corepack,
   semgrep and trivy.
 - The gates run twice: in the local `pre-commit` / `pre-push` hooks and in CI.
 - Dependabot, if enabled, must run on the self-hosted runners as well (org setting), or its pull requests
