@@ -23,7 +23,7 @@ One tier (`admin`) plus the public surface needed to set it up and log in. Servi
 | Repo | Kind | Port | Concern |
 |---|---|---|---|
 | `BEs/qpanel-common` | npm lib | — | DB types, encryption, session/rate-limit helpers, connection-string builders |
-| `BEs/qpanel-db-setup` | migrations | — | PostgreSQL schema, migrations, seed, maintenance CLIs |
+| `BEs/qpanel-db-setup` | migrations, private npm package (ADR-022) | — | PostgreSQL schema, migrations, seed, maintenance CLIs; the services' CI installs it to build `qpanel_test` |
 | `BEs/qpanel-public-authorization` | Koa + GraphQL | 4141 | first-run setup, login, email-change confirmation |
 | `BEs/qpanel-admin-authenticated-authorization` | Koa + GraphQL | 4142 | refresh token lifecycle only |
 | `BEs/qpanel-admin-authenticated-resource` | Koa + GraphQL | 4143 | all domain queries/mutations, secret reveal, stats |
