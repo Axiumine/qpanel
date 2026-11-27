@@ -162,9 +162,17 @@ Every other local tool runs as a native binary: semgrep and trivy included.
   private (`if: !github.event.repository.private`). The org is on GitHub's free plan, which refuses code
   scanning on private repos. There is no Scorecard floor in pre-push (owner, 2026-11-27).
 - **Dependabot is on** (owner, 2026-11-27). It covers GitHub Actions and the public npm packages, the
-  owner approves its pull requests, and every consumer ignores `@thedoctorweb_agency/qpanel-common`. It
-  must run on the self-hosted runners as well (org setting). Before merging one of its pull requests,
-  fetch it and let the local hooks run.
+  owner approves its pull requests, and every consumer ignores `@thedoctorweb_agency/qpanel-common`. Its jobs run on the
+  self-hosted runners too:
+  - Both runners carry the `dependabot` label.
+  - Every repo's Dependabot runner setting is `labeled` / `dependabot` (2026-11-27). A new repo needs the
+    same, through `gh api -X PUT repos/Axiumine/<repo>/dependabot/runner-settings` with
+    `{"runner_type":"labeled","runner_labels":["dependabot"]}`.
+
+  To merge one of its pull requests: fetch it, let the local hooks run, then `git merge --ff-only` and
+  push `main`. If `main` has moved, comment `@dependabot rebase` first.
+- **Fork pull requests** (owner, 2026-11-27): the org requires approval for all external contributors,
+  which takes effect on public repos. Private repos do not run fork pull request workflows at all.
 - **Publishing never goes through the proxy**: `qpanel-common`'s `package.json` pins
   `"publishConfig": { "access": "restricted", "registry": "https://registry.npmjs.org/" }`.
 
