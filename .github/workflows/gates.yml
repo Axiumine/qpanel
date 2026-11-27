@@ -1,0 +1,56 @@
+# The gates of this repository, run on GitHub — the second caller of the self-test
+# gate this repository's .githooks/pre-push runs locally.
+#
+# This repository ships no package: every application is a sub-repo with gates of its
+# own. What it does own are the cross-repo checks under scripts/, and their self-tests
+# are hermetic: each builds a tree under `mktemp -d`, so no submodule is checked out here.
+# That is also why this job cannot check the submodules out at all: they are private, and
+# the default token cannot read a sibling private repository.
+#
+# ⚠️ Every job of every workflow runs on the owner's self-hosted runners and never on a
+# GitHub-hosted image: `runs-on: [self-hosted, Linux, X64]`. This file references no secret.
+#
+# ⚠️ The job id and name `gates` must not be renamed: a branch protection rule, the day
+# the plan allows one, refers to it by that exact string.
+#
+# ⚠️ YAML forbids tabs.
+#
+# ⚠️ Every `uses:` is pinned to a commit SHA, not a tag: a tag is mutable.
+#
+# The pre-push hook's second gate, the nginx suite, is not run here: nginx/ does not exist
+# yet, and when it does its suite needs the edge's own runtime.
+name: Gates
+
+on:
+  push:
+    branches: ['main']
+  pull_request:
+    branches: ['main']
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    name: gates
+    runs-on: [self-hosted, Linux, X64]
+    timeout-minutes: 15
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Gate 1 - cross-repo check self-tests
+        run: |
+          shopt -s nullglob
+          selftests=(scripts/*-selftest.sh)
+          [ "${#selftests[@]}" -gt 0 ]
+          for selftest in "${selftests[@]}"; do
+            "./$selftest"
+          done

@@ -111,7 +111,7 @@ Available once the scaffolding phase is done.
 ```bash
 git clone --recurse-submodules git@github.com:Axiumine/qpanel.git qPanel
 cd qPanel
-git submodule foreach 'git switch main'
+./scripts/bootstrap.sh                        # main in every submodule, git hooks armed in all 8 repos
 cp env.shared.example .env.shared             # this PC's values: Redis password, KEYGRIP_KEK, master key path, DATABASE_URL(_TEST)
 cp envrc .envrc && direnv allow               # loads .env.shared into every shell under the root
 git submodule foreach 'cp -n env.example .env'   # then fill each repo's own keys

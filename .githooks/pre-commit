@@ -1,0 +1,274 @@
+#!/usr/bin/env bash
+# pre-commit — refuse to commit secret files or live secret values.
+#
+# Installed as a per-repo copy (not a symlink: nothing else can move out from
+# under it). Three independent checks — check 0 reads the working tree,
+# checks 1-2 the staged index:
+#   0. a working-tree env line the parsers here disagree on -> block
+#   1. staged PATH looks like a secret file            -> block
+#   2. staged ADDED LINES contain a high-entropy secret -> block
+#
+# Patterns are deliberately narrow enough that the committed `env.example` /
+# `env.shared.example` placeholder templates pass, and a line that is a
+# self-declared placeholder (`KEY=test-…`) is dropped before the value scan.
+# Override a verified false positive with:
+#   git commit --no-verify
+# Before any of them, one guard that is about the commit rather than its
+# content: `main` is not a branch to commit onto.
+#
+# This repo has no package.json, so the secret guard is the whole hook. Its own
+# gate is .githooks/pre-push (the cross-repo self-tests).
+set -uo pipefail
+
+# ---------------------------------------------------------------------------
+# The branch, before anything else.
+#
+# `main` is the checked-out branch in all eight repos by default, and every rule
+# of this workspace says to branch before the first edit of any task. Nothing
+# downstream caught the mistake until this block existed: a commit that lands on
+# `main` passes every gate here, and untangling it afterwards is the one
+# operation a shallow history makes expensive.
+#
+# It cannot fire on an ordinary merge. Git runs this hook for `git commit`
+# only, so an automatic `--no-ff` merge commit never reaches it; the one merge
+# that does is a conflicted one finished by hand, and `MERGE_HEAD` exists at
+# exactly that moment. A detached HEAD — what `git submodule update` leaves
+# behind — has no symbolic ref, so it is not this check's business either.
+#
+# The escape hatch is named rather than `--no-verify`, which would drop the
+# secret guard below along with it. The first commit of a brand-new repo needs
+# it, `git init` having started on `main` with nowhere else to be:
+#   SKIP_MAIN_GUARD=1 git commit
+if [ "$(git symbolic-ref --short HEAD 2> /dev/null || true)" = 'main' ] &&
+	[ ! -f "$(git rev-parse --git-path MERGE_HEAD)" ] &&
+	[ -z "${SKIP_MAIN_GUARD:-}" ]; then
+	printf '\n  ✗ pre-commit: this commit would land on `main`.\n'
+	printf '    Branch first:               git switch -c <type>/<slug>\n'
+	printf '    Deliberate commit on main:  SKIP_MAIN_GUARD=1 git commit\n\n'
+	exit 1
+fi
+
+fail=0
+
+# ---------------------------------------------------------------------------
+# Check 0 — an env value broken across two physical lines.
+#
+# dotenv ends a value at the newline *even inside quotes*, hands back the
+# truncated prefix, and then parses the orphan tail — a bare fragment with no
+# `KEY=` on it — as its own variable named after its first token. Both halves
+# are silent: the service boots, its own suite stays green, and only a peer
+# service that must agree on the value ever notices.
+#
+# Quoting does not prevent it, so the "quote anything with whitespace" convention
+# is not enough and this runs as a gate instead.
+#
+# The second half of the check is a value left UNQUOTED. `KEY=abc def` is
+# `abc def` to dotenv and an `invalid line` to direnv, which then exports none of
+# the shared layer; `KEY=abc#tail` is `abc` to both, silently, because each reads
+# the `#` as the start of a comment. One file, two readers, two answers, and the
+# truncating one says nothing. A pair of quotes settles every case, so an
+# unquoted value holding whitespace or a `#` is blocked here instead of being
+# left to a convention.
+#
+# dotenv does not truncate a wrap inside quotes: it keeps both physical lines as
+# one newline-bearing value, silently wrong rather than short. It truncates an
+# unquoted wrap at the newline, and the orphan tail becomes a variable only when
+# the tail carries an `=` — which base64 padding supplies. direnv refuses a wrap
+# of any kind, quoted or not, and exports nothing at all from that file. So a
+# tail like `kJ3xQ==` is a legal KEY=VALUE line to both readers. Two rules close
+# it: the key must be SCREAMING_SNAKE_CASE, and an unquoted value may not open
+# with the `=` that base64 padding leaves behind.
+#
+# It reads the working tree, not the index, because the file it most needs to
+# see is git-ignored and never staged. Line numbers and key names only: no
+# value is ever printed.
+#
+# The files are `.env`, every `.env.*` (`.env.shared` included) and the two
+# committed templates, `env.example` and `env.shared.example`. `envrc` is a
+# shell script, not KEY=VALUE, and is not read.
+#
+# A deliberate multi-line value (a PEM body, say) would trip this. None exists
+# in qPanel; if one is ever added, `git commit --no-verify`.
+# ---------------------------------------------------------------------------
+env_shape_ok() {
+	local f="$1" n=0 line trimmed val q bad=0
+	while IFS= read -r line || [ -n "$line" ]; do
+		n=$((n + 1))
+		trimmed="${line#"${line%%[![:space:]]*}"}"
+		case "$trimmed" in '' | '#'*) continue ;; esac
+		if [[ ! $trimmed =~ ^[A-Z][A-Z0-9_]*= ]]; then
+			echo "pre-commit: $f:$n is not a SCREAMING_SNAKE KEY=VALUE line — the value above it is cut in two." >&2
+			bad=1
+			continue
+		fi
+		val="${trimmed#*=}"
+		# Trailing whitespace only: both readers drop it, so there is nothing to
+		# disagree about and flagging it would be a false positive on a stray space.
+		val="${val%"${val##*[![:space:]]}"}"
+		q="${val:0:1}"
+		if [ "$q" = '"' ] || [ "$q" = "'" ]; then
+			if [ "${#val}" -lt 2 ] || [ "${val: -1}" != "$q" ]; then
+				echo "pre-commit: $f:$n — ${trimmed%%=*} opens a $q quote that never closes on this line." >&2
+				bad=1
+			fi
+		elif [ -n "$val" ]; then
+			case "$val" in
+			'='*)
+				echo "pre-commit: $f:$n — ${trimmed%%=*} opens its value with =, which is what base64 padding leaves on the tail of a split value." >&2
+				bad=1
+				;;
+			*'#'*)
+				echo "pre-commit: $f:$n — ${trimmed%%=*} is unquoted and holds a #, which both readers cut the value at." >&2
+				bad=1
+				;;
+			*[[:space:]]*)
+				echo "pre-commit: $f:$n — ${trimmed%%=*} is unquoted and holds whitespace, which direnv refuses outright." >&2
+				bad=1
+				;;
+			esac
+		fi
+	done < "$f"
+	return "$bad"
+}
+
+env_shape_fail=0
+for envfile in .env .env.* env.example env.shared.example; do
+	[ -f "$envfile" ] || continue
+	env_shape_ok "$envfile" || env_shape_fail=1
+done
+if [ "$env_shape_fail" -ne 0 ]; then
+	echo 'pre-commit: aborted — an env line above is not read the same way by every reader in this workspace. A' >&2
+	echo '            split value truncates and leaves a junk variable behind; an unquoted value holding' >&2
+	echo '            whitespace or a # is refused by direnv or cut short by dotenv; a tail that reads as its' >&2
+	echo '            own KEY=VALUE line is still a tail. Rejoin it or quote it;' >&2
+	echo '            no value was printed here. The reasoning is in the header of this hook.' >&2
+	exit 1
+fi
+
+# Paths that never belong in git. The `.key` extension is here because qPanel's master key file is one
+# (QPANEL_MASTER_KEY_PATH, kept outside the workspace): the day somebody copies it in, this is the rule
+# that stops `git add`. A rule in one hook is a rule in one repo, which is the drift
+# `./scripts/hooks-drift-check.sh` refuses for these lines, and for the lines below.
+SECRET_PATH='(^|/)(\.env(\..*)?|\.envrc|\.npmrc|\.yarnrc|\.netrc|\.pgpass|id_rsa|id_dsa|id_ecdsa|id_ed25519|credentials\.json|service-account.*\.json)$|\.(pem|key|p12|pfx|jks)$'
+# Anything under a `secrets/` directory, whatever it is called. The directory is git-ignored, so this
+# rule only ever fires on a deliberate `git add -f` — which is exactly the case worth stopping.
+SECRET_PATH+='|(^|/)secrets/'
+# Yarn 4's `.yarnrc.yml` is committed on purpose (exactly nodeLinker, enableScripts and enableTelemetry)
+# and so is let through by path above; its content is refused instead. It is also where a registry
+# credential would go, and where a project-level registry would override every developer's own mirror,
+# so the loop below reads the whole staged file for one of these keys, at any indent, quoted or not.
+YARNRC_CREDENTIAL='^[[:space:]]*["'"'"']?(npmAuthToken|npmAuthIdent|npmPassword|_auth|_authToken|_password|npmRegistryServer|unsafeHttpWhitelist)["'"'"']?[[:space:]]*:'
+
+# Vendored secret-scanner rulesets legitimately contain example secret patterns.
+SKIP_PATH='(^|/)(semgrep/vendor|gitleaks|trufflehog)/'
+
+# High-entropy formats only. A placeholder (npm_xxxx, all-x, <password>, ${VAR}, empty) must
+# never match, or the guard gets disabled by the first false positive.
+SECRET_VALUE='npm_[A-Za-z0-9]{36}'
+SECRET_VALUE+='|_authToken[[:space:]]*=[[:space:]]*["'"'"']?([0-9a-f]{8}-[0-9a-f]{4}-|ey[A-Za-z0-9_-]{10,}\.)'
+SECRET_VALUE+='|-----BEGIN [A-Z ]*PRIVATE KEY-----'
+SECRET_VALUE+='|KEYGRIP_KEY_[12][[:space:]]*=[[:space:]]*"[^x"]{40}'
+# The Keygrip KEK, matched on its exact shape rather than on entropy: base64 of 32 bytes is 44 chars and
+# always ends in '='. No `env.shared.example` placeholder has that shape — it is empty — so the rule
+# cannot fire on one, and a real key cannot slip past by starting with an 'x' the way the [^x] rules
+# above allow.
+SECRET_VALUE+='|KEYGRIP_KEK[[:space:]]*=[[:space:]]*"?[A-Za-z0-9+/]{43}='
+# dotenv style: KEY=<16+ chars>, at line start (a leading + from the diff is stripped first). A value
+# that opens with $ (a reference), x (the x-filled placeholder) or < (<password>) is a placeholder.
+SECRET_VALUE+='|^[[:space:]]*(QODANA_TOKEN|SOCKETLABS_SERVER_APIKEY|SOCKETLABS_SERVER_ID|REDIS_PASSWORD|KEYGRIP_KEK|PGPASSWORD|NPM_TOKEN)=[^$x<[:space:]][^[:space:]]{15,}'
+# The four connection-URL keys, on their own rule: a documented placeholder URL carries `<password>` in
+# the middle of a long value, so the value is refused only when it runs to the end of the line with no `<`.
+SECRET_VALUE+='|^[[:space:]]*(DATABASE_URL|DATABASE_URL_TEST|DATABASE_MIGRATOR_URL|DATABASE_MIGRATOR_URL_TEST)=["'"'"']?[^$x<"'"'"'[:space:]][^<[:space:]]{15,}$'
+# code style: KEY = "<16+ chars>" — a quoted literal, never process.env.KEY
+SECRET_VALUE+='|(QODANA_TOKEN|SOCKETLABS_SERVER_APIKEY|SOCKETLABS_SERVER_ID|REDIS_PASSWORD|KEYGRIP_KEK|PGPASSWORD|NPM_TOKEN)[[:space:]]*[:=][[:space:]]*["'"'"'][^$x<"'"'"'][^"'"'"']{15,}["'"'"']'
+# A connection URL with a password in its userinfo: `postgres://user:<password>@host`. Three things
+# keep it from firing on documentation: the password may not open with `$` (a reference), `<` (the
+# `<password>` placeholder) or `x` (the x-filled one), and it must run 10 characters or more.
+SECRET_VALUE+='|postgres(ql)?://[^:/[:space:]]+:[^$<x@[:space:]][^@[:space:]]{9,}@'
+# Redis: the user part may be empty (`redis://:password@host`), the rest is the same rule.
+SECRET_VALUE+='|rediss?://[^:@/[:space:]]*:[^$<x@[:space:]][^@[:space:]]{9,}@'
+# A Redis ACL user given a plaintext password: `ACL SETUSER <user> … ><password>` (or the aclfile form
+# `user <name> on >password …`). `>` opens a plaintext password and `#` a SHA-256 hash, which is what
+# bootstrap-acl.sh sends; the hash is not a secret. The password may not open with `$`, `<` or `x`.
+SECRET_VALUE+='|(ACL[[:space:]]+SETUSER|^[[:space:]]*user[[:space:]]).*[[:space:]]>[^$<x[:space:]][^[:space:]]{7,}'
+# psql handed a role password as a variable on its command line: `psql … -v migrator_password=<value>`
+# (qpanel-db-setup/sql/bootstrap.sql reads migrator_password and app_password). A value that is a
+# reference (`"$VAR"`), a `<placeholder>` or x-filled is not a credential; 12 characters or more is.
+SECRET_VALUE+='|-v[[:space:]]+(migrator|app)_password=["'"'"']?[^$<x"'"'"'[:space:]][^[:space:]"'"'"']{11,}'
+# A credential handed to a command line as a flag - `mysql --password=…`, `tool -password <the value>`.
+# No rule above can see one: there is no `KEY=` at the start of the line, no quoted assignment and no
+# URI. Three things keep it from firing on prose: the flag has to open its own word, so `reset-password
+# material` in a comment is not a match; the value may not start with `$`, `x` or `<`, the three
+# placeholder shapes written in these repos; and it must run 12 characters or more.
+SECRET_VALUE+='|(^|[[:space:]])-{1,2}(password|passwd|pwd|pass)[[:space:]=]+["'"'"']?[^$x<"'"'"'[:space:]][^[:space:]"'"'"']{11,}'
+# redis.conf style: a `requirepass` or `masterauth` directive. There is no KEY= to match on and no
+# fixed shape to the value, so the floor is the same 15 characters the dotenv rule uses, with the same
+# first-character-not-x placeholder escape.
+# Anchored at the line start: `requirepass` inside a sentence or a backticked word cannot trip it.
+SECRET_VALUE+='|^[[:space:]]*(requirepass|masterauth)[[:space:]]+[^$x[:space:]][^[:space:]]{14,}'
+# credential URL: `https://<userinfo>@host`, which is the shape of a Sentry/Bugsink DSN.
+# `DSN` cannot join the key list above — the committed `env.example` assigns one there, so a
+# key-name rule would block the template itself. What separates the two is the userinfo: the
+# placeholder is 14 `x`, a real key is 32+ hex. Hence first-char-not-x plus a 20-char floor.
+SECRET_VALUE+='|https://[^$x:@/[:space:]"][^:@/[:space:]"]{19,}@'
+
+# Declared-placeholder lines, dropped before the value scan: a whole line whose *only*
+# content is `KEY=test-…` / `KEY: 'throwaway-…'` (test fixtures in vitest.config.mts, throwaway CI values
+# in the workflows). Anchored at both ends on purpose — it can never whitelist a secret that merely
+# appears somewhere inside a URI, an object literal or a longer expression, only a line that is itself a
+# self-declared placeholder assignment.
+PLACEHOLDER='^[[:space:]]*[A-Za-z_][A-Za-z_0-9]*[[:space:]]*[:=][[:space:]]*'
+PLACEHOLDER+='["'"'"']?(test|dummy|fake|sample|example|placeholder|changeme|throwaway|your[-_])[A-Za-z_0-9:/.-]*["'"'"']?,?[[:space:]]*$'
+# The same, for a whole-line connection-URL assignment whose password is a declared placeholder: a
+# `DATABASE_URL_TEST` whose userinfo reads `qpanel_test_app`, a colon, then a `throwaway-` word.
+PLACEHOLDER+='|^[[:space:]]*[A-Za-z_][A-Za-z_0-9]*[[:space:]]*[:=][[:space:]]*["'"'"']?(postgres(ql)?|rediss?)://[A-Za-z0-9_.-]*:(test|dummy|fake|sample|example|placeholder|changeme|throwaway)[A-Za-z_0-9.-]*@[^[:space:]"'"'"']*["'"'"']?,?[[:space:]]*$'
+
+# The `|| true` below absorbs grep's no-match exit 1 — it must not also absorb git's. A failed
+# `git diff` yields an empty list, and an empty list is exactly what "nothing staged" looks like:
+# the two loops would then scan nothing and the commit would pass by having read no files at all.
+# So git's status is taken on its own line, before grep can hide it.
+if ! all_staged="$(git diff --cached --name-only --diff-filter=ACMR)"; then
+	echo 'pre-commit: `git diff --cached` failed — refusing to commit rather than scan nothing.' >&2
+	exit 1
+fi
+staged=$(printf '%s\n' "$all_staged" | grep -Ev "$SKIP_PATH" || true)
+
+while IFS= read -r f; do
+	[ -n "$f" ] || continue
+	if printf '%s\n' "$f" | grep -Eq "$SECRET_PATH"; then
+		echo "pre-commit: refusing to commit secret file: $f" >&2
+		fail=1
+	fi
+done <<< "$staged"
+
+# The staged blob, whole file: a credential on a line this commit did not touch is still in the commit.
+# Read into a variable and matched with a here-string, not piped into `grep -q` — the pipe would die of
+# SIGPIPE under `pipefail` and a failed `git show` would read as "no credential"; here it fails closed.
+while IFS= read -r f; do
+	[ -n "$f" ] || continue
+	[ "${f##*/}" = '.yarnrc.yml' ] || continue
+	if ! yarnrc_blob="$(git show ":$f")"; then
+		echo "pre-commit: refusing $f: could not read the staged blob to check it for a registry credential." >&2
+		fail=1
+	elif grep -Eq "$YARNRC_CREDENTIAL" <<< "$yarnrc_blob"; then
+		echo "pre-commit: refusing $f: it carries a registry credential or registry override key (npmAuthToken, npmAuthIdent, npmPassword, _auth…, npmRegistryServer, unsafeHttpWhitelist). Those belong in ~/.yarnrc.yml, never in the repository." >&2
+		fail=1
+	fi
+done <<< "$staged"
+
+while IFS= read -r f; do
+	[ -n "$f" ] || continue
+	# Added lines only, with the diff's leading '+' stripped so ^-anchors work.
+	if git diff --cached -U0 --diff-filter=ACMR -- "$f" | sed -n 's/^+//p' | grep -Eiv "$PLACEHOLDER" | grep -Eq "$SECRET_VALUE"; then
+		echo "pre-commit: $f adds what looks like a live secret value." >&2
+		fail=1
+	fi
+done <<< "$staged"
+
+if [ "$fail" -ne 0 ]; then
+	echo 'pre-commit: aborted. Secrets belong in .env / .env.shared (git-ignored); commit only the `env.example` and `env.shared.example` placeholder templates.' >&2
+	echo 'pre-commit: if this is genuinely a placeholder, re-run with: git commit --no-verify' >&2
+	exit 1
+fi
+
+exit 0

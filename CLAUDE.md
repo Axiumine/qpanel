@@ -37,8 +37,12 @@ Remotes: `git@github.com:Axiumine/<repo>.git`, all private; `.gitmodules` uses r
 goes in `qpanel-admin-authenticated-resource`.
 
 **No Docker for development or production.** qPanel uses the PostgreSQL and Redis servers the owner has
-already deployed. **CI is the one exception** (§CI): there, throwaway PostgreSQL and Redis run as Docker
-service containers.
+already deployed. There are two exceptions:
+- **CI** (§CI): throwaway PostgreSQL and Redis run as Docker containers, inside CI jobs on the
+  self-hosted runners.
+- **The Qodana gate** of the local hooks runs its `jetbrains/qodana-js` image (owner, 2026-11-27).
+
+Every other local tool runs as a native binary: semgrep and trivy included.
 
 - **Environments of qPanel itself** (owner, 2026-11-26): `dev` and `test` on this PC (the app while it is
   developed, the integration tests), `staging` (a release, checked before production), `prod`. Every
@@ -78,7 +82,8 @@ service containers.
 
 - **Never commit on `main` directly.** Branch first — `git switch -c <type>/<slug>` — commit there, then
   merge into `main` locally (`git merge --ff-only`), push `main` and delete the branch. **No pull
-  requests** (owner, 2026-11-25). This holds in every repo.
+  requests of our own** (owner, 2026-11-25). This holds in every repo. Pull requests from Dependabot,
+  or from outside contributors if a repo goes public, are approved by the owner (2026-11-27).
 - **One logical change = N+1 commits**: one per affected sub-repo, plus one in the parent bumping the
   submodule pointers. Land dependencies first; say which repos you touched.
 - ⚠️ **`git submodule update` leaves sub-repos on a detached HEAD.** Run
@@ -141,9 +146,24 @@ service containers.
   hash tag fails in CI with `CROSSSLOT` instead of in production. CI runs `sql/bootstrap.sql` with
   `-v env=test -v migrator_password=… -v app_password=…` (throwaway values). Runner hosts need Docker, Node 26.13.1, corepack,
   semgrep and trivy.
-- The gates run twice: in the local `pre-commit` / `pre-push` hooks and in CI.
-- Dependabot, if enabled, must run on the self-hosted runners as well (org setting), or its pull requests
-  cannot resolve `@thedoctorweb_agency/qpanel-common`.
+- The gates run twice: in the local `pre-commit` / `pre-push` hooks (`.githooks/` in every repo) and in
+  `.github/workflows/gates.yml`. Ported from the blueprint on 2026-11-27.
+  - ⚠️ **Arm the hooks with `./scripts/bootstrap.sh`** after every clone. `core.hooksPath` is local git
+    config, and an unarmed repo runs no hook at all.
+  - Until a repo has a `package.json`, its hooks and `gates.yml` run only the secret guard and skip the
+    package gates with a notice. The day `package.json` lands, every gate it declares is mandatory.
+  - `qpanel-db-setup`'s `gates.yml` already proves `sql/bootstrap.sql`, twice, against PostgreSQL
+    16.16, and `redis/bootstrap-acl.sh` against a 3-master Redis 8.10.3 cluster.
+  - The root's pre-push runs `scripts/*-selftest.sh` and `scripts/hooks-drift-check.sh`.
+    `commit-msg` and the secret-guard rule lines must stay byte-identical in all 8 repos, and the four
+    services share one pair of hooks.
+- **CodeQL and OpenSSF Scorecard** (`codeql.yml`, `scorecard.yml`) skip every job while a repo is
+  private (`if: !github.event.repository.private`). The org is on GitHub's free plan, which refuses code
+  scanning on private repos. There is no Scorecard floor in pre-push (owner, 2026-11-27).
+- **Dependabot is on** (owner, 2026-11-27). It covers GitHub Actions and the public npm packages, the
+  owner approves its pull requests, and every consumer ignores `@thedoctorweb_agency/qpanel-common`. It
+  must run on the self-hosted runners as well (org setting). Before merging one of its pull requests,
+  fetch it and let the local hooks run.
 - **Publishing never goes through the proxy**: `qpanel-common`'s `package.json` pins
   `"publishConfig": { "access": "restricted", "registry": "https://registry.npmjs.org/" }`.
 

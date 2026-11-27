@@ -1,0 +1,212 @@
+#!/usr/bin/env bash
+#
+# Proves `./scripts/hooks-drift-check.sh` in every direction, against a workspace this file builds —
+# because a check that has only ever been run on a tree where every hook already agrees is
+# indistinguishable from one that prints "no drift" unconditionally.
+#
+#   ./scripts/hooks-drift-check-selftest.sh
+#
+# ⚠️ **Nothing here touches this workspace.** The fixture is a `mktemp -d` tree: a root and the seven
+# submodules, each a throwaway `git init` repo with its three hooks `git add`ed at mode 100755, the
+# check is pointed at it with HOOKS_DRIFT_CHECK_ROOT, and the tree is removed on exit. The hook files are
+# small stand-ins: the check reads the five rule lines of `pre-commit` and compares the others byte for
+# byte, so a stand-in exercises exactly what a real hook would.
+
+set -uo pipefail
+
+CHECK="$(cd "$(dirname "$0")" && pwd)/hooks-drift-check.sh"
+FIXTURES=$(mktemp -d) && trap 'rm -rf "$FIXTURES"' EXIT
+
+FAILED=0
+PASSED=0
+
+pass() {
+	printf '  ✓ %s\n' "$1"
+	PASSED=$((PASSED + 1))
+}
+
+fail() {
+	printf '  ✗ %s\n' "$1"
+	FAILED=1
+}
+
+SERVICES=(
+	BEs/qpanel-public-authorization
+	BEs/qpanel-admin-authenticated-authorization
+	BEs/qpanel-admin-authenticated-resource
+	BEs/qpanel-authenticated-logout
+)
+OTHERS=(BEs/qpanel-common BEs/qpanel-db-setup qpanel-admin)
+SUBS=("${SERVICES[@]}" "${OTHERS[@]}")
+RULE_NAMES=(SECRET_PATH SECRET_VALUE YARNRC_CREDENTIAL PLACEHOLDER SKIP_PATH)
+
+# One stand-in hook text per kind. The rule lines are what the check reads out of `pre-commit`.
+write_hooks() {
+	local dir="$1"
+	mkdir -p "$dir/.githooks"
+	printf '#!/usr/bin/env bash\n# commit-msg stand-in\nexit 0\n' > "$dir/.githooks/commit-msg"
+	{
+		printf '#!/usr/bin/env bash\n# pre-commit stand-in\n'
+		printf "SECRET_PATH='(^|/)\\\\.env\$'\n"
+		printf "SECRET_PATH+='|(^|/)secrets/'\n"
+		printf "YARNRC_CREDENTIAL='^npmAuthToken:'\n"
+		printf "SKIP_PATH='(^|/)semgrep/vendor/'\n"
+		printf "SECRET_VALUE='npm_[A-Za-z0-9]{36}'\n"
+		printf "SECRET_VALUE+='|-----BEGIN [A-Z ]*PRIVATE KEY-----'\n"
+		printf "PLACEHOLDER='^KEY=test'\n"
+		printf 'exit 0\n'
+	} > "$dir/.githooks/pre-commit"
+	printf '#!/usr/bin/env bash\n# pre-push stand-in\nexit 0\n' > "$dir/.githooks/pre-push"
+	chmod +x "$dir/.githooks/"*
+}
+
+# $1 = "unindexed" leaves the hooks out of the git index; anything else `git add`s them.
+build() {
+	rm -rf "${FIXTURES:?}"/* "${FIXTURES:?}"/.gitmodules
+	local repo
+	for repo in . "${SUBS[@]}"; do
+		mkdir -p "$FIXTURES/$repo"
+		write_hooks "$FIXTURES/$repo"
+		git -C "$FIXTURES/$repo" init -q
+		[ "${1:-}" = unindexed ] || git -C "$FIXTURES/$repo" add .githooks
+	done
+	{
+		for repo in "${SUBS[@]}"; do
+			printf '[submodule "%s"]\n\tpath = %s\n\turl = ../%s.git\n' "${repo##*/}" "$repo" "${repo##*/}"
+		done
+	} > "$FIXTURES/.gitmodules"
+}
+
+run() {
+	HOOKS_DRIFT_CHECK_ROOT="$FIXTURES" "$CHECK" > "$FIXTURES/out.txt" 2>&1
+	printf '%d' "$?"
+}
+
+# $1 = expected exit status, $2 = text the output must hold, $3 = what the case proves.
+expect() {
+	local want="$1" text="$2" what="$3" status
+	status=$(run)
+	if [ "$status" = "$want" ] && grep -qF -- "$text" "$FIXTURES/out.txt"; then
+		pass "$what"
+	else
+		fail "$what (exit $status, wanted $want, and the output to hold: $text)"
+		sed 's/^/        /' "$FIXTURES/out.txt"
+	fi
+}
+
+printf '\nhooks-drift-check, every direction\n\n'
+
+# 1. Eight repos that agree.
+build
+expect 0 'no drift' 'a workspace whose hooks agree passes'
+
+# 2. The same workspace with its hooks not indexed yet — the state of a tree whose hooks are written and
+#    not yet committed. The working-tree bit stands in for the index mode, and the output says so.
+build unindexed
+expect 0 'are not in a git index yet' 'hooks not yet in the index pass on their working-tree bit, and say so'
+
+# 3. commit-msg, edited in one repo.
+build
+printf '# drift\n' >> "$FIXTURES/BEs/qpanel-common/.githooks/commit-msg"
+expect 1 'BEs/qpanel-common — .githooks/commit-msg differs' 'a commit-msg that is not the root'"'"'s fails'
+
+# 4. Each rule line, changed in a repo that is not a service. One case per name, so a name the check
+#    forgot to read cannot pass.
+for name in "${RULE_NAMES[@]}"; do
+	build
+	sed -i "0,/^$name/ s/^\\($name+\\?='\\)/\\1x/" "$FIXTURES/BEs/qpanel-db-setup/.githooks/pre-commit"
+	expect 1 "BEs/qpanel-db-setup — $name differs" "a changed $name line fails, and is named"
+done
+
+# 5. A rule line deleted outright.
+build
+sed -i '/^SKIP_PATH/d' "$FIXTURES/qpanel-admin/.githooks/pre-commit"
+expect 1 'qpanel-admin — SKIP_PATH differs' 'a rule line deleted from a repo fails'
+
+# 6. A rule line appended twice, then the file reordered: same lines, different order.
+build
+{
+	grep -v '^SKIP_PATH' "$FIXTURES/BEs/qpanel-common/.githooks/pre-commit" | head -n 2
+	grep '^SKIP_PATH' "$FIXTURES/BEs/qpanel-common/.githooks/pre-commit"
+	grep -v '^SKIP_PATH' "$FIXTURES/BEs/qpanel-common/.githooks/pre-commit" | tail -n +3
+} > "$FIXTURES/BEs/qpanel-common/.githooks/pre-commit.new"
+mv "$FIXTURES/BEs/qpanel-common/.githooks/pre-commit.new" "$FIXTURES/BEs/qpanel-common/.githooks/pre-commit"
+chmod +x "$FIXTURES/BEs/qpanel-common/.githooks/pre-commit"
+git -C "$FIXTURES/BEs/qpanel-common" add .githooks
+expect 1 'not in the root'"'"'s order' 'the same rule lines in another order fail'
+
+# 7. A service whose pre-commit differs from its siblings.
+build
+printf '# drift\n' >> "$FIXTURES/BEs/qpanel-authenticated-logout/.githooks/pre-commit"
+expect 1 'BEs/qpanel-authenticated-logout — .githooks/pre-commit differs from' 'a service pre-commit that differs from its siblings fails'
+
+# 8. The same for pre-push — the file the rule lines do not cover.
+build
+printf '# drift\n' >> "$FIXTURES/BEs/qpanel-admin-authenticated-resource/.githooks/pre-push"
+expect 1 'BEs/qpanel-admin-authenticated-resource — .githooks/pre-push differs from' 'a service pre-push that differs from its siblings fails'
+
+# 9. Non-service repos MAY differ from each other: the lib and the SPA have their own gates. This is the
+#    case that says the service rule is not a rule about every repo.
+build
+printf '# the lib has a contract gate the others do not\n' >> "$FIXTURES/BEs/qpanel-common/.githooks/pre-push"
+printf '# the SPA has codegen the others do not\n' >> "$FIXTURES/qpanel-admin/.githooks/pre-push"
+expect 0 'no drift' 'a pre-push that differs outside the four services is not drift'
+
+# 10. A hook that is not executable in the working tree: git would skip it with a hint.
+build
+chmod -x "$FIXTURES/BEs/qpanel-public-authorization/.githooks/pre-push"
+expect 1 'BEs/qpanel-public-authorization — .githooks/pre-push is not executable in the working tree' 'a non-executable hook file fails'
+
+# 11. A hook recorded as 100644 in the index, working tree still executable: the commit would carry
+#     the wrong mode to every clone.
+build
+git -C "$FIXTURES/qpanel-admin" update-index --chmod=-x .githooks/pre-commit
+expect 1 'qpanel-admin — .githooks/pre-commit is mode 100644 in the git index, not 100755' 'a hook indexed as 100644 fails'
+
+# 12. The root's own hook, not executable.
+build
+chmod -x "$FIXTURES/.githooks/pre-push"
+expect 1 '. (root) — .githooks/pre-push is not executable' 'the root'"'"'s own hook is checked too'
+
+# 13. A hook that is not there at all.
+build
+rm -f "$FIXTURES/BEs/qpanel-db-setup/.githooks/pre-push"
+git -C "$FIXTURES/BEs/qpanel-db-setup" rm -q --cached .githooks/pre-push 2> /dev/null
+expect 1 'BEs/qpanel-db-setup — .githooks/pre-push is missing' 'a missing hook fails'
+
+# 14. A repo with no hooks at all, the state a freshly created submodule is in.
+build
+rm -rf "$FIXTURES/BEs/qpanel-common/.githooks"
+expect 1 'BEs/qpanel-common — .githooks/commit-msg is missing' 'a repo with no .githooks fails'
+
+# 15. A submodule that is listed and not checked out is skipped, not red — and said so.
+build
+rm -rf "$FIXTURES/BEs/qpanel-authenticated-logout"
+expect 0 'BEs/qpanel-authenticated-logout — listed in .gitmodules but not checked out; skipped' 'a submodule that is not checked out is skipped, with a note'
+
+# 16. The reference itself broken. With no SECRET_VALUE in the root there is nothing to compare the
+#     others with, and a check that compares against nothing must not report agreement.
+build
+sed -i '/^SECRET_VALUE/d' "$FIXTURES/.githooks/pre-commit"
+expect 2 'the root'"'"'s .githooks/pre-commit has no SECRET_VALUE line' 'a root with no SECRET_VALUE line exits 2 rather than reporting agreement'
+
+# 17. No .gitmodules: no list of repos, so no measurement.
+build
+rm -f "$FIXTURES/.gitmodules"
+expect 2 '.gitmodules is missing' 'a missing .gitmodules exits 2 rather than checking only the root'
+
+# 18. No root commit-msg.
+build
+rm -f "$FIXTURES/.githooks/commit-msg"
+expect 2 'the root has no .githooks/commit-msg' 'a root with no commit-msg exits 2'
+
+printf '\n'
+if [ "$FAILED" -eq 0 ]; then
+	printf '%d cases, all green: the check fires on a drifted commit-msg, on each of the five rule lines, on a\n' "$PASSED"
+	printf 'service that leaves the template, on a hook that is not executable, and refuses to call a tree it\n'
+	printf 'cannot measure agreement.\n\n'
+	exit 0
+fi
+
+printf 'The check does not behave as documented. Fix it before trusting a green run of it.\n\n'
+exit 1

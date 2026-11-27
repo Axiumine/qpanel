@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# pre-push — the workspace's own gate.
+#
+# This repo tracks workspace docs, the cross-repo scripts under scripts/, the nginx/
+# edge configuration (once it exists) and the submodule pointers. It ships no
+# package: every application is a sub-repo with its own .githooks/.
+#
+# Two blocking gates, in this order:
+#   [1/2] scripts/*-selftest.sh — the cross-repo checks still fire when they should
+#   [2/2] nginx/test/run.sh     — the edge configuration's own suite, once nginx/ exists
+#
+# ⚠️ This repo has no package.json, so nothing restores `core.hooksPath` for it.
+# After a fresh clone run `./scripts/bootstrap.sh` (or
+# `git config core.hooksPath .githooks`), or this hook and the secret guard in
+# pre-commit are both simply off.
+#
+# No supply-chain posture gate lives here: the repos are private on a free GitHub plan,
+# where there is no branch protection and no code scanning for it to grade.
+set -uo pipefail
+
+ROOT="$(git rev-parse --show-toplevel)"
+
+# ---------------------------------------------------------------------------
+# Gate 1 — the self-tests of the cross-repo checks. Each builds a tree under
+# `mktemp -d`, plants the violation its script exists to catch, and fails if the
+# script stays quiet.
+# ---------------------------------------------------------------------------
+
+echo 'pre-push [1/2]: running the cross-repo check self-tests…'
+
+shopt -s nullglob
+selftests=("$ROOT"/scripts/*-selftest.sh)
+
+if [ "${#selftests[@]}" -eq 0 ]; then
+	echo 'pre-push: BLOCKED — no scripts/*-selftest.sh found; nothing ran, which is not a pass.' >&2
+	exit 1
+fi
+
+for selftest in "${selftests[@]}"; do
+	if ! "$selftest"; then
+		echo "pre-push: BLOCKED — ${selftest#"$ROOT"/} failed." >&2
+		exit 1
+	fi
+done
+
+echo 'pre-push [1/2]: self-tests passed.'
+
+# ---------------------------------------------------------------------------
+# Gate 2 — the edge's own suite. `nginx/` is a plain folder of this repo (not a
+# submodule) and does not exist yet: until it does there is nothing to test, and
+# the gate says so. The day it exists it is mandatory, and an `nginx/` with no
+# `test/run.sh` blocks — a folder of configuration that nothing exercises is the
+# one an `nginx -t` typo reaches production through.
+# ---------------------------------------------------------------------------
+
+if [ ! -d "$ROOT/nginx" ]; then
+	echo 'pre-push [2/2]: nginx suite skipped — there is no nginx/ folder yet.'
+else
+	if [ ! -x "$ROOT/nginx/test/run.sh" ]; then
+		cat >&2 <<'MSG'
+
+────────────────────────────────────────────────────────────────────────────
+PUSH BLOCKED — nginx/ exists but nginx/test/run.sh is missing or not executable.
+
+The edge carries TLS, the `Secure` cookie rewrite and the rate limits, and nothing
+else in this workspace exercises it. A gate that steps aside when it cannot run is
+not a gate.
+
+Fix it with:
+
+    chmod +x nginx/test/run.sh    # or add the suite, then push again
+────────────────────────────────────────────────────────────────────────────
+MSG
+		exit 1
+	fi
+
+	echo 'pre-push [2/2]: running the nginx suite (nginx/test/run.sh)…'
+
+	if ! (cd "$ROOT/nginx" && ./test/run.sh); then
+		echo 'pre-push: BLOCKED — nginx/test/run.sh failed.' >&2
+		exit 1
+	fi
+
+	echo 'pre-push [2/2]: nginx suite passed.'
+fi
+
+exit 0
