@@ -10,9 +10,10 @@ layout, stack and rules are copied from the reference project
 `/media/nvme/websites/fullstack-marketplace-blueprint` ("the blueprint"); when this file is silent, do
 what the blueprint does and say so.
 
-> **Status (2026-11-25): repos created, no code yet.** The root and its seven sub-repos exist as private
-> repos in the `Axiumine` GitHub org, each holding only a placeholder README. The ports and modules below
-> are the agreed target, not a description of existing code.
+> **Status (2026-11-27): tooling and docs done, no application code yet.** The root and its seven sub-repos
+> exist as private repos in the `Axiumine` GitHub org, with hooks and CI ported from the blueprint. The `dev`
+> and `test` databases, roles and Redis user exist on the owner's servers. The ports and modules below are the
+> agreed target, not a description of existing code.
 
 ## Shape
 
@@ -208,8 +209,12 @@ Every stored password, API key or connection secret lives in the `secret` table 
 | Topic | File |
 |---|---|
 | what qPanel does, how to run it | [`README.md`](./README.md) |
+| services, datastores, environments, auth | [`docs/architecture.md`](./docs/architecture.md) |
+| tables, enums, Redis keys | [`docs/data-model.md`](./docs/data-model.md) |
+| secret handling, threat model, transport | [`docs/security.md`](./docs/security.md) |
+| why each decision was made | [`docs/adr/`](./docs/adr/README.md) |
 | anything this file does not cover | the blueprint's `CLAUDE.md`, `REPO.md` and `docs/` |
 | traps of one specific repo | that repo's own `CLAUDE.md` (created with the repo) |
 
-`docs/architecture.md`, `docs/data-model.md`, `docs/security.md` and `docs/adr/` are created in the
-scaffolding phase; record each decision there as an ADR, the way the blueprint does.
+Record each new decision as an ADR in [`docs/adr/`](./docs/adr/README.md), from its template, the way the
+blueprint does; never rewrite an accepted one, supersede it.

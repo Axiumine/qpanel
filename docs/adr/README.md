@@ -1,0 +1,25 @@
+# Architecture decision records
+
+One file per decision, numbered in order. Copy [`ADR-000-template.md`](./ADR-000-template.md) to add one, and add
+its row here. An accepted ADR is never rewritten to change its decision: a new ADR supersedes it. **Plan**
+names the decision's row in the project plan (D1–D14), where it has one.
+
+| ADR | Decision | Plan | Status |
+|---|---|---|---|
+| [001](./ADR-001-root-repo-and-seven-submodules.md) | A root repo and seven sub-repos, tracked as submodules | D1 | accepted |
+| [002](./ADR-002-postgresql-for-data-redis-for-ephemeral-state.md) | PostgreSQL for the application data, Redis for ephemeral state | D2 | accepted |
+| [003](./ADR-003-english-everywhere.md) | English everywhere, UI included | D3 | accepted |
+| [004](./ADR-004-services-split-tier-by-concern.md) | Services split by tier and concern, fixed ports | D4 | accepted |
+| [005](./ADR-005-existing-servers-no-docker.md) | The owner's existing PostgreSQL and Redis servers, no Docker | D5 | accepted, names amended by 015 |
+| [006](./ADR-006-auth-copied-from-the-blueprint.md) | Authentication copied from the blueprint | D6 | accepted |
+| [007](./ADR-007-envelope-encryption-in-the-application.md) | Envelope encryption in the application for every stored secret | D7 | accepted |
+| [008](./ADR-008-singleton-admin-and-setup-token.md) | One admin row, and a one-time setup token for first run | D8 | accepted |
+| [009](./ADR-009-email-change-token-stored-as-a-digest.md) | Email-change tokens stored as SHA-256 digests | D9 | accepted |
+| [010](./ADR-010-connection-strings-built-in-the-browser.md) | Connection strings and create scripts built in the browser | D10 | accepted |
+| [011](./ADR-011-blueprint-quality-gates.md) | The blueprint's quality gates, in hooks and in CI | D11 | accepted |
+| [012](./ADR-012-a-service-is-a-name-and-an-optional-port.md) | A service is a name, an optional port and notes | D12 | accepted |
+| [013](./ADR-013-qpanel-common-is-a-private-npm-package.md) | `qpanel-common` is a private npmjs package, published by staged approval | D13 | accepted |
+| [014](./ADR-014-ci-on-self-hosted-runners-only.md) | CI runs only on the owner's self-hosted runners | D14 | accepted |
+| [015](./ADR-015-one-name-per-environment.md) | Every database, role and Redis user carries its environment | — | accepted |
+| [016](./ADR-016-no-tls-to-the-datastores.md) | No TLS between the services and the datastores | — | accepted |
+| [017](./ADR-017-branch-ff-merge-push-no-own-pull-requests.md) | Branch, fast-forward merge, push: no pull requests of our own | — | accepted |

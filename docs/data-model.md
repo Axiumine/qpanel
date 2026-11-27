@@ -1,0 +1,77 @@
+# Data model
+
+> **Status (2026-11-27):** target design. The migrations are written in Phase 2 (`BEs/qpanel-db-setup`);
+> until then, this file is the reference, and the migrations win once they exist. Decisions: ADR-002,
+> ADR-007, ADR-008, ADR-012.
+
+## Conventions
+
+- PostgreSQL, schema `qpanel`, in database `qpanel_<env>`. snake_case in SQL, camelCase in TypeScript through
+  Kysely's `CamelCasePlugin`.
+- Every table has `id uuid` (v7), `created_at` and `updated_at`, unless noted.
+- Foreign keys are real constraints, named `id_<table>`, with the delete rule given below.
+- Migrations are immutable: an applied migration is never edited, a new one is added.
+- `qpanel_<env>_migrator` owns every object; `qpanel_<env>_app` gets `SELECT`, `INSERT`, `UPDATE`, `DELETE` on
+  the tables, except `audit_event` (no `UPDATE`, no `DELETE`).
+
+## Enums
+
+| Enum | Values |
+|---|---|
+| `environment` | `development`, `testing`, `staging`, `production` |
+| `db_engine` | `mongodb`, `redis`, `postgres`, `mysql` |
+| `db_topology` | `standalone`, `replica_set`, `sharded`, `cluster`, `sentinel` |
+
+## Relations
+
+```
+registrar ◄──id_registrar── domain ──id_client──► client ──► client_note
+                              │
+                              ▼
+                          subdomain ──► service (optional port)
+                              │
+                              └──► subdomain_app_database ──► app_database_user ──► app_database ──► db_instance
+                                                                                                        │
+datacenter ◄──id_datacenter── db_instance_node ◄────────────────────────────────────────────────────────┤
+                                                                                       db_account ◄─────┘
+secret ◄── id_secret (db_account, app_database_user)        admin (singleton)        audit_event (append-only)
+```
+
+## Tables
+
+| Table | Key columns | Rules |
+|---|---|---|
+| `admin` | `id smallint` PK `CHECK (id = 1)`, `email citext` unique, `password_hash`, `password_changed_at` | one row ever (ADR-008); bcrypt, 14 rounds |
+| `secret` | `purpose`, `ciphertext`, `iv`, `auth_tag`, `wrapped_dek`, `key_version`, `rotated_at` | AAD = `id` + `purpose`; never selected by list queries (ADR-007) |
+| `audit_event` | `id bigint` identity, `occurred_at`, `action`, `entity_type`, `entity_id`, `ip inet`, `user_agent`, `detail jsonb` | append-only for the app role; `detail` never holds a secret |
+| `registrar` | `name` unique, `website_url`, `icon_mime`, `icon_bytes bytea` | icon ≤ 128 KB, PNG, JPEG or WebP (no SVG: script risk) |
+| `client` | `legal_name`, `trading_name`, `vat_number` (partita IVA), `tax_code` (codice fiscale), `address_line`, `postal_code`, `city`, `province`, `country_code`, `email`, `phone`, `pec` (Italian certified email), `sdi_code` (Italian e-invoicing recipient code), `billing_email`, optional billing address, `iban`, `contact_name`, `contact_phone`, `contact_email`, `archived_at` | a client holding domains is archived, never deleted |
+| `client_note` | `id_client` (cascade), `body` | newest first on the client page |
+| `domain` | `name citext` unique (A-label, lower case), `id_registrar` (restrict), `id_client` (restrict), `expires_on date`, `annual_fee_cents int ≥ 0`, `currency char(3)` default `EUR`, `auto_renew`, `notes` | IDNs shown as U-labels in the UI |
+| `subdomain` | `id_domain` (cascade), `label`, `environment` nullable, `notes` | unique (`id_domain`, `label`); FQDN = label + domain |
+| `service` | `id_subdomain` (cascade), `name`, `port int NULL CHECK (port BETWEEN 1 AND 65535)`, `notes` | unique (`id_subdomain`, `name`) (ADR-012) |
+| `datacenter` | `name` unique, `provider`, `region`, `notes` | |
+| `db_instance` | `engine`, `name` unique, `version`, `topology`, `replica_set_name`, `environment` nullable (null = shared), `tls`, `srv_host`, `params jsonb`, `notes` | cannot be deleted while it has app databases |
+| `db_instance_node` | `id_db_instance` (cascade), `id_datacenter` (restrict), `host`, `port`, `node_role`, `position` | one instance may span servers and datacenters |
+| `db_account` | `id_db_instance` (cascade), `username`, `auth_database` (MongoDB), `host_pattern` (MySQL, default `%`), `roles text[]`, `id_secret`, `notes` | management users (`root`, `postgres`, `userAdminAnyDatabase`, …) |
+| `app_database` | `id_db_instance` (restrict), `name` | unique (`id_db_instance`, `name`); Redis: db index or key prefix |
+| `app_database_user` | `id_app_database` (cascade), `username`, `host_pattern`, `roles text[]`, `id_secret`, `notes` | unique (`id_app_database`, `username`) |
+| `subdomain_app_database` | `id_subdomain`, `id_app_database_user` | primary key on both; one DB user may serve several subdomains |
+
+Role catalogues per engine (MongoDB, PostgreSQL, MySQL, Redis) live in `qpanel-common` and are validated on
+write; free entries are allowed with a warning. The plan (§2) lists them.
+
+## Redis keyspace
+
+Every key starts with `REDIS_KEY` (`qpanel_<env>:`; tests add `test:`). Keys a multi-key command, transaction
+or Lua script touches together share a hash tag: `<REDIS_KEY>{<group>}:<rest>`. Every key has a TTL.
+
+| Key | Holds | TTL |
+|---|---|---|
+| sessions (access, refresh, session index) | as in the blueprint, keys are token digests; shapes fixed in Phase 3 | access 30–90 min, refresh up to the session cap |
+| `<REDIS_KEY>setup-token` | SHA-256 of the first-run setup token | until setup |
+| `<REDIS_KEY>email-change:<sha256>` | the new email address | 24 h |
+| rate-limit counters | per IP, per email, per operation | the window |
+| `<REDIS_KEY>keygrip` | Keygrip keys wrapped under `KEYGRIP_KEK` (blueprint ADR-034) | none: the one key without a TTL |
+
+Phase 2 (`qpanel-common` helpers) and Phase 3 fix the exact key shapes; this table is updated then.

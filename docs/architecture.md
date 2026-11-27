@@ -1,0 +1,80 @@
+# Architecture
+
+> **Status (2026-11-27):** target design. The repos, hooks and CI exist; no service code yet. Each section
+> says which phase builds it. Decisions are in [`adr/`](./adr/README.md).
+
+## Services: tier × concern
+
+One tier, `admin`, plus the public surface needed to set it up and log in (ADR-004).
+
+| Repo | Kind | Port | Concern |
+|---|---|---|---|
+| `BEs/qpanel-common` | npm library | — | DB types, encryption, session and rate-limit helpers, connection-string builders |
+| `BEs/qpanel-db-setup` | migrations | — | PostgreSQL bootstrap, schema, migrations, seed, maintenance CLIs, Redis ACL script |
+| `BEs/qpanel-public-authorization` | Koa + GraphQL | 4141 | first-run setup, login, email-change confirmation |
+| `BEs/qpanel-admin-authenticated-authorization` | Koa + GraphQL | 4142 | refresh token lifecycle only |
+| `BEs/qpanel-admin-authenticated-resource` | Koa + GraphQL | 4143 | every domain query and mutation, `revealSecret`, statistics |
+| `BEs/qpanel-authenticated-logout` | Koa + GraphQL | 4144 | logout |
+| `qpanel-admin` | React SPA | 3141 | the only frontend |
+| `nginx/` (root folder) | config | 443 | TLS, `Secure` cookie rewrite, rate limits, CSP (Phase 11) |
+
+```
+browser ── HTTPS ──► nginx :443 ─┬─► qpanel-admin (static build; Vite :3141 in dev)
+                                 ├─► public-authorization :4141 ───────────────┐
+                                 ├─► admin-authenticated-authorization :4142 ──┼──► PostgreSQL (Patroni)
+                                 ├─► admin-authenticated-resource :4143 ───────┤
+                                 └─► authenticated-logout :4144 ───────────────┴──► Redis (cluster)
+```
+
+Phase 11 writes the nginx config and fixes the public paths of each service.
+
+## Datastores (ADR-002, ADR-005, ADR-015, ADR-016)
+
+The owner's servers, shared with other projects, on hosts db1, db2, db3 (192.168.100.201–203):
+
+- **PostgreSQL 18**, Patroni cluster `postgres_cluster`, synchronous replication. Clients connect to
+  `postgres.gio.lan:5432`, which follows the leader through etcd and DNS. `pg_hba` lives in Patroni's DCS
+  config (`patronictl edit-config`), never in a hand-edited file. SCRAM passwords, `sslmode=disable`.
+- **Redis**, a cluster of three masters on port 6379, ACLs per node (saved to each node's aclfile). Services
+  connect through `@axiumine/koa-utils`' client: `REDIS_IS_CLUSTER=1`, `REDIS_DB1..3_HOST` / `_PORT`,
+  `REDIS_USERNAME`, `REDIS_PASSWORD`, `REDIS_KEY`.
+
+| Environment | Where | PostgreSQL database / roles | Redis user and prefix |
+|---|---|---|---|
+| `dev` | developer PC | `qpanel_dev` / `qpanel_dev_migrator`, `qpanel_dev_app` | `qpanel_dev`, `qpanel_dev:` |
+| `test` | developer PC (integration tests) | `qpanel_test` / `qpanel_test_migrator`, `qpanel_test_app` | `qpanel_dev`, `qpanel_dev:test:` |
+| `staging` | to be decided | `qpanel_staging` / … | `qpanel_staging`, `qpanel_staging:` |
+| `prod` | to be decided (plan §8 question 5) | `qpanel_prod` / … | `qpanel_prod`, `qpanel_prod:` |
+
+Services connect as `qpanel_<env>_app` (data access, no DDL). Only `qpanel-db-setup` connects as
+`qpanel_<env>_migrator`. Setup guides: `BEs/qpanel-db-setup/docs/postgres.md` and `redis.md`.
+
+## Auth model (ADR-006, ADR-008, ADR-009)
+
+Phase 3 builds it; it is the blueprint's, with one admin.
+
+- Opaque tokens in Redis. Access token in SPA memory, `Authorization: Bearer access:<uuid>`, 30–90 minutes.
+- Refresh token in a signed httpOnly `SameSite=Strict` cookie (Keygrip keys wrapped by `KEYGRIP_KEK`),
+  one-shot rotation with a 10-second grace window; session cap 1 day, 30 with "remember me".
+- No CSRF tokens: `SameSite=Strict`, Apollo `csrfPrevention`, POST-only GraphQL.
+- First run: setup token printed once at boot, then `setupAdmin`.
+- Status codes the SPA acts on, as in the blueprint: 498 refreshes, 401 / 412 / 499 end the session.
+
+## Configuration
+
+| File | Committed template | Holds |
+|---|---|---|
+| root `.env.shared` | `env.shared.example` | values every service shares: Redis, `KEYGRIP_KEK`, `QPANEL_MASTER_KEY_PATH`, `DATABASE_URL`, `DATABASE_URL_TEST` |
+| root `.envrc` | `envrc` | direnv: loads `.env.shared`, then the repo's `.env` |
+| each repo's `.env` | `env.example` | that repo's own keys; migrator URLs only in `qpanel-db-setup` |
+
+None of these files is ever committed, read aloud or printed: key names only.
+
+## Code layout per service
+
+Phase 3 fixes it, following the blueprint's resolver layout (`docs/architecture.md` §Resolver layout there).
+
+## CI and gates (ADR-011, ADR-014)
+
+`.githooks/` in every repo and `.github/workflows/gates.yml` run the same gates; CI runs only on the owner's
+self-hosted runners, with PostgreSQL and a three-master Redis cluster as Docker service containers.
