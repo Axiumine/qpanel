@@ -91,9 +91,9 @@ or Lua script touches together share a hash tag: `<REDIS_KEY>{<group>}:<rest>`. 
 | Key | Holds | TTL |
 |---|---|---|
 | sessions (access, refresh, session index) | as in the blueprint, keys are token digests; shapes fixed in Phase 3 | access 30–90 min, refresh up to the session cap |
-| `<REDIS_KEY>setup-token` | SHA-256 of the first-run setup token | until setup |
+| `<REDIS_KEY>setup-token` | SHA-256 of the first-run setup token | 7 days (owner, 2026-11-27); a restart prints a new one |
 | `<REDIS_KEY>email-change:<sha256>` | the new email address | 24 h |
-| rate-limit counters | per IP, per email, per operation | the window |
+| `<REDIS_KEY>rl:<bucket>:<sha256 of the identity>` | rate-limit counter per IP, per email, per operation (`RATE_LIMITS` in `qpanel-common`) | the window |
 | `<REDIS_KEY>keygrip` | Keygrip keys wrapped under `KEYGRIP_KEK` (blueprint ADR-034) | none: the one key without a TTL |
 
 Phase 2 (`qpanel-common` helpers) and Phase 3 fix the exact key shapes; this table is updated then.

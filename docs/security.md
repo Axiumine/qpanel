@@ -31,7 +31,9 @@
 ## Authentication (ADR-006, ADR-008, ADR-009)
 
 - One admin, no roles. First run needs the setup token printed at boot.
-- Login rate-limited per IP and per email; failed logins are audited.
+- Login rate-limited per IP (20 per 15 minutes) and per email (50 per hour), owner 2026-11-27; failed logins are audited.
+  Every limit lives in `RATE_LIMITS` (`qpanel-common/src/session/rateLimit.mts`).
+- Keygrip key rotation takes effect after every service restarts (owner, 2026-11-27); rotation without restarts is a todo.
 - Email change: current password, then a link to the new address (token stored as SHA-256, 24 h), then
   every session ends.
 - Password change ends every other session.
