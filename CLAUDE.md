@@ -127,9 +127,10 @@ Every other local tool runs as a native binary: semgrep and trivy included.
   - the **proxy** holds a read-only npm token for its npmjs uplink, so it can fetch `@thedoctorweb_agency/qpanel-*`;
   - the **owner's** `~/.npmrc` holds the granular publish token (allowed to stage and publish) as `//registry.npmjs.org/:_authToken=…`. Only the npm CLI reads it. **Yarn 4 never reads any
     `.npmrc`**, and no repo ever has one.
-- ⚠️ **Releases are staged, then approved with 2FA**: `yarn upload` =
-  `npm stage publish --registry=https://registry.npmjs.org/`, then the owner approves with
-  `npm stage approve <id> --otp <code>` or on npmjs.com → Staged Packages. Direct `npm publish` with a
+- ⚠️ **Releases are staged, then approved by the release bot (ADR-021, 2026-11-27)**: after the release commit and its
+  `v<version>` tag pass every gate, Claude runs `~/.local/bin/qpanel-release <package dir>`: it stages with the bot's
+  stage-only token and approves with the bot's 2FA, both read from `~/.config/qpanel-release/` (0600, never printed,
+  never named in a command). The owner no longer approves releases. Direct `npm publish` with a
   granular token is removed by npm in January 2027, and trusted publishing (OIDC) does not support
   self-hosted runners, so this is the path that fits D14. Needs npm ≥ 11.15 (this machine: 12.2.2).
 - ⚠️ **No npm token on GitHub, ever** — no Actions secret, no Dependabot secret (owner, 2026-11-25).
