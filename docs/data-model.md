@@ -60,12 +60,17 @@ secret ◄── id_secret (db_account, app_database_user)        admin (singlet
 | `app_database_user` | `id_app_database` (cascade), `username`, `host_pattern`, `roles text[]`, `id_secret`, `notes` | unique (`id_app_database`, `username`); `id_secret` as on `db_account` |
 | `subdomain_app_database` | `id_subdomain`, `id_app_database_user` | primary key on both; one DB user may serve several subdomains |
 
-Audit actions so far (`audit_event.action`, free text; a new one is added here when its code lands):
+Audit actions so far (`audit_event.action`, free text; a new one is added here when its code lands). Every row also carries
+`ip` and `user_agent` from the request; a request refused by a rate limit writes no row:
 
 | Action | Written by | `entity_type` / `entity_id` | `detail` |
 |---|---|---|---|
 | `secret_revealed` | `revealSecret(id)` (Phase 8) | `secret` / the secret's id | none |
 | `master_key_rewrapped` | `qpanel-db-setup` `master-key rewrap`, one row per run | `secret` / none | `{ toKeyVersion, rewrapped, failed }`, counts only |
+| `admin_setup` | `setupAdmin` (public-authorization) | `admin` / `1` | none |
+| `login_succeeded` | `loginAdmin` (public-authorization) | `admin` / `1` | `{ rememberMe }` |
+| `login_failed` | `loginAdmin` (public-authorization) | `admin` / `1` for a wrong password; none for an unknown email | `{ reason: 'wrong_password', email }` or `{ reason: 'unknown_email' }`: the email is stored only when it is the admin's |
+| `refresh_reuse_detected` | `refresh` (admin-authenticated-authorization), when a replayed or over-cap refresh token revokes its family | `session_family` / the family id (a random uuid) | `{ adminId }` |
 
 Role catalogues per engine (MongoDB, PostgreSQL, MySQL, Redis) live in `qpanel-common` and are validated on
 write; free entries are allowed with a warning. The plan (§2) lists them.
