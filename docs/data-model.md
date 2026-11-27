@@ -1,8 +1,9 @@
 # Data model
 
-> **Status (2026-11-27):** target design. The migrations are written in Phase 2 (`BEs/qpanel-db-setup`);
-> until then, this file is the reference, and the migrations win once they exist. Decisions: ADR-002,
-> ADR-007, ADR-008, ADR-012.
+> **Status (2026-11-27):** the tables below exist as migrations in `BEs/qpanel-db-setup/migrations/` (Kysely,
+> bookkeeping in `qpanel.kysely_migration`, which the app role cannot read or write). Where this file and a
+> migration disagree, the migration wins: fix this file. The Redis keyspace is still a target design.
+> Decisions: ADR-002, ADR-007, ADR-008, ADR-012.
 
 ## Conventions
 
@@ -52,10 +53,10 @@ secret ◄── id_secret (db_account, app_database_user)        admin (singlet
 | `service` | `id_subdomain` (cascade), `name`, `port int NULL CHECK (port BETWEEN 1 AND 65535)`, `notes` | unique (`id_subdomain`, `name`) (ADR-012) |
 | `datacenter` | `name` unique, `provider`, `region`, `notes` | |
 | `db_instance` | `engine`, `name` unique, `version`, `topology`, `replica_set_name`, `environment` nullable (null = shared), `tls`, `srv_host`, `params jsonb`, `notes` | cannot be deleted while it has app databases |
-| `db_instance_node` | `id_db_instance` (cascade), `id_datacenter` (restrict), `host`, `port`, `node_role`, `position` | one instance may span servers and datacenters |
-| `db_account` | `id_db_instance` (cascade), `username`, `auth_database` (MongoDB), `host_pattern` (MySQL, default `%`), `roles text[]`, `id_secret`, `notes` | management users (`root`, `postgres`, `userAdminAnyDatabase`, …) |
+| `db_instance_node` | `id_db_instance` (cascade), `id_datacenter` (restrict), `host`, `port` (1–65535), `node_role`, `position` | one instance may span servers and datacenters |
+| `db_account` | `id_db_instance` (cascade), `username`, `auth_database` (MongoDB), `host_pattern` (MySQL, default `%`), `roles text[]`, `id_secret`, `notes` | management users (`root`, `postgres`, `userAdminAnyDatabase`, …); `id_secret` unique, restrict, and a trigger deletes the secret with the row |
 | `app_database` | `id_db_instance` (restrict), `name` | unique (`id_db_instance`, `name`); Redis: db index or key prefix |
-| `app_database_user` | `id_app_database` (cascade), `username`, `host_pattern`, `roles text[]`, `id_secret`, `notes` | unique (`id_app_database`, `username`) |
+| `app_database_user` | `id_app_database` (cascade), `username`, `host_pattern`, `roles text[]`, `id_secret`, `notes` | unique (`id_app_database`, `username`); `id_secret` as on `db_account` |
 | `subdomain_app_database` | `id_subdomain`, `id_app_database_user` | primary key on both; one DB user may serve several subdomains |
 
 Role catalogues per engine (MongoDB, PostgreSQL, MySQL, Redis) live in `qpanel-common` and are validated on

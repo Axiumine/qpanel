@@ -153,8 +153,10 @@ Every other local tool runs as a native binary: semgrep and trivy included.
     config, and an unarmed repo runs no hook at all.
   - Until a repo has a `package.json`, its hooks and `gates.yml` run only the secret guard and skip the
     package gates with a notice. The day `package.json` lands, every gate it declares is mandatory.
-  - `qpanel-db-setup`'s `gates.yml` already proves `sql/bootstrap.sql`, twice, against PostgreSQL
-    16.16, and `redis/bootstrap-acl.sh` against a 3-master Redis 8.10.3 cluster.
+  - `qpanel-db-setup`'s `gates.yml` proves `sql/bootstrap.sql`, twice, against PostgreSQL 18.7 (the servers'
+    version), then runs every migration and the integration tests on it, and proves `redis/bootstrap-acl.sh`
+    against a 3-master Redis 8.10.3 cluster. Locally its integration tests use the real `qpanel_test` database
+    and start from a hard reset of schema `qpanel` (mutants can leave it in any state).
   - The root's pre-push runs the `scripts/*-selftest.sh` self-tests. `./scripts/hooks-drift-check.sh`
     checks the real tree when you run it: run it after changing any hook. `commit-msg` and the
     secret-guard rule lines must stay byte-identical in all 8 repos, and the four services share one

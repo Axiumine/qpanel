@@ -47,5 +47,6 @@ No `docker` call in any hook except the Qodana gate; no `docker-compose` file in
 - 2026-11-26: the names this ADR first used (`qpanel`, `qpanel_test`, `qpanel_migrator`, `qpanel_app`, Redis
   user `qpanel`) were replaced by per-environment names; see ADR-015. The old objects were dropped on
   2026-11-27.
-- 2026-11-27: the servers run PostgreSQL 18 (18.7). `qpanel-db-setup`'s CI still proves the bootstrap on
-  16.16, which is a follow-up.
+- 2026-11-27: the servers run PostgreSQL 18 (18.7), all three nodes on the Debian 13 PGDG build since the
+  same day. `qpanel-db-setup`'s CI moved from 16.16 to 18.7 with the first migrations, which use `uuidv7()`
+  (new in PostgreSQL 18).
