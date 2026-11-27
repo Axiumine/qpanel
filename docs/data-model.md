@@ -60,6 +60,13 @@ secret ◄── id_secret (db_account, app_database_user)        admin (singlet
 | `app_database_user` | `id_app_database` (cascade), `username`, `host_pattern`, `roles text[]`, `id_secret`, `notes` | unique (`id_app_database`, `username`); `id_secret` as on `db_account` |
 | `subdomain_app_database` | `id_subdomain`, `id_app_database_user` | primary key on both; one DB user may serve several subdomains |
 
+Audit actions so far (`audit_event.action`, free text; a new one is added here when its code lands):
+
+| Action | Written by | `entity_type` / `entity_id` | `detail` |
+|---|---|---|---|
+| `secret_revealed` | `revealSecret(id)` (Phase 8) | `secret` / the secret's id | none |
+| `master_key_rewrapped` | `qpanel-db-setup` `master-key rewrap`, one row per run | `secret` / none | `{ toKeyVersion, rewrapped, failed }`, counts only |
+
 Role catalogues per engine (MongoDB, PostgreSQL, MySQL, Redis) live in `qpanel-common` and are validated on
 write; free entries are allowed with a warning. The plan (§2) lists them.
 

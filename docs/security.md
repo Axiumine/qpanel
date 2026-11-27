@@ -31,6 +31,8 @@
 ## Authentication (ADR-006, ADR-008, ADR-009)
 
 - One admin, no roles. First run needs the setup token printed at boot.
+- Master key rotation: `master-key add-version`, restart the services, `master-key rewrap` (audited as `master_key_rewrapped`),
+  `master-key retire <old>` once no secret uses it (`qpanel-db-setup` README). `add-version` assumes one operator at a time.
 - Login rate-limited per IP (20 per 15 minutes) and per email (50 per hour), owner 2026-11-27; failed logins are audited.
   Every limit lives in `RATE_LIMITS` (`qpanel-common/src/session/rateLimit.mts`).
 - Keygrip key rotation takes effect after every service restarts (owner, 2026-11-27); rotation without restarts is a todo.
