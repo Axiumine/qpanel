@@ -3,7 +3,7 @@
 > **Status (2026-11-27):** the tables below exist as migrations in `BEs/qpanel-db-setup/migrations/` (Kysely,
 > bookkeeping in `qpanel.kysely_migration`, which the app role cannot read or write). Where this file and a
 > migration disagree, the migration wins: fix this file. The Redis keyspace is still a target design.
-> Decisions: ADR-002, ADR-007, ADR-008, ADR-012.
+> Decisions: ADR-002, ADR-007, ADR-008, ADR-012, ADR-019.
 
 ## Conventions
 
@@ -22,6 +22,7 @@
 | `environment` | `development`, `testing`, `staging`, `production` |
 | `db_engine` | `mongodb`, `redis`, `postgres`, `mysql` |
 | `db_topology` | `standalone`, `replica_set`, `sharded`, `cluster`, `sentinel` |
+| `invoice_frequency` | `monthly`, `quarterly`, `semiannual`, `annual`, `one_off` |
 
 ## Relations
 
@@ -29,7 +30,7 @@
 registrar ◄──id_registrar── domain ──id_client──► client ──► client_note
                               │
                               ▼
-                          subdomain ──► service (optional port)
+                          subdomain ──► service (optional port, optional price)
                               │
                               └──► subdomain_app_database ──► app_database_user ──► app_database ──► db_instance
                                                                                                         │
@@ -48,9 +49,9 @@ secret ◄── id_secret (db_account, app_database_user)        admin (singlet
 | `registrar` | `name` unique, `website_url`, `icon_mime`, `icon_bytes bytea` | icon ≤ 128 KB, PNG, JPEG or WebP (no SVG: script risk) |
 | `client` | `legal_name`, `trading_name`, `vat_number` (partita IVA), `tax_code` (codice fiscale), `address_line`, `postal_code`, `city`, `province`, `country_code`, `email`, `phone`, `pec` (Italian certified email), `sdi_code` (Italian e-invoicing recipient code), `billing_email`, optional billing address, `iban`, `contact_name`, `contact_phone`, `contact_email`, `archived_at` | a client holding domains is archived, never deleted |
 | `client_note` | `id_client` (cascade), `body` | newest first on the client page |
-| `domain` | `name citext` unique (A-label, lower case), `id_registrar` (restrict), `id_client` (restrict), `expires_on date`, `annual_fee_cents int ≥ 0`, `currency char(3)` default `EUR`, `auto_renew`, `notes` | IDNs shown as U-labels in the UI |
+| `domain` | `name citext` unique (A-label, lower case), `id_registrar` (restrict), `id_client` (restrict), `expires_on date`, `price_cents int ≥ 0`, `invoice_frequency` default `annual`, `payment_terms_days int` 0–365 default 30, `auto_renew`, `notes` | IDNs shown as U-labels in the UI; EUR only, `price_cents` is the amount of each invoice (ADR-019) |
 | `subdomain` | `id_domain` (cascade), `label`, `environment` nullable, `notes` | unique (`id_domain`, `label`); FQDN = label + domain |
-| `service` | `id_subdomain` (cascade), `name`, `port int NULL CHECK (port BETWEEN 1 AND 65535)`, `notes` | unique (`id_subdomain`, `name`) (ADR-012) |
+| `service` | `id_subdomain` (cascade), `name`, `port int NULL CHECK (port BETWEEN 1 AND 65535)`, `price_cents int NULL ≥ 0`, `invoice_frequency NULL`, `payment_terms_days int NULL` 0–365, `notes` | unique (`id_subdomain`, `name`) (ADR-012); the three billing columns are all null or all set (ADR-019) |
 | `datacenter` | `name` unique, `provider`, `region`, `notes` | |
 | `db_instance` | `engine`, `name` unique, `version`, `topology`, `replica_set_name`, `environment` nullable (null = shared), `tls`, `srv_host`, `params jsonb`, `notes` | cannot be deleted while it has app databases |
 | `db_instance_node` | `id_db_instance` (cascade), `id_datacenter` (restrict), `host`, `port` (1–65535), `node_role`, `position` | one instance may span servers and datacenters |
@@ -61,6 +62,26 @@ secret ◄── id_secret (db_account, app_database_user)        admin (singlet
 
 Role catalogues per engine (MongoDB, PostgreSQL, MySQL, Redis) live in `qpanel-common` and are validated on
 write; free entries are allowed with a warning. The plan (§2) lists them.
+
+## Billing (ADR-019)
+
+EUR is the only currency: there is no currency column, and every amount is an integer in euro cents. Domains and
+services are the priced items, and each carries the same three columns:
+
+| Column | Meaning | Domain | Service |
+|---|---|---|---|
+| `price_cents` | the amount of each invoice, `≥ 0` | required | optional |
+| `invoice_frequency` | `monthly`, `quarterly`, `semiannual`, `annual` or `one_off` | required, default `annual` | optional |
+| `payment_terms_days` | days the client has to pay, 0 to 365 | required, default 30 | optional |
+
+On a service the three are **all null or all set** (`service_billing_all_or_none`): a service with no price is not
+invoiced on its own. EUR 10 invoiced monthly is `price_cents = 1000` and `monthly`; a domain is typically EUR 15,
+`1500` and `annual`. The IBAN stays on `client`.
+
+**Statistics.** "Yearly fees" is the sum, over every item with a price, of `price_cents` times the invoices per
+year: `monthly` 12, `quarterly` 4, `semiannual` 2, `annual` 1, and `one_off` counted once (x1). Items with no
+price are left out. A client's figure is the same sum over the domains it holds and the services on their
+subdomains.
 
 ## Redis keyspace
 

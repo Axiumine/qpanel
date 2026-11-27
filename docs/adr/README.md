@@ -17,9 +17,12 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [009](./ADR-009-email-change-token-stored-as-a-digest.md) | Email-change tokens stored as SHA-256 digests | D9 | accepted |
 | [010](./ADR-010-connection-strings-built-in-the-browser.md) | Connection strings and create scripts built in the browser | D10 | accepted |
 | [011](./ADR-011-blueprint-quality-gates.md) | The blueprint's quality gates, in hooks and in CI | D11 | accepted |
-| [012](./ADR-012-a-service-is-a-name-and-an-optional-port.md) | A service is a name, an optional port and notes | D12 | accepted |
+| [012](./ADR-012-a-service-is-a-name-and-an-optional-port.md) | A service is a name, an optional port and notes | D12 | accepted, billing fields added by 019 |
 | [013](./ADR-013-qpanel-common-is-a-private-npm-package.md) | `qpanel-common` is a private npmjs package, published by staged approval | D13 | accepted |
 | [014](./ADR-014-ci-on-self-hosted-runners-only.md) | CI runs only on the owner's self-hosted runners | D14 | accepted |
 | [015](./ADR-015-one-name-per-environment.md) | Every database, role and Redis user carries its environment | — | accepted |
 | [016](./ADR-016-no-tls-to-the-datastores.md) | No TLS between the services and the datastores | — | accepted |
 | [017](./ADR-017-branch-ff-merge-push-no-own-pull-requests.md) | Branch, fast-forward merge, push: no pull requests of our own | — | accepted |
+| [018](./ADR-018-qpanel-common-licensed-agpl-3-or-later.md) | `qpanel-common` is licensed AGPL-3.0-or-later | — | accepted |
+| [019](./ADR-019-eur-only-and-billing-fields-on-domains-and-services.md) | EUR only, and a price, payment terms and invoice frequency on domains and services | — | accepted |
+| [020](./ADR-020-qpanel-runs-on-the-lan-only.md) | qPanel runs on the LAN only, never exposed to the internet | — | accepted |

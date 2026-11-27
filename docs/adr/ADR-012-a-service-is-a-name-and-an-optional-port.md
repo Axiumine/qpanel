@@ -29,3 +29,8 @@ else for now.
 ## Compliance
 
 The `service` migration matches this list; a credential stored on a service row is a violation of ADR-007.
+
+## Notes
+
+- 2026-11-27: ADR-019 adds three optional billing columns to `service` (price, invoice frequency, payment
+  terms; all or none). The decision stands: a service is still a small thing.

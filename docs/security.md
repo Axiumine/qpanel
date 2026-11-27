@@ -2,7 +2,7 @@
 
 > **Status (2026-11-27):** target design; the controls below are built in Phases 2–11. qPanel is a
 > credential vault: it holds every password the agency needs to reach its clients' databases. Decisions:
-> ADR-006 to ADR-010, ADR-015, ADR-016.
+> ADR-006 to ADR-010, ADR-015, ADR-016, ADR-020.
 
 ## What is protected
 
@@ -13,7 +13,7 @@
 | Admin password | `admin.password_hash` | bcrypt, 14 rounds |
 | Sessions | Redis | opaque tokens, stored as digests; TTLs; logout deletes them |
 | Cookie-signing keys | Redis, wrapped by `KEYGRIP_KEK` | the wrapping key lives in `.env.shared` |
-| Client data (names, addresses, VAT numbers, emails) | PostgreSQL, in clear | role separation, LAN only (ADR-016) |
+| Client data (names, addresses, VAT numbers, emails) | PostgreSQL, in clear | role separation, LAN only (ADR-016, ADR-020) |
 | Audit trail | `audit_event` | the app role cannot update or delete it |
 
 ## Secret handling (ADR-007, ADR-010)
@@ -38,10 +38,12 @@
 
 ## Transport (ADR-016)
 
-- Browser to nginx: HTTPS only, `Secure` cookies, HSTS, CSP (Phase 11).
+- Exposure: qPanel is reachable from the LAN only, never from the internet (ADR-020): no port forwarding, no
+  public DNS name, no public proxy or tunnel.
+- Browser to nginx: HTTPS only, `Secure` cookies, HSTS, CSP (Phase 11), on the LAN.
 - Services to PostgreSQL and Redis: no TLS, on the owner's LAN. PostgreSQL authenticates with SCRAM, so no
   password crosses the wire; secrets cross it only as ciphertext. Client data and the Redis `AUTH` password
-  cross it in clear. This is accepted only while every datastore and service stays on that LAN.
+  cross it in clear. This is accepted only while every datastore and service stays on that LAN, which ADR-020 makes a rule.
 
 ## Datastore isolation (ADR-015)
 

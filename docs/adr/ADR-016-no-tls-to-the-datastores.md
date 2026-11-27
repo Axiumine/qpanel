@@ -39,3 +39,8 @@ read or delete qPanel's Redis keys (sessions, counters), within that user's `<us
 
 Every `DATABASE_*URL` ends with `sslmode=disable` today; when this ADR is superseded, they must say
 `verify-full`.
+
+## Notes
+
+- 2026-11-27: ADR-020 makes the LAN-only condition a rule for the services and the edge too, so the revisit
+  condition above has not occurred.

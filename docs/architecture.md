@@ -26,7 +26,14 @@ browser ── HTTPS ──► nginx :443 ─┬─► qpanel-admin (static buil
                                  └─► authenticated-logout :4144 ───────────────┴──► Redis (cluster)
 ```
 
-Phase 11 writes the nginx config and fixes the public paths of each service.
+Phase 11 writes the nginx config and fixes the paths of each service. nginx serves the LAN only: qPanel is never
+exposed to the internet (ADR-020).
+
+## Hosting (ADR-020)
+
+qPanel runs on a PC or a server of the owner's LAN, in every environment, and is never exposed to the internet: no
+port forwarding, no public DNS name, no public proxy or tunnel. Outbound traffic (mail through SocketLabs, the npm
+registry) is still allowed.
 
 ## Datastores (ADR-002, ADR-005, ADR-015, ADR-016)
 

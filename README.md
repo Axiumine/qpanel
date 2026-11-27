@@ -3,8 +3,8 @@
 Back office for a web agency. One admin keeps, in one place:
 
 - the agency's **clients**: company data, certified email (PEC), billing data, contact person, notes;
-- their **domains** (registrar, expiry date, holder, yearly fee), **subdomains**, and the **services**
-  running on each subdomain;
+- their **domains** (registrar, expiry date, holder, price, invoice frequency and payment terms), **subdomains**, and
+  the **services** running on each subdomain, optionally priced the same way;
 - the **datacenters** the agency runs in and the **database instances** there (MongoDB, Redis,
   PostgreSQL, MySQL), with server parameters and the management accounts of each one;
 - the **application databases** each subdomain uses, with their credentials and every connection-string
@@ -23,15 +23,15 @@ Back office for a web agency. One admin keeps, in one place:
 | Registrars | Name, icon, website |
 | Clients | Legal and trading name, VAT number, tax code, address, PEC, SDI code, billing data, contact name and phone; timestamped notes |
 | Client page | Every domain the client holds, with its subdomains, services and databases |
-| Domains | Name, registrar, expiry date, holder (a client), yearly fee; expiry warnings |
+| Domains | Name, registrar, expiry date, holder (a client), price in EUR with invoice frequency and payment terms; expiry warnings |
 | Subdomains | Optional, per domain, each tagged with an environment |
-| Services | Optional, per subdomain: name, optional port, notes |
+| Services | Optional, per subdomain: name, optional port, optional price (with invoice frequency and payment terms), notes |
 | Datacenters | Name, provider, region, notes |
 | Database instances | Per datacenter, any number of the same engine; standalone or multi-node (replica set, cluster), nodes may span datacenters |
 | Management accounts | Per instance: username, password, engine-specific roles (e.g. `root`, `userAdminAnyDatabase`, `SUPERUSER`) |
 | Application databases | Per subdomain: instance, database name, user, password, roles, environment |
 | Connection helpers | Every way to write the connection data, plus the script that creates the database and its user |
-| Statistics | Totals, expiring domains, yearly fees, instances and databases per engine and environment |
+| Statistics | Totals, expiring domains, yearly fees (price × invoices per year, a one-off counted once), instances and databases per engine and environment |
 
 ### Connection helpers
 
@@ -69,6 +69,9 @@ services ──> PostgreSQL (app data, encrypted secrets)   Redis (sessions, rat
 | `BEs/qpanel-authenticated-logout` | Logout |
 | `qpanel-admin` | React SPA |
 | `nginx/` | Edge configuration — a folder of this root repo, not a submodule |
+
+qPanel runs on a PC or a server of the LAN and is never exposed to the internet (ADR-020); amounts are in EUR
+only (ADR-019).
 
 No Docker in development or production (CI test databases are the one exception): qPanel runs against
 PostgreSQL and Redis servers that are already deployed. Each environment (`dev` and
