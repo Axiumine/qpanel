@@ -33,6 +33,11 @@
 # is not a pass.
 set -uo pipefail
 
+# A hook runs this with the calling repository's GIT_DIR exported (always so from a linked worktree), and a
+# git call here about another repository would read that one's index instead. Every repository here is
+# named by its folder, so the inherited git environment is cleared first.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
+
 ROOT="${HOOKS_DRIFT_CHECK_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 
 HOOKS=(commit-msg pre-commit pre-push)

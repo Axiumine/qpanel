@@ -24,3 +24,6 @@ id_ed25519
 
 # Playwright MCP scratch output
 .playwright-mcp/
+
+# Each repository's worktrees live beside it (owner rule: never change code in a main working tree).
+*-worktrees/
