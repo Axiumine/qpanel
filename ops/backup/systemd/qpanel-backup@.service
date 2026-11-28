@@ -1,0 +1,39 @@
+# qpanel-backup@<env>.service — one encrypted dump of qpanel_<env> (ADR-024). An EXAMPLE: nothing installs it.
+#
+# Assumed layout, change it to the host's: this repository at /opt/qpanel, a user `qpanel-backup`, its settings file
+# /etc/qpanel/backup-<env>.env (owner qpanel-backup, mode 600), the dumps under /var/backups/qpanel on a disk that is
+# not the database's. Installation: ops/backup/README.md.
+[Unit]
+Description=qPanel encrypted database backup (%i)
+Wants=network-online.target
+After=network-online.target
+# Point this at whatever tells the owner that a night has no backup.
+#OnFailure=qpanel-backup-alert@%i.service
+
+[Service]
+Type=oneshot
+User=qpanel-backup
+Group=qpanel-backup
+UMask=0077
+Environment=QPANEL_BACKUP_ENV_FILE=/etc/qpanel/backup-%i.env
+# pg_dump must be of the server's major version or later: PostgreSQL 18.
+Environment=PATH=/usr/lib/postgresql/18/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/opt/qpanel/ops/backup/backup.sh %i
+# A dump that hangs must not hold the lock until the following night.
+TimeoutStartSec=2h
+
+# The only folder the run may write to besides its private /tmp. It is BACKUP_DIR, or a folder around it, and it must
+# exist before the first run.
+ReadWritePaths=/var/backups/qpanel
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictSUIDSGID=yes
+NoNewPrivileges=yes
+LockPersonality=yes
+CapabilityBoundingSet=

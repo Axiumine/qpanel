@@ -1,0 +1,14 @@
+# qpanel-backup@<env>.timer — runs qpanel-backup@<env>.service every night (ADR-024). An EXAMPLE: nothing installs it.
+#
+#   systemctl enable --now qpanel-backup@prod.timer
+[Unit]
+Description=Nightly qPanel database backup (%i)
+
+[Timer]
+OnCalendar=*-*-* 02:15:00 UTC
+RandomizedDelaySec=15min
+# A host that was off at that hour makes the backup when it comes back.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

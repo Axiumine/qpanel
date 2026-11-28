@@ -21,6 +21,10 @@ node_modules/
 id_rsa
 id_ed25519
 /secrets/
+# Backups (ops/backup/) and age identities never enter a repository.
+*.age
+*.age.partial
+*.identity
 
 # Playwright MCP scratch output
 .playwright-mcp/
