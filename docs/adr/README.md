@@ -28,3 +28,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [020](./ADR-020-qpanel-runs-on-the-lan-only.md) | qPanel runs on the LAN only, never exposed to the internet | — | accepted |
 | [021](./ADR-021-releases-approved-by-a-release-bot.md) | Releases are staged and approved by a release bot | D13 | accepted |
 | [022](./ADR-022-qpanel-db-setup-is-a-private-npm-package-for-ci.md) | `qpanel-db-setup` is a private npm package, so CI builds the real schema | D13, D14 | accepted |
+| [023](./ADR-023-nginx-edge.md) | The nginx edge: one origin, exact locations, a limit per endpoint, a strict CSP, the LAN only | — | accepted |
