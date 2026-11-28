@@ -1,0 +1,56 @@
+# server-level snippet, OPTIONAL. Error reports of the SPA (parent docs/adr/, ADR-028).
+#
+# To turn the tunnel on, install this file to /etc/nginx/snippets/sentry-tunnel.conf, fill in the three
+# values marked FILL, then `nginx -t` and reload. Without that file there is no `/sentry-tunnel`: nothing
+# is forwarded, and a POST there is the static handler's 405. To turn it off, remove the file and reload.
+#
+# The browser talks to the panel's own origin only (`connect-src 'self'`, snippets/security-headers.conf,
+# stays as it is). nginx hands the report to ONE Sentry project, the one named here: nothing a client
+# sends chooses the host or the path.
+#
+# What reaches Sentry: the report's body, from this host's address. No header of the client's request
+# (no cookie, no `Authorization`, no `Referer`, no user agent), no forwarded address and no query string.
+
+location = /sentry-tunnel {
+  include snippets/graphql-endpoint.conf;   # POST only, `no-store`, no compression, security headers
+  limit_req zone=qpanel_sentry burst=10 nodelay;
+
+  # A report is a class name and stack frames: a few kilobytes. The buffer equals the limit, so no body
+  # is written to the disk.
+  client_max_body_size    64k;
+  client_body_buffer_size 64k;
+
+  # FILL: the address of the DNS server this host uses (`resolvectl status`, or /etc/resolv.conf). The
+  # ingest host is looked up when a report arrives, so a DNS outage cannot keep nginx from starting.
+  resolver FILL_IN_DNS_SERVER valid=300s;
+
+  # FILL: the two halves of the project's DSN, https://<key>@<host>/<project id>. The key is not
+  # written here: the SPA's report carries it.
+  set $qpanel_sentry_host    ingest-host.invalid;   # FILL, e.g. o000000.ingest.de.sentry.io
+  set $qpanel_sentry_project 0;                     # FILL, digits only
+
+  # ⚠️ Two lines, and both are needed. The first drops the client's headers. The second names the body's
+  # type and, being a `proxy_set_header` of this location, drops every one the server block declares
+  # (snippets/proxy-backend.conf), `X-Forwarded-For` among them. `Host` is then nginx's own default:
+  # the ingest's.
+  proxy_pass_request_headers off;
+  proxy_set_header Content-Type "application/x-sentry-envelope";
+
+  # ⚠️ Sentry is another origin answering under ours: it sets no cookie here, and none of the headers it
+  # sends about itself is passed on as if it were the panel's.
+  proxy_hide_header Set-Cookie;
+  proxy_hide_header Strict-Transport-Security;
+  proxy_hide_header X-Content-Type-Options;
+  proxy_hide_header Clear-Site-Data;
+  proxy_hide_header Access-Control-Allow-Origin;
+  proxy_hide_header Alt-Svc;
+
+  # ⚠️ The certificate is checked: nginx checks none unless told to.
+  proxy_ssl_server_name        on;
+  proxy_ssl_verify             on;
+  proxy_ssl_verify_depth       3;
+  proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+
+  # The request's own query string is not part of this address, so it is dropped.
+  proxy_pass https://$qpanel_sentry_host/api/$qpanel_sentry_project/envelope/;
+}

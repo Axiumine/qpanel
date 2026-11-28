@@ -13,7 +13,8 @@ browser ── HTTPS :443 ──► nginx ─┬─ /                           
    (LAN hosts only)              ├─ = /public-authorization            127.0.0.1:4141  setup, login, confirm email
                                  ├─ = /admin-authenticated-authorization  127.0.0.1:4142  refresh
                                  ├─ = /admin-authenticated-resource       127.0.0.1:4143  every domain query and mutation
-                                 └─ = /logout                          127.0.0.1:4144  logout
+                                 ├─ = /logout                          127.0.0.1:4144  logout
+                                 └─ = /sentry-tunnel (optional)        Sentry's ingest over TLS, off until configured
 ```
 
 The path of each endpoint is the service's own `ENDPOINT` constant and the SPA's `DEFAULT_ENDPOINTS`
@@ -36,8 +37,9 @@ the SPA is checked out beside this folder.
 | `snippets/proxy-backend.conf` | server | **The `Secure` rewrite** (`proxy_cookie_flags`), the forwarded-address headers, timeouts, no temp files for responses. |
 | `snippets/security-headers.conf` | server / location | HSTS, CSP, `nosniff`, `no-referrer`, COOP / CORP, Permissions-Policy, `noindex`. |
 | `snippets/graphql-endpoint.conf` | location | What the four endpoints share: POST only (405 with `Allow`), `no-store`, no compression. |
+| `snippets/sentry-tunnel.conf.example` | server | The optional `/sentry-tunnel` ("Error reports"). Not installed under this name: nothing includes it. |
 | `sites-available/qpanel.conf` | vhost | The `:80` redirect and the `:443` server: static files, the four endpoints, the SPA fallback. |
-| `test/` | not installed | The suite: stand-in services, the real configuration under a throwaway prefix, 330-odd assertions. |
+| `test/` | not installed | The suite: stand-in services, the real configuration under a throwaway prefix, 400-odd assertions. |
 
 ## Install (Debian 13, nginx 1.26 or later)
 
@@ -125,6 +127,7 @@ on an ordinary day the service answers first, with its own sentence; this layer 
 | `/admin-authenticated-authorization` | `qpanel_refresh` | 30 a minute | 20 | 20 a minute per token |
 | `/admin-authenticated-resource` | `qpanel_resource` | 120 a minute | 60 | `revealSecret` 30 a minute |
 | `/logout` | `qpanel_logout` | 30 a minute | 10 | none |
+| `/sentry-tunnel` (when on) | `qpanel_sentry` | 30 a minute | 10 | none: Sentry's own quota |
 | every connection | `qpanel_conn` | 32 concurrent per address | | |
 
 An answer over the limit is a `429` (the SPA reads it as "too many attempts" whichever layer said it). Non-POST requests
@@ -139,6 +142,7 @@ stands behind these numbers; raise rather than lower on the first complaint.
 | Path | `client_max_body_size` | Why |
 |---|---|---|
 | `/admin-authenticated-resource` | 256k | The service's `BODY_LIMIT`: a registrar's icon (128 KB of file) travels as about 171 KB of base64 inside the JSON. Lower, and nginx answers 413 before the service's own check. |
+| `/sentry-tunnel` (when on) | 64k | A report is class names and stack frames, a few kilobytes. |
 | everything else | 16k | A login is a few hundred bytes. |
 
 `client_body_buffer_size` equals the limit in both places, so an accepted body is held in memory and never written to the
@@ -174,6 +178,36 @@ none of them is ever asked to compress.
 service on loopback cannot know it is behind TLS. `~` is the empty regex, so it matches every cookie, `refresh_token.sig`
 and the ones that clear them on logout included. Deleting the line downgrades every session and nothing fails: the suite's
 "Cookies" section is the only thing that notices, and its stand-ins deliberately send the cookies unflagged.
+
+## Error reports (the Sentry tunnel)
+
+Optional and off by default (ADR-028). The SPA sends a report only when its build has `VITE_SENTRY_DSN`, and sends it to
+`POST /sentry-tunnel` on the panel's own origin, so the CSP keeps `connect-src 'self'`. Without the snippet below there is
+no such location: a POST there is a 405 and nothing leaves the host.
+
+To turn it on, take the DSN `https://<key>@<host>/<project id>` and, from this folder:
+
+```sh
+sudo install -m 644 snippets/sentry-tunnel.conf.example /etc/nginx/snippets/sentry-tunnel.conf
+sudoedit /etc/nginx/snippets/sentry-tunnel.conf    # the three lines marked FILL
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+| Value | What |
+|---|---|
+| `resolver` | the DNS server this host uses; the ingest name is looked up per report (cached 5 minutes), never at start |
+| `$qpanel_sentry_host` | the DSN's host, e.g. `o000000.ingest.de.sentry.io` |
+| `$qpanel_sentry_project` | the number at the end of the DSN |
+
+`nginx -t` refuses the file while the resolver is not filled in. To turn the tunnel off, remove
+`/etc/nginx/snippets/sentry-tunnel.conf` and reload. Updating the edge never writes that file (the install step copies
+`snippets/*.conf` of this folder, and it is not one of them): after a change to the example, compare the two by hand.
+
+What is forwarded is the report's body, to `https://<host>/api/<project id>/envelope/` and nowhere else, with the
+certificate checked against the system's authorities. Not forwarded: every header of the client's request (cookie,
+`Authorization`, `Referer`, `Origin`, user agent), its address, its query string. The ingest sees this host's address.
+Its answer cannot set a cookie or replace a security header on the panel's origin. The host needs outbound HTTPS to the
+ingest.
 
 ## Logs
 
@@ -226,6 +260,9 @@ the log format's fields, the CSP, the limits); and, against four stand-in servic
 - another name, or the bare address, is refused at the handshake; `:80` redirects with the query kept;
 - TLS 1.2 and 1.3, HTTP/2; no compression on the endpoints (with `gzip on` at http level, so `gzip off` is what stops it);
 - each zone, on a fresh nginx: served up to its burst, then 429, and the other zones untouched;
+- the Sentry tunnel off (nothing is forwarded), not filled in (`nginx -t` refuses it) and on, against a stand-in ingest
+  over TLS (`test/fake-ingest.conf`): the body arrives at the project's path with nothing else of the client's request,
+  the answer sets nothing on the panel's origin, and an untrusted certificate ends the request;
 - markers planted in a bearer token, a cookie, a body, a query string and a referrer are in no log file.
 
 Nothing is installed on the machine and nothing is written to the repository; the one thing kept between runs is the cache of a

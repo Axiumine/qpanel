@@ -14,7 +14,9 @@
 #      what a client receives: routing, methods, headers, cookies, the forwarded address, body limits,
 #      the LAN rule, TLS, compression;
 #   5. the rate limits, one fresh nginx per zone (a zone's counters live in the process);
-#   6. the logs: markers planted in a header, a cookie, a body, a query string and a referrer must
+#   6. the Sentry tunnel, off (nothing is forwarded) and on (the optional snippet installed and
+#      filled in), against a stand-in ingest (test/fake-ingest.conf);
+#   7. the logs: markers planted in a header, a cookie, a body, a query string and a referrer must
 #      not be in any log file.
 #
 # ⚠️ This proves the CONFIGURATION. It does not prove the deployment: the certificate is a
@@ -224,6 +226,7 @@ dump_has 'the resource body never reaches the disk' 'client_body_buffer_size 256
 dump_has 'every other body is held in memory too' 'client_body_buffer_size 16k;'
 dump_has 'the other endpoints take 16 KB' 'client_max_body_size 16k;'
 dump_has 'an address holds at most 32 connections' 'limit_conn qpanel_conn 32;'
+dump_has 'the Sentry tunnel is held to 30 a minute' 'zone=qpanel_sentry:1m rate=30r/m;'
 
 # The access-log format, whole: it is a whitelist, so what must never be in it is checked field by
 # field. `$request_uri` itself is read only by the map; the format logs the map's result.
@@ -639,7 +642,164 @@ restart_nginx
 assert_burst 'logout (30 a minute, burst 10)' /logout 15 11 12
 
 # --------------------------------------------------------------------------------------
-# 6. The logs
+# 6. The Sentry tunnel (optional: snippets/sentry-tunnel.conf)
+# --------------------------------------------------------------------------------------
+TUNNEL=/sentry-tunnel
+INGEST=$T/ingest
+INGEST_LOG=$INGEST/ingest.log
+SNIPPET=$CONF/snippets/sentry-tunnel.conf
+mkdir -p "$INGEST"
+
+new_key=(-newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes)
+
+self_signed() {
+	openssl req -x509 "${new_key[@]}" -days 1 -subj "/CN=$2" -addext "$3" \
+		-keyout "$INGEST/$1.key" -out "$INGEST/$1.crt" >/dev/null 2>&1 || die "openssl could not make $1"
+}
+
+# issue NAME ISSUER EXTENSION: a certificate of NAME signed by ISSUER.
+issue() {
+	printf '%s\n' "$3" >"$INGEST/$1.ext"
+	openssl req "${new_key[@]}" -subj "/CN=$1" -keyout "$INGEST/$1.key" -out "$INGEST/$1.csr" >/dev/null 2>&1 &&
+		openssl x509 -req -days 1 -in "$INGEST/$1.csr" -CA "$INGEST/$2.crt" -CAkey "$INGEST/$2.key" -CAcreateserial \
+			-extfile "$INGEST/$1.ext" -out "$INGEST/$1.crt" >/dev/null 2>&1 || die "openssl could not make $1"
+}
+
+self_signed root 'qPanel test root' 'keyUsage=critical,keyCertSign'
+issue int1 root 'basicConstraints=critical,CA:TRUE'
+issue int2 int1 'basicConstraints=critical,CA:TRUE'
+issue ingest.test int2 'subjectAltName=DNS:ingest.test'
+cat "$INGEST/ingest.test.crt" "$INGEST/int2.crt" "$INGEST/int1.crt" >"$INGEST/chain.crt"
+self_signed untrusted untrusted.test 'subjectAltName=DNS:untrusted.test'
+
+sed "s#@T@#$T#g" "$SRC/test/fake-ingest.conf" >"$CONF/conf.d/97-fake-ingest.conf"
+
+# ingest_seen: how many requests the stand-in has had.
+ingest_seen() { if [ -f "$INGEST_LOG" ]; then wc -l <"$INGEST_LOG" | tr -d ' '; else echo 0; fi; }
+
+# report PATH [curl args...]: a report as the SDK sends one.
+report() {
+	local path=$1
+	shift
+	probe POST "$path" -H 'Content-Type: text/plain;charset=UTF-8' --data-binary '{"dsn":"TUNNELBODY"}' "$@"
+}
+
+# The ingest log is written when the stand-in's request ends, a moment after the answer.
+settle() { sleep 0.2; }
+
+echo
+echo '--- The Sentry tunnel, off (the default)'
+[ ! -e "$SNIPPET" ] && pass 'the shipped snippets turn no tunnel on' || fail 'a sentry-tunnel.conf was installed with the snippets'
+restart_nginx
+report "$TUNNEL"
+assert_status 'with no snippet a report is refused' 405
+assert_security_headers 'the refused report'
+probe GET "$TUNNEL"
+assert_body_has 'with no snippet the path is an ordinary page of the SPA' 'qpanel-test-index'
+settle
+[ "$(ingest_seen)" = 0 ] && pass 'with no snippet nothing is forwarded' || fail 'something reached the ingest with the tunnel off'
+
+echo
+echo '--- The Sentry tunnel, snippet installed and not filled in'
+cp "$SRC/snippets/sentry-tunnel.conf.example" "$SNIPPET"
+sed -i "s#/etc/ssl/certs/ca-certificates\.crt#$INGEST/root.crt#" "$SNIPPET"
+# Its own error log: the [emerg] it must print would otherwise be found by the "Logs" section.
+if "$NGINX" -p "$T/prefix" -c "$CONF/nginx.conf" -e "$T/unfilled.log" -t >"$T/nginx-t.out" 2>&1; then
+	fail 'nginx -t accepts the snippet with nothing filled in'
+elif grep -q 'FILL_IN_DNS_SERVER' "$T/nginx-t.out"; then
+	pass 'nginx -t refuses the snippet with nothing filled in, naming the value to fill'
+else
+	fail "nginx -t refuses the unfilled snippet for another reason: $(head -c 200 "$T/nginx-t.out")"
+fi
+
+# fill HOST: the snippet as the owner would fill it. No DNS is asked for a host that names an upstream
+# (test/fake-ingest.conf), so the resolver's address is any.
+fill() {
+	cp "$SRC/snippets/sentry-tunnel.conf.example" "$SNIPPET"
+	sed -i \
+		-e "s#/etc/ssl/certs/ca-certificates\.crt#$INGEST/root.crt#" \
+		-e 's#FILL_IN_DNS_SERVER#127.0.0.1#' \
+		-e "s#ingest-host\.invalid;#$1;#" \
+		-e 's#\(\$qpanel_sentry_project \)0;#\14242;#' \
+		"$SNIPPET"
+}
+
+echo
+echo '--- The Sentry tunnel, on'
+fill ingest.test
+"${NGX[@]}" -t >"$T/nginx-t.out" 2>&1 || { sed 's/^/  /' "$T/nginx-t.out"; die 'nginx -t with the tunnel on'; }
+if grep -qE '\[(warn|alert|emerg|crit)\]' "$T/nginx-t.out"; then fail 'nginx -t with the tunnel on printed a warning'; else pass 'nginx -t with the tunnel on printed no warning'; fi
+restart_nginx
+
+report "$TUNNEL?sentry_key=TUNNELQUERY" \
+	-H 'Cookie: refresh_token=TUNNELCOOKIE; refresh_token.sig=TUNNELSIG' \
+	-H 'Authorization: Bearer access:TUNNELBEARER' \
+	-H "Referer: https://$HOST/confirm-email?token=TUNNELREFERER" -H "Origin: https://$HOST" -H 'User-Agent: TUNNELAGENT' \
+	-H 'X-Forwarded-For: 203.0.113.9' -H 'X-Real-IP: 203.0.113.8' -H 'X-Sentry-Auth: TUNNELAUTH' -H 'X-Custom: TUNNELCUSTOM'
+assert_status 'a report is accepted' 200
+assert_body_has 'the answer is the ingest'"'"'s' 'INGEST:accepted'
+assert_security_headers 'a forwarded report'
+assert_header_is 'a forwarded report is never kept' cache-control 'no-store'
+[ "$(header_count cache-control)" = 1 ] && pass 'one Cache-Control on the tunnel' || fail 'the ingest'"'"'s Cache-Control is passed on'
+[ "$(header_count x-content-type-options)" = 1 ] && pass 'one X-Content-Type-Options on the tunnel' || fail 'the ingest'"'"'s X-Content-Type-Options is passed on'
+for name in set-cookie clear-site-data access-control-allow-origin alt-svc; do
+	assert_no_header "the ingest cannot send $name" "$name"
+done
+assert_header_is 'the SDK reads the rate limits' x-sentry-rate-limits '60:error:organization'
+assert_header_is 'the SDK reads Retry-After' retry-after '60'
+settle
+
+[ "$(ingest_seen)" = 1 ] && pass 'one request reached the ingest' || fail "the ingest saw $(ingest_seen) requests, expected 1"
+expected='sni=ingest.test method=POST uri=/api/4242/envelope/ host=ingest.test type=application/x-sentry-envelope cookie= auth= referer= origin= ua= xff= xri= xfh= xfp= sentry= custom= body={"dsn":"TUNNELBODY"}'
+if [ "$(tail -n 1 "$INGEST_LOG" 2>/dev/null)" = "$expected" ]; then
+	pass 'the ingest got the body at the configured path, and nothing of the client but the body'
+else
+	fail "the ingest got: $(tail -n 1 "$INGEST_LOG" 2>/dev/null)"
+fi
+
+before=$(ingest_seen)
+for method in GET PUT DELETE OPTIONS PATCH; do
+	probe "$method" "$TUNNEL"
+	assert_status "$method $TUNNEL" 405
+	assert_header_is "$method $TUNNEL names what is allowed" allow 'POST'
+done
+report "$TUNNEL/extra"
+assert_status "POST $TUNNEL/extra is not the tunnel" 405
+probe POST "$TUNNEL" --data-binary "@$T/body-200k"
+assert_status '200 KB to the tunnel' 413
+report "$TUNNEL" --interface 127.0.0.2
+assert_status 'a client outside the LAN range cannot use the tunnel' 403
+settle
+[ "$(ingest_seen)" = "$before" ] && pass 'none of the refused requests reached the ingest' || fail 'a refused request reached the ingest'
+
+head -c 60000 /dev/zero | tr '\0' 'a' >"$T/body-60k"
+head -c 70000 /dev/zero | tr '\0' 'a' >"$T/body-70k"
+probe POST "$TUNNEL" --data-binary "@$T/body-60k"
+assert_status '60 KB to the tunnel' 200
+probe POST "$TUNNEL" --data-binary "@$T/body-70k"
+assert_status '70 KB to the tunnel' 413
+if grep -q 'buffered to a temporary file' "$LOG/error.log" "$LOG/qpanel.error.log" 2>/dev/null; then fail 'a report was written to the disk'; else pass 'no report was written to the disk'; fi
+
+restart_nginx
+assert_burst 'tunnel (30 a minute, burst 10)' "$TUNNEL" 15 11 12
+post /public-authorization
+assert_status 'the login is not limited by the tunnel' 200
+
+# The certificate is checked: one that no trusted authority signed ends the request at nginx.
+fill untrusted.test
+restart_nginx
+settle
+before=$(ingest_seen)
+report "$TUNNEL"
+assert_status 'an ingest with an untrusted certificate' 502
+assert_security_headers 'a 502 from the tunnel'
+settle
+[ "$(ingest_seen)" = "$before" ] && pass 'nothing is sent to an untrusted ingest' || fail 'a report reached an untrusted ingest'
+
+fill ingest.test
+
+# --------------------------------------------------------------------------------------
+# 7. The logs
 # --------------------------------------------------------------------------------------
 echo
 echo '--- Logs'
@@ -659,6 +819,8 @@ probe POST "/admin-authenticated-resource?token=$M_QUERY" -H 'Content-Type: appl
 assert_status 'the marker request is served' 200
 probe GET "/confirm-email?token=$M_LINK"
 assert_status 'the marker link is served' 200
+report "$TUNNEL?token=$M_QUERY" -H "Cookie: refresh_token=$M_COOKIE" -H "Referer: https://$HOST/x?token=$M_REFERER"
+assert_status 'the marker report is served' 200
 
 found=$(grep -rlE "$M_BEARER|$M_COOKIE|$M_BODY|$M_QUERY|$M_LINK|$M_REFERER" "$LOG" || true)
 [ -z "$found" ] && pass 'no log file holds a bearer token, a cookie, a body, a query string or a referrer' || fail "a log file holds a planted marker: $found"
