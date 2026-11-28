@@ -44,7 +44,7 @@ secret ◄── id_secret (db_account, app_database_user)        admin (singlet
 | Table | Key columns | Rules |
 |---|---|---|
 | `admin` | `id smallint` PK `CHECK (id = 1)`, `email citext` unique, `password_hash`, `password_changed_at` | one row ever (ADR-008); bcrypt, 14 rounds |
-| `secret` | `purpose`, `ciphertext`, `iv`, `auth_tag`, `wrapped_dek`, `key_version`, `rotated_at` | AAD = `id` + `purpose`; never selected by list queries (ADR-007) |
+| `secret` | `purpose`, `ciphertext`, `iv`, `auth_tag`, `wrapped_dek`, `key_version`, `rotated_at`, `value_changed_at` | AAD = `id` + `purpose`; never selected by list queries (ADR-007). `value_changed_at` is when the plaintext last changed (set by the resource service on create and change, never by a re-wrap, which moves `updated_at` and `rotated_at`); the "secrets older than 12 months" figure reads it (db-setup 0.2.0) |
 | `audit_event` | `id bigint` identity, `occurred_at`, `action`, `entity_type`, `entity_id`, `ip inet`, `user_agent`, `detail jsonb` | append-only for the app role; `detail` never holds a secret |
 | `registrar` | `name` unique, `website_url`, `icon_mime`, `icon_bytes bytea` | icon ≤ 128 KB, PNG, JPEG or WebP (no SVG: script risk) |
 | `client` | `legal_name`, `trading_name`, `vat_number` (partita IVA), `tax_code` (codice fiscale), `address_line`, `postal_code`, `city`, `province`, `country_code`, `email`, `phone`, `pec` (Italian certified email), `sdi_code` (Italian e-invoicing recipient code), `billing_email`, optional billing address, `iban`, `contact_name`, `contact_phone`, `contact_email`, `archived_at` | a client holding domains is archived, never deleted |
