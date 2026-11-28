@@ -65,7 +65,7 @@ Audit actions so far (`audit_event.action`, free text; a new one is added here w
 
 | Action | Written by | `entity_type` / `entity_id` | `detail` |
 |---|---|---|---|
-| `secret_revealed` | `revealSecret(id)` (Phase 8) | `secret` / the secret's id | none |
+| `secret_revealed` | `revealSecret(id)` (admin-authenticated-resource), after a successful decryption and before the plaintext is returned (fail closed) | `secret` / the secret's id | none |
 | `master_key_rewrapped` | `qpanel-db-setup` `master-key rewrap`, one row per run | `secret` / none | `{ toKeyVersion, rewrapped, failed }`, counts only |
 | `admin_setup` | `setupAdmin` (public-authorization) | `admin` / `1` | none |
 | `login_succeeded` | `loginAdmin` (public-authorization) | `admin` / `1` | `{ rememberMe }` |
