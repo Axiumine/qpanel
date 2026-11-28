@@ -27,7 +27,7 @@ the SPA is checked out beside this folder.
 |---|---|---|
 | `nginx.conf` | main | Replaces the distribution's file: process settings, `mime.types`, then `conf.d/*.conf` and `sites-enabled/*.conf`. So the file the suite starts is the file a host runs. |
 | `conf.d/00-hardening.conf` | http | `server_tokens off`, slow-request timeouts, header ceilings, and `client_body_buffer_size 16k` so a request body never reaches the disk. |
-| `conf.d/05-logging.conf` | http | The `qpanel_access` format: a whitelist with no `Authorization`, cookie, body, referrer or query string. |
+| `conf.d/05-logging.conf` | http | The `qpanel_access` format (a whitelist with no `Authorization`, cookie, body, referrer or query string) and which requests are refused so that no error log can hold a query. |
 | `conf.d/10-upstreams.conf` | http | The four services, one `upstream` each, with a keepalive pool. |
 | `conf.d/15-lan-only.conf` | http | **Who the LAN is** (`geo`). The one list to edit. |
 | `conf.d/20-rate-limit.conf` | http | The `limit_req` / `limit_conn` zones, one per endpoint, and the 429 status. |
@@ -36,10 +36,10 @@ the SPA is checked out beside this folder.
 | `snippets/tls-certificate.conf` | server | The certificate and key paths: the only host-specific TLS values. |
 | `snippets/proxy-backend.conf` | server | **The `Secure` rewrite** (`proxy_cookie_flags`), the forwarded-address headers, timeouts, no temp files for responses. |
 | `snippets/security-headers.conf` | server / location | HSTS, CSP, `nosniff`, `no-referrer`, COOP / CORP, Permissions-Policy, `noindex`. |
-| `snippets/graphql-endpoint.conf` | location | What the four endpoints share: POST only (405 with `Allow`), `no-store`, no compression. |
+| `snippets/graphql-endpoint.conf` | location | What the four endpoints share: POST only (405 with `Allow`), `no-store`, no compression, the error log. |
 | `snippets/sentry-tunnel.conf.example` | server | The optional `/sentry-tunnel` ("Error reports"). Not installed under this name: nothing includes it. |
 | `sites-available/qpanel.conf` | vhost | The `:80` redirect and the `:443` server: static files, the four endpoints, the SPA fallback. |
-| `test/` | not installed | The suite: stand-in services, the real configuration under a throwaway prefix, 400-odd assertions. |
+| `test/` | not installed | The suite: stand-in services, the real configuration under a throwaway prefix, 480-odd assertions. |
 
 ## Install (Debian 13, nginx 1.26 or later)
 
@@ -205,9 +205,9 @@ sudo nginx -t && sudo systemctl reload nginx
 
 What is forwarded is the report's body, to `https://<host>/api/<project id>/envelope/` and nowhere else, with the
 certificate checked against the system's authorities. Not forwarded: every header of the client's request (cookie,
-`Authorization`, `Referer`, `Origin`, user agent), its address, its query string. The ingest sees this host's address.
-Its answer cannot set a cookie or replace a security header on the panel's origin. The host needs outbound HTTPS to the
-ingest.
+`Authorization`, `Referer`, `Origin`, user agent) and its address; a report with a query string is refused. The ingest
+sees this host's address. Its answer cannot set a cookie or replace a security header on the panel's origin. The host
+needs outbound HTTPS to the ingest.
 
 ## Logs
 
@@ -215,16 +215,26 @@ ingest.
 |---|---|---|
 | `/var/log/nginx/qpanel.access.log` | `qpanel_access` | time, client address, host, `METHOD /path?[query] HTTP/x`, status, bytes, user agent, timings |
 | `/var/log/nginx/default.access.log`, `access.log` | `qpanel_access` | what the catch-all and an unnamed server saw |
-| `/var/log/nginx/qpanel.error.log`, `error.log` | nginx's own | at `warn`: limit hits, upstream failures |
+| `/var/log/nginx/qpanel.error.log` | nginx's own | at `warn`, **the proxied endpoints only**: limit hits, upstream failures |
+| `/var/log/nginx/error.log` | nginx's own | at `warn`: start-up, reload, workers |
 
 The access log never names `Authorization`, a cookie, a body, a referrer or a query string: the email-change link is
 `/confirm-email?token=<256-bit token>`, so the query is replaced by `?[query]`. The client address is logged on purpose:
 this is one admin's tool on a LAN, and a login attempt from an unexpected host is what the log is read for.
 
-⚠️ **The error log is not templatable.** nginx writes each entry itself, with the client address and, for a request-scoped
-entry (a rate-limit hit, an upstream that failed), the request line, query string included. It never holds a header or a
-body. Keep it short-lived: check the `rotate` count in Debian's `/etc/logrotate.d/nginx`, and never set `error_log` to
-`info` or `debug`, which log far more per request.
+⚠️ **The error log is not templatable**: nginx writes each entry itself, and an entry about a request holds its request
+line, query string included, and its `Referer`. So that a token can never be in one:
+
+- both of the panel's servers have `error_log /dev/null`: no entry about the confirmation page, a static file or the
+  redirect off `:80` is written anywhere. To debug a static answer (a permission on the build), read the status in the
+  access log, or turn a log on for the moment and delete it afterwards;
+- the proxied endpoints turn it back on (`snippets/graphql-endpoint.conf`), and a request for one of them with a query
+  string, in its address or in its `Referer`, is a `400` before the body limit, the rate limits and the upstream
+  (`$qpanel_unloggable`, `conf.d/05-logging.conf`). The panel sends neither. **A new proxied location goes into that
+  pattern and includes that snippet**; the suite reads the virtual host's locations and fails until it does.
+
+An entry never holds a header other than the host and the referrer, nor a body. Keep the logs short-lived all the same
+(the `rotate` count in Debian's `/etc/logrotate.d/nginx`), and never set `error_log` to `info` or `debug`.
 
 ## Testing it, before it reaches a host
 
@@ -263,7 +273,9 @@ the log format's fields, the CSP, the limits); and, against four stand-in servic
 - the Sentry tunnel off (nothing is forwarded), not filled in (`nginx -t` refuses it) and on, against a stand-in ingest
   over TLS (`test/fake-ingest.conf`): the body arrives at the project's path with nothing else of the client's request,
   the answer sets nothing on the panel's origin, and an untrusted certificate ends the request;
-- markers planted in a bearer token, a cookie, a body, a query string and a referrer are in no log file.
+- markers planted in a bearer token, a cookie, a body, a query string and a referrer are in no log file, also when the
+  request fails: a service that is down, a spent rate limit, a spent connection limit on the confirmation page, a
+  missing `index.html`, a body too large (on `:80` too), a refused or missing file. No error log entry holds a query.
 
 Nothing is installed on the machine and nothing is written to the repository; the one thing kept between runs is the cache of a
 fetched nginx. ⚠️ This proves the **configuration**: the

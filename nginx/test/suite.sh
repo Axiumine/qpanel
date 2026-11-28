@@ -228,6 +228,13 @@ dump_has 'the other endpoints take 16 KB' 'client_max_body_size 16k;'
 dump_has 'an address holds at most 32 connections' 'limit_conn qpanel_conn 32;'
 dump_has 'the Sentry tunnel is held to 30 a minute' 'zone=qpanel_sentry:1m rate=30r/m;'
 
+# An error log written to a file only where no query string can be: nginx.conf's own, and the proxied
+# endpoints (conf.d/05-logging.conf).
+files=$(grep -rhE '^[[:space:]]*error_log[[:space:]]' "$SRC/nginx.conf" "$SRC/conf.d" "$SRC/snippets" "$SRC/sites-available" |
+	grep -vE 'error_log[[:space:]]+/dev/null emerg;' | awk '{ print $2 }' | sort | tr '\n' ' ')
+[ "$files" = '/var/log/nginx/error.log /var/log/nginx/qpanel.error.log ' ] && pass 'two error_log lines write a file' ||
+	fail "an error_log writes a file where it may hold a query string: $files"
+
 # The access-log format, whole: it is a whitelist, so what must never be in it is checked field by
 # field. `$request_uri` itself is read only by the map; the format logs the map's result.
 awk '/log_format qpanel_access/ { on = 1 } on { print } on && /;[[:space:]]*$/ { exit }' "$T/dump.conf" >"$T/log_format.txt"
@@ -470,6 +477,9 @@ for entry in "${ENDPOINTS_UNDER_TEST[@]}"; do
 		assert_body_lacks "$method $path never reaches a service" 'BACKEND:'
 	done
 
+	post "$path" -H "Referer: https://$HOST/a-page"
+	assert_status "POST $path with a referrer that has no query" 200
+
 	probe HEAD "$path"
 	assert_status "HEAD $path" 405
 	assert_security_headers "405 on $path"
@@ -478,6 +488,19 @@ for entry in "${ENDPOINTS_UNDER_TEST[@]}"; do
 	probe POST "$path/extra" -H 'Content-Type: application/json' --data '{}'
 	assert_status "POST $path/extra is not an endpoint" 405
 	assert_body_lacks "POST $path/extra never reaches a service" 'BACKEND:'
+done
+
+# Every proxied location of the virtual host, read from the file, so that a new one cannot be missed.
+mapfile -t proxied < <(grep -oE '^  location = /[a-z-]+' "$SRC/sites-available/qpanel.conf" | awk '$3 != "/robots" { print $3 }')
+[ "${#proxied[@]}" -ge 4 ] && pass "${#proxied[@]} proxied locations found in the virtual host" || fail 'the proxied locations were not found'
+for path in "${proxied[@]}"; do
+	post "$path?token=x"
+	assert_status "POST $path with a query string" 400
+	assert_body_lacks "a query string on $path never reaches a service" 'BACKEND:'
+	assert_security_headers "400 on $path"
+	post "$path" -H "Referer: https://$HOST/confirm-email?token=x"
+	assert_status "POST $path with a query string in the referrer" 400
+	assert_body_lacks "a referrer with a query on $path never reaches a service" 'BACKEND:'
 done
 
 # The domain service's own `Cache-Control` is replaced, not joined.
@@ -584,11 +607,12 @@ echo '--- Rate limits'
 
 # burst_codes PATH COUNT: COUNT POSTs in ONE curl process, so that they ride one connection in a
 # few milliseconds and the zone's refill (one slot per 10 s, 2 s, 0.5 s) cannot matter much. Answers
-# the status codes, space separated.
+# the status codes, space separated. The counter is a fragment, which curl expands and never sends: an
+# endpoint refuses a query string.
 burst_codes() {
 	curl -sk --http1.1 --max-time 30 -X POST -H 'Content-Type: application/json' --data '{}' \
 		--resolve "$HOST:$HTTPS_PORT:127.0.0.1" -o /dev/null -w '%{http_code} ' \
-		"https://$HOST:$HTTPS_PORT$1?n=[1-$2]" 2>/dev/null
+		"https://$HOST:$HTTPS_PORT$1#[1-$2]" 2>/dev/null
 }
 
 # assert_burst LABEL PATH COUNT MIN MAX: between MIN and MAX answers are not 429, the first of them
@@ -731,10 +755,10 @@ fill ingest.test
 if grep -qE '\[(warn|alert|emerg|crit)\]' "$T/nginx-t.out"; then fail 'nginx -t with the tunnel on printed a warning'; else pass 'nginx -t with the tunnel on printed no warning'; fi
 restart_nginx
 
-report "$TUNNEL?sentry_key=TUNNELQUERY" \
+report "$TUNNEL" \
 	-H 'Cookie: refresh_token=TUNNELCOOKIE; refresh_token.sig=TUNNELSIG' \
 	-H 'Authorization: Bearer access:TUNNELBEARER' \
-	-H "Referer: https://$HOST/confirm-email?token=TUNNELREFERER" -H "Origin: https://$HOST" -H 'User-Agent: TUNNELAGENT' \
+	-H "Referer: https://$HOST/TUNNELREFERER" -H "Origin: https://$HOST" -H 'User-Agent: TUNNELAGENT' \
 	-H 'X-Forwarded-For: 203.0.113.9' -H 'X-Real-IP: 203.0.113.8' -H 'X-Sentry-Auth: TUNNELAUTH' -H 'X-Custom: TUNNELCUSTOM'
 assert_status 'a report is accepted' 200
 assert_body_has 'the answer is the ingest'"'"'s' 'INGEST:accepted'
@@ -765,6 +789,10 @@ for method in GET PUT DELETE OPTIONS PATCH; do
 done
 report "$TUNNEL/extra"
 assert_status "POST $TUNNEL/extra is not the tunnel" 405
+report "$TUNNEL?sentry_key=x"
+assert_status 'a report with a query string' 400
+report "$TUNNEL" -H "Referer: https://$HOST/confirm-email?token=x"
+assert_status 'a report with a query string in the referrer' 400
 probe POST "$TUNNEL" --data-binary "@$T/body-200k"
 assert_status '200 KB to the tunnel' 413
 report "$TUNNEL" --interface 127.0.0.2
@@ -813,19 +841,98 @@ M_QUERY=SECRETQUERY1a2b3c
 M_LINK=SECRETLINK8d7e6f
 M_REFERER=SECRETREFERER3c4d5e
 
-probe POST "/admin-authenticated-resource?token=$M_QUERY" -H 'Content-Type: application/json' \
+probe POST /admin-authenticated-resource -H 'Content-Type: application/json' \
 	-H "Authorization: Bearer access:$M_BEARER" -H "Cookie: refresh_token=$M_COOKIE" \
-	-H "Referer: https://$HOST/x?token=$M_REFERER" --data-binary "{\"query\":\"mutation { login(password: \\\"$M_BODY\\\") }\"}"
+	--data-binary "{\"query\":\"mutation { login(password: \\\"$M_BODY\\\") }\"}"
 assert_status 'the marker request is served' 200
-probe GET "/confirm-email?token=$M_LINK"
+probe POST "/admin-authenticated-resource?token=$M_QUERY" -H 'Content-Type: application/json' --data '{}'
+assert_status 'the marker query is refused' 400
+probe GET "/confirm-email?token=$M_LINK" -H "Referer: https://$HOST/x?token=$M_REFERER"
 assert_status 'the marker link is served' 200
-report "$TUNNEL?token=$M_QUERY" -H "Cookie: refresh_token=$M_COOKIE" -H "Referer: https://$HOST/x?token=$M_REFERER"
-assert_status 'the marker report is served' 200
+
+# Whatever fails, with the token in the query or in the referrer. The failures are made on the
+# throwaway copy: a service that is not there, a page that holds its connection while an address may
+# hold one, a deploy with no index.html. Each is made first without a token, so that the check
+# cannot pass because nothing failed.
+cp "$CONF/conf.d/10-upstreams.conf" "$T/upstreams.kept"
+cp "$CONF/sites-enabled/qpanel.conf" "$T/vhost.kept"
+sed -i 's#server 127\.0\.0\.1:24144;#server 127.0.0.1:24199;#' "$CONF/conf.d/10-upstreams.conf"
+sed -i 's#limit_conn qpanel_conn 32;#limit_conn qpanel_conn 1;#' "$CONF/sites-enabled/qpanel.conf"
+restart_nginx
+
+# An upstream that is not there.
+post /logout
+assert_status 'a service that is down' 502
+post "/logout?token=$M_QUERY"
+assert_status 'a service that is down, asked with a query' 400
+post /logout -H "Referer: https://$HOST/confirm-email?token=$M_REFERER"
+assert_status 'a service that is down, asked with a referrer' 400
+
+# A rate limit that is spent.
+burst_codes /public-authorization 15 >/dev/null
+post /public-authorization
+assert_status 'the login, rate limited' 429
+post "/public-authorization?token=$M_QUERY"
+assert_status 'the login, rate limited and asked with a query' 400
+post /public-authorization -H "Referer: https://$HOST/confirm-email?token=$M_REFERER"
+assert_status 'the login, rate limited and asked with a referrer' 400
+
+# The connection limit on the confirmation page: one download holds the address's only slot.
+mv "$WWW/index.html" "$T/index.kept"
+head -c 33554432 /dev/zero >"$WWW/index.html"
+curl -sk --http1.1 --max-time 30 --limit-rate 20k -o /dev/null -D "$T/slow.hdr" \
+	--resolve "$HOST:$HTTPS_PORT:127.0.0.1" "https://$HOST:$HTTPS_PORT/confirm-email?token=$M_LINK" 2>/dev/null &
+slow=$!
+for i in $(seq 1 50); do
+	grep -q '^HTTP' "$T/slow.hdr" 2>/dev/null && break
+	sleep 0.1
+done
+probe GET "/confirm-email?token=$M_LINK"
+assert_status 'the confirmation page, over the connection limit' 429
+post /admin-authenticated-resource
+assert_status 'an endpoint, over the connection limit' 429
+kill "$slow" 2>/dev/null
+wait "$slow" 2>/dev/null
+
+# A deploy that left no index.html.
+rm "$WWW/index.html"
+restart_nginx
+probe GET "/confirm-email?token=$M_LINK"
+assert_status 'the confirmation page with no index.html' 500
+mv "$T/index.kept" "$WWW/index.html"
+
+# A body that is too large, a file that is refused and one that is missing.
+probe POST "/confirm-email?token=$M_LINK" --data-binary "@$T/body-20k"
+assert_status 'a body too large for the page' 413
+probe GET "/.env?token=$M_QUERY"
+assert_status 'a refused dotfile' 403
+probe GET "/assets/app.js.map?token=$M_QUERY"
+assert_status 'a refused source map' 403
+probe GET /assets/missing.js -H "Referer: https://$HOST/confirm-email?token=$M_REFERER"
+assert_status 'a missing asset' 404
+head -c 2000000 /dev/zero >"$T/body-2m"
+code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Expect:' --data-binary "@$T/body-2m" \
+	--resolve "$HOST:$HTTP_PORT:127.0.0.1" "http://$HOST:$HTTP_PORT/confirm-email?token=$M_LINK")
+[ "$code" = 413 ] && pass 'a body too large for the redirect on :80' || fail "a body too large on :80 got $code"
+
+cp "$T/upstreams.kept" "$CONF/conf.d/10-upstreams.conf"
+cp "$T/vhost.kept" "$CONF/sites-enabled/qpanel.conf"
+
+# The control: the failures of the endpoints are still logged.
+for entry in 'connect() failed' 'limiting requests' 'limiting connections'; do
+	if grep -qF -- "$entry" "$LOG/qpanel.error.log"; then pass "the error log has '$entry' for the endpoints"; else fail "the error log lacks '$entry'"; fi
+done
+
+if grep -qE '(request|referrer): "[^"]*\?' "$LOG/error.log" "$LOG/qpanel.error.log" 2>/dev/null; then
+	fail "an error log entry holds a query string: $(grep -hE '(request|referrer): "[^"]*\?' "$LOG/error.log" "$LOG/qpanel.error.log" | head -n 1)"
+else
+	pass 'no error log entry holds a query string'
+fi
 
 found=$(grep -rlE "$M_BEARER|$M_COOKIE|$M_BODY|$M_QUERY|$M_LINK|$M_REFERER" "$LOG" || true)
 [ -z "$found" ] && pass 'no log file holds a bearer token, a cookie, a body, a query string or a referrer' || fail "a log file holds a planted marker: $found"
 
-if grep -qE 'POST /admin-authenticated-resource\?\[query\] HTTP/1\.1" 200' "$LOG/qpanel.access.log" &&
+if grep -qE 'POST /admin-authenticated-resource\?\[query\] HTTP/1\.1" 400' "$LOG/qpanel.access.log" &&
 	grep -qE 'GET /confirm-email\?\[query\] HTTP/1\.1" 200' "$LOG/qpanel.access.log"; then
 	pass 'the access log names the request, the query replaced by a marker (so the check above is not vacuous)'
 else

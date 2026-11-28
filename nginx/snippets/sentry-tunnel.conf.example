@@ -10,6 +10,7 @@
 #
 # What reaches Sentry: the report's body, from this host's address. No header of the client's request
 # (no cookie, no `Authorization`, no `Referer`, no user agent), no forwarded address and no query string.
+# Its errors (an ingest that cannot be reached) go to the panel's error log.
 
 location = /sentry-tunnel {
   include snippets/graphql-endpoint.conf;   # POST only, `no-store`, no compression, security headers
@@ -51,6 +52,7 @@ location = /sentry-tunnel {
   proxy_ssl_verify_depth       3;
   proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
 
-  # The request's own query string is not part of this address, so it is dropped.
+  # The address is this one whatever was asked: a report with a query string is refused before it gets
+  # here (conf.d/05-logging.conf).
   proxy_pass https://$qpanel_sentry_host/api/$qpanel_sentry_project/envelope/;
 }
