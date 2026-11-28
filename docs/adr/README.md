@@ -31,3 +31,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [023](./ADR-023-nginx-edge.md) | The nginx edge: one origin, exact locations, a limit per endpoint, a strict CSP, the LAN only | — | accepted |
 | [024](./ADR-024-encrypted-backups-and-a-restore-drill.md) | Encrypted database dumps, a separate master-key backup, and a restore drill | — | accepted |
 | [025](./ADR-025-one-host-deploys-with-systemd.md) | One host per environment: tagged releases, systemd units, scripted deploys and key rotations | — | accepted |
+| [026](./ADR-026-mutation-kills-must-come-from-tests.md) | A mutation score counts only kills made by tests: bounded workers, infrastructure reasons fail the gate | — | accepted |
