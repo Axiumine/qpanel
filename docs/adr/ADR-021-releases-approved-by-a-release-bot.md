@@ -1,6 +1,6 @@
 # ADR-021 — Releases are staged and approved by a release bot
 
-**Status:** accepted · **Date:** 2026-11-27 · **Deciders:** owner · **Plan:** D13 · **Supersedes:** ADR-013 (only who approves a release) · **Superseded by:** —
+**Status:** accepted · **Date:** 2026-11-27 · **Deciders:** owner · **Plan:** D13 · **Supersedes:** ADR-013 (only who approves a release) · **Superseded by:** ADR-027 (the bot could never be set up)
 
 ## Context
 

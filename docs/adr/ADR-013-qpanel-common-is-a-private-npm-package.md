@@ -1,6 +1,6 @@
 # ADR-013 — `qpanel-common` is a private npmjs package, published by staged approval
 
-**Status:** accepted · **Date:** 2026-11-25 · **Deciders:** owner · **Plan:** D13 · **Supersedes:** — · **Superseded by:** ADR-021 (only who approves a release: the release bot, not the owner)
+**Status:** accepted · **Date:** 2026-11-25 · **Deciders:** owner · **Plan:** D13 · **Supersedes:** — · **Superseded by:** ADR-021 (who approves a release), then ADR-027 (how a release is published)
 
 ## Context
 

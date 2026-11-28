@@ -18,17 +18,18 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [010](./ADR-010-connection-strings-built-in-the-browser.md) | Connection strings and create scripts built in the browser | D10 | accepted |
 | [011](./ADR-011-blueprint-quality-gates.md) | The blueprint's quality gates, in hooks and in CI | D11 | accepted |
 | [012](./ADR-012-a-service-is-a-name-and-an-optional-port.md) | A service is a name, an optional port and notes | D12 | accepted, billing fields added by 019 |
-| [013](./ADR-013-qpanel-common-is-a-private-npm-package.md) | `qpanel-common` is a private npmjs package, published by staged approval | D13 | accepted; who approves: superseded by 021 |
-| [014](./ADR-014-ci-on-self-hosted-runners-only.md) | CI runs only on the owner's self-hosted runners | D14 | accepted |
+| [013](./ADR-013-qpanel-common-is-a-private-npm-package.md) | `qpanel-common` is a private npmjs package, published by staged approval | D13 | accepted; how a release is published: superseded by 027 |
+| [014](./ADR-014-ci-on-self-hosted-runners-only.md) | CI runs only on the owner's self-hosted runners | D14 | accepted; one publish job: superseded by 027 |
 | [015](./ADR-015-one-name-per-environment.md) | Every database, role and Redis user carries its environment | — | accepted |
 | [016](./ADR-016-no-tls-to-the-datastores.md) | No TLS between the services and the datastores | — | accepted |
 | [017](./ADR-017-branch-ff-merge-push-no-own-pull-requests.md) | Branch, fast-forward merge, push: no pull requests of our own | — | accepted |
 | [018](./ADR-018-qpanel-common-licensed-agpl-3-or-later.md) | `qpanel-common` is licensed AGPL-3.0-or-later | — | accepted |
 | [019](./ADR-019-eur-only-and-billing-fields-on-domains-and-services.md) | EUR only, and a price, payment terms and invoice frequency on domains and services | — | accepted |
 | [020](./ADR-020-qpanel-runs-on-the-lan-only.md) | qPanel runs on the LAN only, never exposed to the internet | — | accepted |
-| [021](./ADR-021-releases-approved-by-a-release-bot.md) | Releases are staged and approved by a release bot | D13 | accepted |
+| [021](./ADR-021-releases-approved-by-a-release-bot.md) | Releases are staged and approved by a release bot | D13 | superseded by 027 |
 | [022](./ADR-022-qpanel-db-setup-is-a-private-npm-package-for-ci.md) | `qpanel-db-setup` is a private npm package, so CI builds the real schema | D13, D14 | accepted |
 | [023](./ADR-023-nginx-edge.md) | The nginx edge: one origin, exact locations, a limit per endpoint, a strict CSP, the LAN only | — | accepted |
 | [024](./ADR-024-encrypted-backups-and-a-restore-drill.md) | Encrypted database dumps, a separate master-key backup, and a restore drill | — | accepted |
 | [025](./ADR-025-one-host-deploys-with-systemd.md) | One host per environment: tagged releases, systemd units, scripted deploys and key rotations | — | accepted |
 | [026](./ADR-026-mutation-kills-must-come-from-tests.md) | A mutation score counts only kills made by tests: bounded workers, infrastructure reasons fail the gate | — | accepted |
+| [027](./ADR-027-releases-by-trusted-publishing.md) | Releases are published from a tag with npm trusted publishing; one publish job on a GitHub-hosted runner | D13, D14 | accepted |

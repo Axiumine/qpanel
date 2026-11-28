@@ -125,14 +125,12 @@ Every other local tool runs as a native binary: semgrep and trivy included.
 - **npm credentials live only in the owner's home rc files** (`~/.yarnrc.yml`, `~/.npmrc`; owner-managed —
   never read, print or create them) and in the proxy's own config — never in a repo, `env.example` template or `.env`:
   - the **proxy** holds a read-only npm token for its npmjs uplink, so it can fetch `@thedoctorweb_agency/qpanel-*`;
-  - the **owner's** `~/.npmrc` holds the granular publish token (allowed to stage and publish) as `//registry.npmjs.org/:_authToken=…`. Only the npm CLI reads it. **Yarn 4 never reads any
+  - no publish token is needed on any machine (releases: next bullet). **Yarn 4 never reads any
     `.npmrc`**, and no repo ever has one.
-- ⚠️ **Releases are staged, then approved by the release bot (ADR-021, 2026-11-27)**: after the release commit and its
-  `v<version>` tag pass every gate, Claude runs `~/.local/bin/qpanel-release <package dir>`: it stages with the bot's
-  stage-only token and approves with the bot's 2FA, both read from `~/.config/qpanel-release/` (0600, never printed,
-  never named in a command). The owner no longer approves releases. Direct `npm publish` with a
-  granular token is removed by npm in January 2027, and trusted publishing (OIDC) does not support
-  self-hosted runners, so this is the path that fits D14. Needs npm ≥ 11.15 (this machine: 12.2.2).
+- ⚠️ **Releases are published from a tag with npm trusted publishing (ADR-027, owner, 2026-11-28)**: bump, changelog,
+  merge, push `main`, then push the tag `v<version>`. `release.yml` in that repo runs the gates, packs on a self-hosted
+  runner and publishes from one GitHub-hosted job with the workflow's identity: no token, no one-time code. Never
+  `npm publish` or `npm stage publish` by hand.
 - ⚠️ **No npm token on GitHub, ever** — no Actions secret, no Dependabot secret (owner, 2026-11-25).
 
 ## CI
@@ -140,6 +138,9 @@ Every other local tool runs as a native binary: semgrep and trivy included.
 - ⚠️ **CI runs only on the owner's self-hosted runners, never on GitHub-hosted ones** (owner,
   2026-11-25). Every job declares `runs-on: [self-hosted, Linux, X64]` — never `ubuntu-latest` or any
   other GitHub-hosted image. Org runners today: `app1-gio-home-github-ci` and `Hetzner-github-ci`.
+  **One exception** (owner, 2026-11-28, ADR-027): the job `publish` of `release.yml` in `qpanel-common` and
+  `qpanel-db-setup` runs on `ubuntu-24.04`, because npm trusted publishing accepts no self-hosted runner. It checks out
+  nothing, installs nothing and holds no secret. Any other GitHub-hosted job needs a new decision.
 - **Runners never use the LAN** (owner, 2026-11-25): no proxy, no LAN database. They install straight
   from npmjs. The read-only npm token (granular, read-only, `@thedoctorweb_agency`) lives **on each
   runner host**, in the runner user's home Yarn config (`npmScopes.thedoctorweb_agency`) — not on GitHub.

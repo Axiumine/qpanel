@@ -1,6 +1,6 @@
 # ADR-014 — CI runs only on the owner's self-hosted runners
 
-**Status:** accepted · **Date:** 2026-11-25 · **Deciders:** owner · **Plan:** D14 · **Supersedes:** — · **Superseded by:** —
+**Status:** accepted · **Date:** 2026-11-25 · **Deciders:** owner · **Plan:** D14 · **Supersedes:** — · **Superseded by:** ADR-027 (one publish job runs on a GitHub-hosted runner)
 
 ## Context
 

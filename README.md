@@ -134,17 +134,18 @@ choose the admin email and password.
 ## Package registry
 
 `@thedoctorweb_agency/qpanel-common` is a private npmjs package. Installs on the LAN go through the Verdaccio proxy
-`http://yarnproxy.gio.lan:4873`; publishing goes straight to npmjs. No registry URL or token is ever
-committed.
+`http://yarnproxy.gio.lan:4873`. A release is published straight to npmjs by pushing its tag `v<version>`:
+`release.yml` publishes with npm trusted publishing, no token and no one-time code
+([ADR-027](./docs/adr/ADR-027-releases-by-trusted-publishing.md)). No registry URL or token is ever committed.
 
 | Where | What it holds |
 |---|---|
 | repo `.yarnrc.yml` | `nodeLinker: node-modules`, `enableScripts: false`, `enableTelemetry: false` — nothing else |
 | `~/.yarnrc.yml` (each machine) | `npmRegistryServer: "http://yarnproxy.gio.lan:4873"`, `unsafeHttpWhitelist: [yarnproxy.gio.lan]` |
-| `~/.npmrc` (publishing machine) | `//registry.npmjs.org/:_authToken=<publish token>`, read by `npm stage publish` only; each release is then approved with 2FA (Yarn 4 ignores `.npmrc`) |
 | Verdaccio config | npmjs uplink with a read-only npm token, so the proxy can fetch the private package |
 
-No npm token is stored on GitHub. CI runs only on self-hosted runners on the owner's servers. They do not use
+No npm token is stored on GitHub. CI runs on self-hosted runners on the owner's servers, the publish job of a
+release excepted. They do not use
 the LAN: they install straight from npmjs with a read-only token kept on the runner host, and start their test
 PostgreSQL and Redis as Docker service containers. The same quality gates also run in the local git hooks.
 
