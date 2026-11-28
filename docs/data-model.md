@@ -71,6 +71,7 @@ Audit actions so far (`audit_event.action`, free text; a new one is added here w
 | `login_succeeded` | `loginAdmin` (public-authorization) | `admin` / `1` | `{ rememberMe }` |
 | `login_failed` | `loginAdmin` (public-authorization) | `admin` / `1` for a wrong password; none for an unknown email | `{ reason: 'wrong_password', email }` or `{ reason: 'unknown_email' }`: the email is stored only when it is the admin's |
 | `refresh_reuse_detected` | `refresh` (admin-authenticated-authorization), when a replayed or over-cap refresh token revokes its family | `session_family` / the family id (a random uuid) | `{ adminId }` |
+| `email_changed` | `confirmEmailChange` (public-authorization), in the transaction that updates the address; every session then ends | `admin` / `1` | `{ oldEmail, newEmail }` |
 
 Role catalogues per engine (MongoDB, PostgreSQL, MySQL, Redis) live in `qpanel-common` and are validated on
 write; free entries are allowed with a warning. The plan (§2) lists them.
@@ -105,7 +106,7 @@ or Lua script touches together share a hash tag: `<REDIS_KEY>{<group>}:<rest>`. 
 | sessions (access, refresh, session index) | as in the blueprint, keys are token digests; shapes fixed in Phase 3 | access 30–90 min, refresh up to the session cap |
 | `<REDIS_KEY>setup-token` | SHA-256 of the first-run setup token | 7 days (owner, 2026-11-27); a restart prints a new one |
 | `<REDIS_KEY>email-change:<sha256>` | the new email address | 24 h |
-| `<REDIS_KEY>rl:<bucket>:<sha256 of the identity>` | rate-limit counter per IP, per email, per operation (`RATE_LIMITS` in `qpanel-common`) | the window |
+| `<REDIS_KEY>rl:<bucket>:<sha256 of the identity>` | rate-limit counter per IP, per email, per operation (`RATE_LIMITS` in `qpanel-common`; `email-confirm` and `password-change` are local to their service, marked `TODO(common)`, until 0.3.0) | the window |
 | `<REDIS_KEY>keygrip` | Keygrip keys wrapped under `KEYGRIP_KEK` (blueprint ADR-034) | none: the one key without a TTL |
 
 Phase 2 (`qpanel-common` helpers) and Phase 3 fix the exact key shapes; this table is updated then.
