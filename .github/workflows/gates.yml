@@ -17,8 +17,10 @@
 #
 # ⚠️ Every `uses:` is pinned to a commit SHA, not a tag: a tag is mutable.
 #
-# The pre-push hook's second gate, the nginx suite, is not run here: nginx/ does not exist
-# yet, and when it does its suite needs the edge's own runtime.
+# The pre-push hook's second gate, the nginx suite (nginx/test/run.sh), is Gate 2 below. It
+# needs an nginx, and the runners have Docker, so it runs in the official image, pinned by digest
+# in nginx/test/run.sh: this is one of the two places a container is allowed (parent CLAUDE.md,
+# §CI). A developer machine runs the same suite on a native nginx.
 name: Gates
 
 on:
@@ -54,3 +56,12 @@ jobs:
           for selftest in "${selftests[@]}"; do
             "./$selftest"
           done
+
+      # `nginx -t` on the real files, then the real configuration started against stand-in
+      # services: routing, the Secure cookie rewrite, headers, limits, logs. The image is the one
+      # pinned in nginx/test/run.sh; the container is thrown away, and the folder is mounted
+      # read-only. The step needs the runner's Docker and its network (the image, `apk add`).
+      - name: Gate 2 - nginx edge suite
+        env:
+          NGINX_TEST_ENGINE: docker
+        run: ./nginx/test/run.sh
