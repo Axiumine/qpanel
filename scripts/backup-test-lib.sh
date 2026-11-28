@@ -3,7 +3,7 @@
 # backup-test-lib.sh — what scripts/backup-selftest.sh and scripts/restore-drill-selftest.sh share. Sourced, never run
 # (it is not named *-selftest.sh, so the pre-push hook does not run it either).
 #
-# ⚠️ Nothing here touches a database, a real age key or a real backup. A fixture is a `mktemp -d` tree with a `bin/`
+# ⚠️ Nothing here touches a database, a key of anyone or a real backup. A fixture is a `mktemp -d` tree with a `bin/`
 # of shims for pg_dump, pg_restore, psql and age put first on PATH, and a HOME, a TMPDIR and a backup folder of its
 # own. The shims write what they saw to $FIX/log, and the tests read it:
 #
@@ -21,6 +21,7 @@
 
 FAILED=0
 PASSED=0
+SKIPPED=0
 
 pass() {
 	printf '  ✓ %s\n' "$1"
@@ -30,6 +31,12 @@ pass() {
 fail() {
 	printf '  ✗ %s\n' "$1"
 	FAILED=1
+}
+
+# A check this machine cannot make. It is said, and counted, so that it never passes for a pass.
+skip() {
+	printf '  - skipped: %s\n' "$1"
+	SKIPPED=$((SKIPPED + 1))
 }
 
 # check <label> <command…>: passes when the command succeeds.
@@ -52,6 +59,7 @@ equals() {
 
 finish() {
 	printf '%s: %d passed' "$TEST_NAME" "$PASSED"
+	[ "$SKIPPED" -eq 0 ] || printf ', %d skipped' "$SKIPPED"
 	if [ "$FAILED" -ne 0 ]; then
 		printf ', FAILED\n'
 		exit 1

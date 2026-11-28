@@ -2,8 +2,10 @@
 # restore-drill-selftest.sh — ops/backup/restore-drill.sh proves what it says, and key-ring-check.mjs reads the stored
 # format of a secret.
 #
-# No database, no network, no real key: age, pg_restore and psql are shims on PATH (backup-test-lib.sh). Node is the
-# real one. A drill that passes when it should fail is worse than no drill, so every check it makes is broken once.
+# No database, no network, no key of anyone: age, pg_restore and psql are shims on PATH (backup-test-lib.sh). Node is
+# the real one. A drill that passes when it should fail is worse than no drill, so every check it makes is broken once.
+# Where `age` and `age-keygen` are installed, a last part encrypts and decrypts with them, under throwaway identities,
+# through the three scripts; elsewhere that part is skipped and says so. pg_dump, pg_restore and psql stay shims.
 #
 # shellcheck disable=SC2329  # the checks' helpers are run by name, through `check` and `refute`
 set -uo pipefail
@@ -286,5 +288,66 @@ drill_fixture
 : > "$FIX/db/secret-rows"
 expect 'a dump with no secret, accepted on request' 0 --allow-no-secrets "$DUMP"
 check 'it says what was not proven' output_has 'no secret to decrypt'
+
+# ── the real age ────────────────────────────────────────────────────────────────────────────────────────────────
+
+REAL_AGE="$(PATH="$BASE_PATH" command -v age || true)"
+REAL_KEYGEN="$(PATH="$BASE_PATH" command -v age-keygen || true)"
+
+# opens <identity> <file>: whether the real age decrypts the file with it.
+opens() {
+	"$REAL_AGE" --decrypt -i "$1" "$2" > /dev/null 2>&1
+}
+
+real_age_round_trip() {
+	make_fixture
+	# Without the shim, `age` is the real one, for the scripts too.
+	rm -f -- "$FIX/bin/age"
+	(umask 077 && "$REAL_KEYGEN" -o "$FIX/dumps.identity" 2> /dev/null && "$REAL_KEYGEN" -o "$FIX/keyring.identity" 2> /dev/null)
+	local dumps_recipient keyring_recipient dump ring_backup
+	dumps_recipient="$("$REAL_KEYGEN" -y "$FIX/dumps.identity")"
+	keyring_recipient="$("$REAL_KEYGEN" -y "$FIX/keyring.identity")"
+	# A pg_dump whose output the shim pg_restore can read.
+	{
+		echo '#!/usr/bin/env bash'
+		declare -f fake_dump
+		echo fake_dump
+	} > "$FIX/bin/pg_dump"
+
+	standard_settings dev
+	export BACKUP_AGE_RECIPIENTS="$dumps_recipient"
+	run backup.sh dev
+	check "backup.sh: exit 0 (got $RC)" equals "$RC" 0
+	dump="$BACKUP_DIR/$(backup_name dev 20261128 031500)"
+	check 'the dump decrypts to exactly what pg_dump wrote' equals \
+		"$("$REAL_AGE" --decrypt -i "$FIX/dumps.identity" "$dump" | sha256sum)" "$(fake_dump | sha256sum)"
+	refute 'the key ring identity does not open the dump' opens "$FIX/keyring.identity" "$dump"
+
+	export QPANEL_MASTER_KEY_PATH="$FIX/master.key" MASTER_KEY_BACKUP_DIR="$FIX/keyrings"
+	export MASTER_KEY_AGE_RECIPIENTS="$keyring_recipient"
+	(umask 077 && ring_json "$KEY_1" "$KEY_2" > "$QPANEL_MASTER_KEY_PATH")
+	run master-key-backup.sh dev
+	check "master-key-backup.sh: exit 0 (got $RC)" equals "$RC" 0
+	ring_backup="$MASTER_KEY_BACKUP_DIR/qpanel_dev-master-key-20261128T031500Z.json.age"
+	check 'the key ring decrypts to the key file, byte for byte' cmp -s \
+		<("$REAL_AGE" --decrypt -i "$FIX/keyring.identity" "$ring_backup") "$QPANEL_MASTER_KEY_PATH"
+	refute 'the dumps identity does not open the key ring' opens "$FIX/dumps.identity" "$ring_backup"
+
+	good_rows > "$FIX/db/secret-rows"
+	export DRILL_DATABASE_URL="postgresql://drill:$PASSWORD_ENCODED@db.example.test/qpanel_restore_drill"
+	export DRILL_IDENTITY_FILE="$FIX/dumps.identity" DRILL_KEY_RING_BACKUP="$ring_backup"
+	export DRILL_KEY_IDENTITY_FILE="$FIX/keyring.identity"
+	expect 'the drill over the files the real age wrote' 0 "$dump"
+	rm -f -- "$FIX/db/state"
+	FAKE_LIST_STOPS_EARLY=1 expect 'the real age, and a list step that stops early' 0 "$dump"
+	check 'no file holds the decrypted dump' equals "$(grep -rlF -- "$PLAINTEXT_MARKER" "$FIX" | wc -l)" 0
+}
+
+echo 'the three scripts with the real age'
+if [ -n "$REAL_AGE" ] && [ -n "$REAL_KEYGEN" ]; then
+	real_age_round_trip
+else
+	skip 'encrypt and decrypt with the real age (age and age-keygen are not both on PATH)'
+fi
 
 finish
