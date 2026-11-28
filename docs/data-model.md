@@ -71,6 +71,10 @@ Audit actions so far (`audit_event.action`, free text; a new one is added here w
 | `login_succeeded` | `loginAdmin` (public-authorization) | `admin` / `1` | `{ rememberMe }` |
 | `login_failed` | `loginAdmin` (public-authorization) | `admin` / `1` for a wrong password; none for an unknown email | `{ reason: 'wrong_password', email }` or `{ reason: 'unknown_email' }`: the email is stored only when it is the admin's |
 | `refresh_reuse_detected` | `refresh` (admin-authenticated-authorization), when a replayed or over-cap refresh token revokes its family | `session_family` / the family id (a random uuid) | `{ adminId }` |
+| `password_changed` | `changePassword` (admin-authenticated-resource), after the new hash is stored and the other sessions ended | `admin` / `1` | `{ endedSessions }` |
+| `password_change_refused` | `changePassword` (admin-authenticated-resource), wrong current password | `admin` / `1` | `{ reason: 'wrong_password' }` |
+| `email_change_requested` | `requestEmailChange` (admin-authenticated-resource), written before the token is issued and the mails sent | `admin` / `1` | `{ newEmail }` |
+| `email_change_refused` | `requestEmailChange` (admin-authenticated-resource), wrong current password | `admin` / `1` | `{ reason: 'wrong_password' }` |
 | `email_changed` | `confirmEmailChange` (public-authorization), in the transaction that updates the address; every session then ends | `admin` / `1` | `{ oldEmail, newEmail }` |
 
 Role catalogues per engine (MongoDB, PostgreSQL, MySQL, Redis) live in `qpanel-common` and are validated on
