@@ -42,6 +42,17 @@
   every session ends.
 - Password change ends every other session.
 
+## The service host (ADR-025)
+
+- The services run as `qpanel`, which cannot write their code. Another user, `qpanel-deploy`, fetches and builds it;
+  whoever controls that user controls what reads the master key at the next restart.
+- Root runs the deploy and rotation scripts, and Node, from folders only root can write to, and runs, writes and removes
+  nothing as itself in a folder the deploy user can write to.
+- Env files are root's, mode 600, read by systemd. No script reads a value; each unit drops what its service does not
+  read, and only the resource service sees the key folder.
+- Rotations: [`ops/rotate/README.md`](../ops/rotate/README.md). A master key rotation re-wraps data keys and does not
+  protect a value already exposed: after a suspected leak, change the stored secrets at their sources.
+
 ## Backups (ADR-024)
 
 - `ops/backup/backup.sh` pipes `pg_dump` into `age`: no plaintext file, and the host that makes a dump cannot open it.

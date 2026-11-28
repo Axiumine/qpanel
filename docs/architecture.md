@@ -35,6 +35,13 @@ qPanel runs on a PC or a server of the owner's LAN, in every environment, and is
 port forwarding, no public DNS name, no public proxy or tunnel. Outbound traffic (mail through SocketLabs, the npm
 registry) is still allowed.
 
+## Running it (ADR-025)
+
+`staging` and `prod` each run on one LAN host, without Docker: a systemd unit per service (user `qpanel`, sandboxed),
+nginx in front, env files under `/etc/qpanel/<env>/`. A release is a tag of this repo, built beside the running one by
+the user `qpanel-deploy` and switched by a link; root runs [`ops/deploy/`](../ops/deploy/README.md) and
+[`ops/rotate/`](../ops/rotate/README.md) from a checkout of its own. Neither has run on a real host yet.
+
 ## Datastores (ADR-002, ADR-005, ADR-015, ADR-016)
 
 The owner's servers, shared with other projects, on hosts db1, db2, db3 (192.168.100.201–203):
@@ -85,7 +92,8 @@ Phase 3 builds it; it is the blueprint's, with one admin.
 | root `.envrc` | `envrc` | direnv: loads `.env.shared`, then the repo's `.env` |
 | each repo's `.env` | `env.example` | that repo's own keys; migrator URLs only in `qpanel-db-setup` |
 
-None of these files is ever committed, read aloud or printed: key names only.
+None of these files is ever committed, read aloud or printed: key names only. A service host uses none of them: its
+values are in `/etc/qpanel/<env>/`, read by systemd ([`ops/deploy/README.md`](../ops/deploy/README.md#7-env-files-the-owners)).
 
 ## Code layout per service
 

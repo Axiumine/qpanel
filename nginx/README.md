@@ -65,9 +65,10 @@ Then, before the first start, the four things that are host-specific:
 2. **The certificate**, at the two paths of `snippets/tls-certificate.conf` (see below).
 3. **The LAN**, in `conf.d/15-lan-only.conf`: the shipped range is the subnet of the owner's servers. Add the workstation's,
    or narrow it to the admin's own address. Everything else gets a 403.
-4. **The SPA**, built and copied: `yarn build` in `qpanel-admin` writes `dist/`; it goes to `/srv/qpanel-admin/dist`
-   (`root` in the vhost). The build is served as it is, with the four endpoint variables (`VITE_GRAPHQL_ENDPOINT_*`)
-   left unset so the app uses the same-origin defaults.
+4. **The SPA**: `root` in the vhost is `/srv/qpanel-admin/dist`, a link that
+   [`ops/deploy/deploy.sh`](../ops/deploy/README.md) moves to each release's build; do not create it by hand. The build is
+   served as it is, with the four endpoint variables (`VITE_GRAPHQL_ENDPOINT_*`) left unset so the app uses the
+   same-origin defaults.
 
 And in each of the four services' env files, `TRUST_PROXY=1`, so a service reads the client address from
 `X-Forwarded-For` (the services keep the last entry, which is the one nginx wrote). Without it every service sees nginx's

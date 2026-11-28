@@ -30,3 +30,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [022](./ADR-022-qpanel-db-setup-is-a-private-npm-package-for-ci.md) | `qpanel-db-setup` is a private npm package, so CI builds the real schema | D13, D14 | accepted |
 | [023](./ADR-023-nginx-edge.md) | The nginx edge: one origin, exact locations, a limit per endpoint, a strict CSP, the LAN only | — | accepted |
 | [024](./ADR-024-encrypted-backups-and-a-restore-drill.md) | Encrypted database dumps, a separate master-key backup, and a restore drill | — | accepted |
+| [025](./ADR-025-one-host-deploys-with-systemd.md) | One host per environment: tagged releases, systemd units, scripted deploys and key rotations | — | accepted |
