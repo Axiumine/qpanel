@@ -1,0 +1,61 @@
+# qpanel-public-authorization@<env>.service — first-run setup, login and email-change confirmation (port 4141); <env> is staging or prod (ADR-025).
+#
+# Install: ops/deploy/README.md. The code is the release /opt/qpanel/current points at, owned by qpanel-deploy and only
+# read by the service. The env files are the host's, mode 600 and root's; nothing in this repository creates a value.
+[Unit]
+Description=qPanel public-authorization (%i)
+Wants=network-online.target
+After=network-online.target
+# A service that cannot start (a missing variable, an unreachable datastore) stops being retried after five tries.
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=qpanel
+Group=qpanel
+WorkingDirectory=/opt/qpanel/current/BEs/qpanel-public-authorization
+EnvironmentFile=/etc/qpanel/%i/shared.env
+EnvironmentFile=/etc/qpanel/%i/qpanel-public-authorization.env
+Environment=NODE_ENV=production
+# Least privilege: what the shared file holds and this service does not read never reaches it.
+UnsetEnvironment=QPANEL_MASTER_KEY_PATH DATABASE_MIGRATOR_URL
+ExecStart=/opt/qpanel-node/bin/node dist/index.mjs
+Restart=on-failure
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=30
+
+# --- hardening ---
+# ⚠️ Never MemoryDenyWriteExecute=yes: Node compiles to machine code at run time and would die.
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+# The env files are read by systemd, not by the service: it sees none of them, and no key.
+InaccessiblePaths=-/etc/qpanel
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+# A call outside the list fails with an error instead of killing the process: libuv probes for io_uring and falls back.
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

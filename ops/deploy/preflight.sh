@@ -1,0 +1,239 @@
+#!/usr/bin/env bash
+# preflight.sh <staging|prod> [--migrate] [--prepare] — is this host ready for a deploy? (ADR-025)
+#
+# Checks versions, users, folders, and that every file a deploy or a service needs exists with a safe owner and mode.
+# It changes nothing and it never prints the content of a file: an env file is asked, with `grep -q`, whether a line is
+# there, and the report names the variable. A key file or a certificate is looked at by its metadata only.
+#
+#   --migrate   also check the migrator's env file, which only a deploy with --migrate reads
+#   --prepare   the first deploy, before the master key exists: the key file is not required
+#
+# deploy.sh runs it first. Exit codes: 0 ready · 1 usage · 2 at least one check failed
+set -uo pipefail
+
+PROG=preflight
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+# shellcheck source=lib.sh
+. "$HERE/lib.sh"
+
+MIN_NODE=26.13.1
+MIN_NGINX=1.25.1
+
+[ "$#" -ge 1 ] || die "$EX_USAGE" 'usage: preflight.sh <staging|prod> [--migrate] [--prepare]'
+ENV_NAME="$1"
+shift
+valid_env "$ENV_NAME" || die "$EX_USAGE" 'the environment must be staging or prod'
+MIGRATE=0
+PREPARE=0
+while [ "$#" -gt 0 ]; do
+	case "$1" in
+	--migrate) MIGRATE=1 ;;
+	--prepare) PREPARE=1 ;;
+	*) die "$EX_USAGE" "unknown option: $1" ;;
+	esac
+	shift
+done
+
+require_root
+need_tools stat grep sort sed head cmp
+
+PASSED=0
+FAILED=0
+
+ok() {
+	PASSED=$((PASSED + 1))
+}
+
+bad() {
+	FAILED=$((FAILED + 1))
+	warn "FAIL: $*"
+}
+
+# at_least <minimum> <version>
+at_least() {
+	[ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n 1)" = "$1" ]
+}
+
+# --- tools and versions ----------------------------------------------------------------------------------------------
+for tool in git gh curl age systemctl systemd-run runuser flock nginx; do
+	if command -v "$tool" > /dev/null 2>&1; then ok; else bad "required tool not found: $tool"; fi
+done
+
+# root_only <path>: owned by root and writable by root alone.
+root_only() {
+	owner_and_mode "$1" && [ "$FOUND_OWNER" = root ] && [ $((8#$FOUND_MODE & 8#022)) -eq 0 ]
+}
+
+# This script runs Node as root, and the services run it with the master key: it is looked at before it is run.
+node="$QPANEL_NODE_DIR/bin/node"
+node_safe=1
+for path in "$QPANEL_NODE_DIR" "$QPANEL_NODE_DIR/bin" "$node"; do
+	[ -e "$path" ] || continue
+	if [ ! -L "$path" ] && root_only "$path"; then
+		ok
+	else
+		node_safe=0
+		bad "$path must be owned by root, writable by root only and not a link"
+	fi
+done
+if [ "$node_safe" -eq 0 ]; then
+	warn "note: $node was not run, so its version was not checked"
+elif [ -x "$node" ]; then
+	version=$("$node" --version 2> /dev/null)
+	version="${version#v}"
+	if [[ "$version" == 26.* ]] && at_least "$MIN_NODE" "$version"; then
+		ok
+	else
+		bad "Node at $node is '$version'; qPanel needs 26.x, $MIN_NODE or later"
+	fi
+else
+	bad "no Node at $node"
+fi
+
+if PATH="$QPANEL_BUILD_PATH" command -v yarn > /dev/null 2>&1; then ok; else bad 'no yarn on the build PATH (corepack enable)'; fi
+
+if command -v nginx > /dev/null 2>&1; then
+	version=$(nginx -v 2>&1 | sed -n 's|.*nginx/\([0-9][0-9.]*\).*|\1|p')
+	if [ -n "$version" ] && at_least "$MIN_NGINX" "$version"; then
+		ok
+	else
+		bad "nginx is '$version'; $MIN_NGINX or later is needed (nginx/README.md)"
+	fi
+fi
+
+# --- users -----------------------------------------------------------------------------------------------------------
+run_uid=$(id -u "$QPANEL_RUN_USER" 2> /dev/null) || run_uid=''
+deploy_uid=$(id -u "$QPANEL_DEPLOY_USER" 2> /dev/null) || deploy_uid=''
+if [ -n "$run_uid" ] && [ "$run_uid" != 0 ]; then ok; else bad "the service user $QPANEL_RUN_USER is missing or is root"; fi
+if [ -n "$deploy_uid" ] && [ "$deploy_uid" != 0 ]; then ok; else bad "the deploy user $QPANEL_DEPLOY_USER is missing or is root"; fi
+if [ -n "$run_uid" ] && [ "$run_uid" = "$deploy_uid" ]; then
+	bad 'the services must not run as the deploy user, which owns the code'
+fi
+
+# --- these scripts ---------------------------------------------------------------------------------------------------
+# Root runs them: whoever can write to them is root.
+ops="$(dirname "$HERE")"
+for path in "$(dirname "$ops")" "$ops" "$ops"/deploy "$ops"/rotate "$ops"/backup "$ops"/deploy/*.sh "$ops"/rotate/*.sh "$ops"/backup/*.sh; do
+	[ -e "$path" ] || continue
+	if root_only "$path"; then
+		ok
+	else
+		bad "$path must be owned by root and writable by root only: root runs these scripts"
+	fi
+done
+
+# --- folders ---------------------------------------------------------------------------------------------------------
+for dir in "$QPANEL_ROOT" "$QPANEL_ROOT/releases" "$QPANEL_WEB_ROOT" "$QPANEL_WEB_ROOT/releases"; do
+	if reason=$(dir_problem "$dir" "$QPANEL_DEPLOY_USER"); then ok; else bad "$dir $reason"; fi
+done
+for link in "$QPANEL_ROOT/current" "$QPANEL_WEB_ROOT/dist"; do
+	if [ -e "$link" ] && [ ! -L "$link" ]; then
+		bad "$link is not a symbolic link; move it away, a deploy makes it one (ops/deploy/README.md)"
+	else
+		ok
+	fi
+done
+
+# --- the deploy user's own credentials: owner-managed, never read -----------------------------------------------------
+for file in "$QPANEL_DEPLOY_HOME/.config/gh/hosts.yml" "$QPANEL_DEPLOY_HOME/.yarnrc.yml"; do
+	if reason=$(file_problem "$file" "$QPANEL_DEPLOY_USER"); then ok; else bad "$file $reason"; fi
+done
+
+# --- env files -------------------------------------------------------------------------------------------------------
+# env_defines <file> <name>: a line sets the name to something.
+env_defines() {
+	grep -qE "^$2=[\"']?[^\"'[:space:]]" "$1"
+}
+
+# env_is <file> <name> <value>: a line sets the name to exactly the value, quoted or not.
+env_is() {
+	grep -qxF -e "$2=$3" -e "$2=\"$3\"" -e "$2='$3'" "$1"
+}
+
+expect_defined() {
+	local file="$1" name
+	shift
+	for name in "$@"; do
+		if env_defines "$file" "$name"; then ok; else bad "$file does not set $name"; fi
+	done
+}
+
+expect_value() {
+	if env_is "$1" "$2" "$3"; then ok; else bad "$1 must set $2=$3"; fi
+}
+
+expect_role() {
+	if grep -qE "^$2=[\"']?postgres(ql)?://$3:" "$1"; then ok; else bad "$1 must set $2 to a URL of the role $3"; fi
+}
+
+# checked_env_file <file>: its metadata is right, so it may be asked about its lines.
+checked_env_file() {
+	local reason name
+	if ! reason=$(file_problem "$1" root); then
+		bad "$1 $reason"
+		return 1
+	fi
+	ok
+	if grep -qE '^NODE_ENV=' "$1" && ! env_is "$1" NODE_ENV production; then
+		bad "$1 sets NODE_ENV to something else than production (the units set it; remove the line)"
+	fi
+	for name in DATABASE_URL_TEST DATABASE_MIGRATOR_URL_TEST; do
+		if env_defines "$1" "$name"; then bad "$1 sets $name, which belongs on a developer PC only"; fi
+	done
+	return 0
+}
+
+shared="$(env_dir)/shared.env"
+if checked_env_file "$shared"; then
+	expect_value "$shared" REDIS_IS_CLUSTER 1
+	expect_value "$shared" REDIS_USERNAME "qpanel_$ENV_NAME"
+	expect_value "$shared" REDIS_KEY "qpanel_$ENV_NAME:"
+	expect_value "$shared" QPANEL_MASTER_KEY_PATH "$(key_file)"
+	expect_defined "$shared" REDIS_DB1_HOST REDIS_DB1_PORT REDIS_DB2_HOST REDIS_DB2_PORT REDIS_DB3_HOST REDIS_DB3_PORT \
+		REDIS_PASSWORD KEYGRIP_KEK
+	expect_role "$shared" DATABASE_URL "qpanel_${ENV_NAME}_app"
+	if env_defines "$shared" DATABASE_MIGRATOR_URL; then bad "$shared sets DATABASE_MIGRATOR_URL: no service may hold it"; fi
+fi
+
+for service in "${SERVICES[@]}"; do
+	file="$(env_dir)/$service.env"
+	checked_env_file "$file" || continue
+	expect_value "$file" PORT "$(service_port "$service")"
+	# The logout service reads no client address; the three others must take it from nginx.
+	[ "$service" = qpanel-authenticated-logout ] || expect_value "$file" TRUST_PROXY 1
+	if env_defines "$file" DATABASE_MIGRATOR_URL; then bad "$file sets DATABASE_MIGRATOR_URL: no service may hold it"; fi
+done
+
+if [ "$MIGRATE" -eq 1 ]; then
+	migrator="$(env_dir)/migrator.env"
+	if checked_env_file "$migrator"; then
+		expect_role "$migrator" DATABASE_MIGRATOR_URL "qpanel_${ENV_NAME}_migrator"
+	fi
+fi
+
+# --- the master key ring and its backup settings ----------------------------------------------------------------------
+if [ "$PREPARE" -eq 0 ]; then
+	if reason=$(file_problem "$(key_file)" "$QPANEL_RUN_USER"); then ok; else bad "$(key_file) $reason"; fi
+fi
+if reason=$(dir_problem "$(key_dir)" "$QPANEL_RUN_USER"); then ok; else bad "$(key_dir) $reason"; fi
+if reason=$(file_problem "$(ring_backup_settings)" "$QPANEL_RUN_USER"); then ok; else bad "$(ring_backup_settings) $reason"; fi
+
+# --- the edge and the units -------------------------------------------------------------------------------------------
+if [ -f "$QPANEL_CERT_DIR/qpanel.crt" ]; then ok; else bad "$QPANEL_CERT_DIR/qpanel.crt is missing (nginx/README.md)"; fi
+if reason=$(file_problem "$QPANEL_CERT_DIR/qpanel.key" root); then ok; else bad "$QPANEL_CERT_DIR/qpanel.key $reason"; fi
+
+for service in "${SERVICES[@]}"; do
+	installed="$QPANEL_UNIT_DIR/$service@.service"
+	if [ ! -f "$installed" ]; then
+		bad "$installed is not installed (ops/deploy/README.md)"
+		continue
+	fi
+	ok
+	cmp -s "$installed" "$HERE/systemd/$service@.service" \
+		|| warn "note: $installed differs from ops/deploy/systemd/$service@.service"
+done
+
+if [ "$FAILED" -ne 0 ]; then
+	die "$EX_REFUSED" "$FAILED check(s) failed, $PASSED passed"
+fi
+say "ok: $PASSED checks passed for $ENV_NAME"

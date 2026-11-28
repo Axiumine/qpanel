@@ -1,0 +1,264 @@
+#!/usr/bin/env bash
+# deploy.sh <staging|prod> <tag> [--migrate | --skip-migrations | --prepare] — one release of the root repo onto this
+# host (ADR-025). Read ops/deploy/README.md first.
+#
+#   1. preflight.sh; one deploy or rotation at a time
+#   2. a fresh clone of the tag over HTTPS, submodules included, into /opt/qpanel/releases/<UTC stamp>-<tag>
+#   3. `yarn install --immutable` in the four services, qpanel-db-setup and the SPA, then the two builds
+#   4. with --migrate only: `migrate status` and `migrate up`, as the migrator, before anything is switched
+#   5. /opt/qpanel/current moves to the release; the units are restarted one at a time, each proved by /health
+#   6. the SPA's build is published for nginx in one rename; old releases are pruned
+#
+# Anything that fails after step 5 starts puts the previous release back and restarts what was restarted. A rollback
+# never reverts a migration.
+#
+#   --migrate           apply the pending migrations. Without it the migrator's env file is not opened.
+#   --skip-migrations   the release brings new migration files and they are not to be applied by this run
+#   --prepare           stop after step 3, switching nothing: the first deploy, before the keys exist
+#
+# Exit codes: 0 done · 1 usage · 2 refused · 3 checkout, install or build failed · 4 migration failed ·
+# 5 a service did not come back healthy, the previous release is back · 6 the rollback failed too · 9 busy
+set -uo pipefail
+
+PROG=deploy
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+# shellcheck source=lib.sh
+. "$HERE/lib.sh"
+
+usage() {
+	die "$EX_USAGE" 'usage: deploy.sh <staging|prod> <tag v<major>.<minor>.<patch>> [--migrate | --skip-migrations | --prepare]'
+}
+
+[ "$#" -ge 2 ] || usage
+ENV_NAME="$1"
+TAG="$2"
+shift 2
+valid_env "$ENV_NAME" || die "$EX_USAGE" 'the environment must be staging or prod'
+# A release tag only: never a branch, which would deploy something else tomorrow under the same name.
+[[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$ ]] || usage
+
+MIGRATE=0
+SKIP_MIGRATIONS=0
+PREPARE=0
+while [ "$#" -gt 0 ]; do
+	case "$1" in
+	--migrate) MIGRATE=1 ;;
+	--skip-migrations) SKIP_MIGRATIONS=1 ;;
+	--prepare) PREPARE=1 ;;
+	*) usage ;;
+	esac
+	shift
+done
+[ $((MIGRATE + SKIP_MIGRATIONS + PREPARE)) -le 1 ] || die "$EX_USAGE" '--migrate, --skip-migrations and --prepare exclude each other'
+[[ "$QPANEL_REPO_URL" == https://* ]] || die "$EX_REFUSED" 'QPANEL_REPO_URL must be an https:// URL: GitHub is reached over HTTPS only'
+[[ "$QPANEL_KEEP_RELEASES" =~ ^[1-9][0-9]*$ ]] || die "$EX_USAGE" 'QPANEL_KEEP_RELEASES must be a positive number'
+
+require_root
+need_tools runuser git curl systemctl flock readlink cmp diff date
+
+# Releases are read by the service user and by nginx.
+umask 022
+take_lock
+
+preflight_options=()
+[ "$MIGRATE" -eq 0 ] || preflight_options+=(--migrate)
+[ "$PREPARE" -eq 0 ] || preflight_options+=(--prepare)
+"$HERE/preflight.sh" "$ENV_NAME" "${preflight_options[@]}" || die "$EX_REFUSED" 'preflight failed; nothing was changed'
+
+STAMP="${QPANEL_RELEASE_STAMP:-$(date -u +%Y%m%dT%H%M%SZ)}"
+NAME="$STAMP-$TAG"
+RELEASES="$QPANEL_ROOT/releases"
+RELEASE="$RELEASES/$NAME"
+SPA_RELEASES="$QPANEL_WEB_ROOT/releases"
+[ ! -e "$RELEASE" ] || die "$EX_REFUSED" "$RELEASE exists already"
+
+# The state the exit trap reads.
+KEEP_RELEASE=0
+SWITCHED=0
+COMPLETE=0
+MIGRATED=0
+PREVIOUS=''
+RESTARTED=()
+
+# Puts the previous release back and restarts every unit that was restarted onto the new one.
+# shellcheck disable=SC2329  # reached through the EXIT trap
+roll_back() {
+	local service failed=0
+	if [ -z "$PREVIOUS" ]; then
+		warn 'no previous release to go back to: stopping what was started'
+		for service in "${RESTARTED[@]}"; do
+			systemctl stop "$(unit_of "$service")" || failed=1
+		done
+		run_as_deploy "$QPANEL_ROOT" rm -f -- current || failed=1
+		return "$failed"
+	fi
+	warn "rolling back to ${PREVIOUS##*/}"
+	if ! swap_link "$QPANEL_ROOT" current "$PREVIOUS"; then
+		warn "the link $QPANEL_ROOT/current could not be put back: point it at $PREVIOUS by hand"
+		return 1
+	fi
+	for service in "${RESTARTED[@]}"; do
+		restart_service "$service" || failed=1
+	done
+	return "$failed"
+}
+
+# shellcheck disable=SC2329  # reached through the EXIT trap
+finish() {
+	local status=$?
+	trap - EXIT
+	trap '' INT TERM HUP
+	if [ "$SWITCHED" -eq 1 ] && [ "$COMPLETE" -eq 0 ]; then
+		if roll_back; then
+			warn "$TAG was not deployed; the previous state is back. $RELEASE is kept for a look."
+			[ "$status" -ne 0 ] || status="$EX_UNHEALTHY"
+		else
+			warn "THE ROLLBACK FAILED. Check every unit: systemctl status 'qpanel-*@$ENV_NAME'; link: $QPANEL_ROOT/current"
+			status="$EX_ROLLBACK"
+		fi
+		if [ "$MIGRATED" -eq 1 ]; then
+			warn 'the migrations were applied and stay applied: the old code now runs on the new schema (README, "Rollback")'
+		fi
+	elif [ "$COMPLETE" -eq 0 ] && [ "$KEEP_RELEASE" -eq 0 ] && [ -d "$RELEASE" ]; then
+		if run_as_deploy "$RELEASES" rm -rf -- "${NAME:?}"; then
+			warn "nothing was switched; $NAME was removed"
+		else
+			warn "nothing was switched; remove $RELEASE by hand"
+		fi
+	fi
+	exit "$status"
+}
+trap finish EXIT
+trap 'exit 130' INT TERM HUP
+
+# --- checkout --------------------------------------------------------------------------------------------------------
+say "cloning $TAG into $RELEASE"
+# gh is the credential helper, for this one command; submodules saved as git@github.com: are read over HTTPS too.
+run_as_deploy "$RELEASES" git \
+	-c url.https://github.com/.insteadOf=git@github.com: \
+	-c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+	clone --quiet --depth 1 --branch "$TAG" --recurse-submodules --shallow-submodules -- "$QPANEL_REPO_URL" "$RELEASE" \
+	|| die "$EX_BUILD" 'git clone failed'
+
+tag_commit=$(run_as_deploy "$RELEASE" git rev-parse --verify --quiet "refs/tags/$TAG^{commit}") || tag_commit=''
+head_commit=$(run_as_deploy "$RELEASE" git rev-parse --verify --quiet HEAD) || head_commit=''
+[ -n "$tag_commit" ] && [ "$tag_commit" = "$head_commit" ] \
+	|| die "$EX_REFUSED" "$TAG is not a tag of the repository, or the checkout is not at it"
+for package in "${PACKAGES[@]}"; do
+	[ -f "$RELEASE/$package/package.json" ] || die "$EX_BUILD" "$package has no package.json: was every submodule checked out?"
+done
+
+# Root runs ops/ from a checkout of its own, so a release that changes those scripts does not change what runs now.
+if [ -d "$RELEASE/ops" ] && ! diff -rq "$RELEASE/ops" "$(dirname "$HERE")" > /dev/null 2>&1; then
+	warn "note: ops/ of $TAG differs from the scripts running now; update the operations checkout (README, \"Updating the scripts\")"
+fi
+for service in "${SERVICES[@]}"; do
+	unit="ops/deploy/systemd/$service@.service"
+	[ ! -f "$RELEASE/$unit" ] || cmp -s "$RELEASE/$unit" "$QPANEL_UNIT_DIR/$service@.service" \
+		|| warn "note: $unit of $TAG differs from the installed unit; install it and run systemctl daemon-reload"
+done
+
+# --- migrations: nothing is applied unless asked, and a release that brings new ones is not deployed in silence ------
+CURRENT_LINK="$QPANEL_ROOT/current"
+if [ -L "$CURRENT_LINK" ]; then
+	PREVIOUS=$(readlink -f -- "$CURRENT_LINK") || PREVIOUS=''
+	[ -d "$PREVIOUS" ] || die "$EX_REFUSED" "$CURRENT_LINK points nowhere; fix it by hand"
+fi
+
+shopt -s nullglob
+new_migrations=()
+for file in "$RELEASE"/BEs/qpanel-db-setup/migrations/*.mts; do
+	[ -n "$PREVIOUS" ] && [ -e "$PREVIOUS/BEs/qpanel-db-setup/migrations/${file##*/}" ] || new_migrations+=("${file##*/}")
+done
+if [ -n "$PREVIOUS" ]; then
+	for file in "$PREVIOUS"/BEs/qpanel-db-setup/migrations/*.mts; do
+		[ -e "$RELEASE/BEs/qpanel-db-setup/migrations/${file##*/}" ] \
+			|| warn "note: the running release has the migration ${file##*/} and $TAG has not: an older schema is expected"
+	done
+fi
+shopt -u nullglob
+
+if [ "${#new_migrations[@]}" -gt 0 ] && [ $((MIGRATE + SKIP_MIGRATIONS + PREPARE)) -eq 0 ]; then
+	printf '  %s\n' "${new_migrations[@]}" >&2
+	die "$EX_REFUSED" "$TAG brings ${#new_migrations[@]} migration file(s) the running release has not: say --migrate or --skip-migrations"
+fi
+
+# --- install and build, as the deploy user ----------------------------------------------------------------------------
+yarn_version=$(run_as_deploy "$RELEASE/BEs/qpanel-db-setup" yarn --version) || yarn_version=''
+[ "$yarn_version" = "$QPANEL_YARN_VERSION" ] || die "$EX_BUILD" "yarn is '$yarn_version', $QPANEL_YARN_VERSION is needed"
+
+for package in "${PACKAGES[@]}"; do
+	say "yarn install --immutable in $package"
+	run_as_deploy "$RELEASE/$package" yarn install --immutable || die "$EX_BUILD" "yarn install failed in $package"
+done
+for package in BEs/qpanel-public-authorization qpanel-admin; do
+	say "yarn build in $package"
+	run_as_deploy "$RELEASE/$package" yarn build || die "$EX_BUILD" "yarn build failed in $package"
+done
+[ -f "$RELEASE/BEs/qpanel-public-authorization/dist/index.mjs" ] || die "$EX_BUILD" 'the public service build has no dist/index.mjs'
+[ -f "$RELEASE/qpanel-admin/dist/index.html" ] || die "$EX_BUILD" 'the SPA build has no dist/index.html'
+
+if [ "$PREPARE" -eq 1 ]; then
+	KEEP_RELEASE=1
+	COMPLETE=1
+	say "prepared $RELEASE; nothing was switched, restarted or migrated"
+	exit 0
+fi
+
+# --- migrations ------------------------------------------------------------------------------------------------------
+if [ "$MIGRATE" -eq 1 ]; then
+	migrator="$(env_dir)/migrator.env"
+	say 'migrations: status, then up'
+	run_db_tool "$RELEASE" "$QPANEL_DEPLOY_USER" "$migrator" '' migrate status || die "$EX_MIGRATE" 'migrate status failed'
+	run_db_tool "$RELEASE" "$QPANEL_DEPLOY_USER" "$migrator" '' migrate up \
+		|| die "$EX_MIGRATE" 'migrate up failed (the pending migrations run in one transaction); the running release is untouched'
+	MIGRATED=1
+elif [ "${#new_migrations[@]}" -gt 0 ]; then
+	warn "skipping ${#new_migrations[@]} new migration file(s), as asked"
+fi
+
+# --- switch and restart ----------------------------------------------------------------------------------------------
+KEEP_RELEASE=1
+SWITCHED=1
+swap_link "$QPANEL_ROOT" current "$RELEASE" || die "$EX_UNHEALTHY" "$CURRENT_LINK could not be moved"
+for service in "${SERVICES[@]}"; do
+	RESTARTED+=("$service")
+	restart_service "$service" || die "$EX_UNHEALTHY" "$service did not come back healthy"
+done
+
+# --- the SPA ---------------------------------------------------------------------------------------------------------
+# A copy beside the others, then one rename of the link nginx serves.
+run_as_deploy "$RELEASE/qpanel-admin" cp -R -- dist "$SPA_RELEASES/$NAME" || die "$EX_UNHEALTHY" 'the SPA could not be copied'
+[ -f "$SPA_RELEASES/$NAME/index.html" ] || die "$EX_UNHEALTHY" 'the published SPA has no index.html'
+swap_link "$QPANEL_WEB_ROOT" dist "releases/$NAME" || die "$EX_UNHEALTHY" 'the SPA could not be published'
+COMPLETE=1
+say "$TAG is deployed: $RELEASE"
+
+for service in "${SERVICES[@]}"; do
+	systemctl is-enabled --quiet "$(unit_of "$service")" \
+		|| warn "note: $(unit_of "$service") is not enabled, so it would not start at boot (systemctl enable)"
+done
+
+# --- pruning ---------------------------------------------------------------------------------------------------------
+# The newest QPANEL_KEEP_RELEASES stay, and so do the release running now and the one it replaced. Only names this
+# script makes are touched.
+prune_releases() {
+	local dir="$1" name kept=0
+	local -a names=()
+	while IFS= read -r name; do
+		[[ "$name" =~ ^[0-9]{8}T[0-9]{6}Z-v ]] && [ -d "$dir/$name" ] && [ ! -L "$dir/$name" ] && names+=("$name")
+	done < <(ls -1r -- "$dir")
+	for name in "${names[@]}"; do
+		kept=$((kept + 1))
+		[ "$kept" -gt "$QPANEL_KEEP_RELEASES" ] || continue
+		[ "$name" != "$NAME" ] && [ "$name" != "${PREVIOUS##*/}" ] || continue
+		if run_as_deploy "$dir" rm -rf -- "${name:?}"; then
+			say "pruned $dir/$name"
+		else
+			warn "could not prune $dir/$name"
+		fi
+	done
+}
+prune_releases "$RELEASES"
+prune_releases "$SPA_RELEASES"
+exit 0
