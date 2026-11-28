@@ -11,16 +11,21 @@
 #
 # Two ways to get an nginx, chosen by NGINX_TEST_ENGINE:
 #
-#   native  (default)  an nginx binary on this machine, run as the current user on high ports.
-#                      NGINX_BIN names the binary when it is not on the PATH. Needs nginx >= 1.25.1
-#                      with the `ssl`, `v2` modules (Debian 13's package qualifies), plus bash,
-#                      curl and openssl.
+#   native  (default)  an nginx binary, run as the current user on high ports, found in this order:
+#                        1. NGINX_BIN, when set;
+#                        2. `nginx` on the PATH;
+#                        3. Debian's own package, fetched without root into
+#                           ${XDG_CACHE_HOME:-~/.cache}/qpanel/nginx/<version>/ (test/fetch-nginx.sh:
+#                           `apt-get download` and `dpkg-deb -x`, nothing installed, the cache reused
+#                           from the second run on).
+#                      Needs nginx >= 1.25.1 with the `ssl` and `v2` modules (Debian 13's package
+#                      qualifies), plus bash, curl and openssl.
 #   docker | podman    the official image, pinned by digest below, started for the run and thrown
 #                      away. This is what CI uses (`.github/workflows/gates.yml`): the runners have
 #                      Docker, and the workspace rule is that a developer machine does not (parent
 #                      CLAUDE.md), so the container is never the silent fallback of the default.
 #
-# ⚠️ A run that cannot find an nginx FAILS (exit 127). A gate that steps aside when it cannot run
+# ⚠️ A run that cannot get an nginx FAILS (exit 127). A gate that steps aside when it cannot run
 # is not a gate: the pre-push hook of the root repo calls this file and relies on that.
 #
 # ⚠️ The minimum is nginx 1.25.1 (`http2 on`), and 1.19.4 for `proxy_cookie_flags` and
@@ -37,21 +42,18 @@ IMAGE=${NGINX_TEST_IMAGE:-nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77
 
 case "$ENGINE" in
 native)
-	NGINX_BIN=${NGINX_BIN:-$(command -v nginx || true)}
+	# An NGINX_BIN that was set must work: falling back to another binary behind its back would
+	# test something else than what was asked for.
+	if [ -n "${NGINX_BIN:-}" ]; then
+		[ -x "$NGINX_BIN" ] || {
+			echo "run.sh: NGINX_BIN ($NGINX_BIN) is not an executable file." >&2
+			exit 127
+		}
+	else
+		NGINX_BIN=$(command -v nginx || true)
 
-	if [ -z "$NGINX_BIN" ] || [ ! -x "$NGINX_BIN" ]; then
-		cat >&2 <<-'MSG'
-			run.sh: no nginx binary found.
-
-			The suite starts the real configuration, so it needs one. Either install nginx (Debian 13:
-			the `nginx` package; the service it installs may stay stopped, the suite starts its own on
-			high ports), or point NGINX_BIN at a binary:
-
-			  NGINX_BIN=/path/to/nginx nginx/test/run.sh
-
-			CI runs it in the official image instead (NGINX_TEST_ENGINE=docker).
-		MSG
-		exit 127
+		# Its own message says what failed. `||` keeps `set -e` from ending the script first.
+		[ -n "$NGINX_BIN" ] || NGINX_BIN=$(sh "$NGINX_DIR/test/fetch-nginx.sh") || exit $?
 	fi
 
 	for tool in bash curl openssl; do

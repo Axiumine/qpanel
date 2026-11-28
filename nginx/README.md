@@ -195,9 +195,20 @@ body. Keep it short-lived: check the `rotate` count in Debian's `/etc/logrotate.
 
 ```sh
 nginx/test/run.sh                                  # a native nginx, run as you, on high ports
-NGINX_BIN=/path/to/nginx nginx/test/run.sh         # a binary that is not on the PATH
+NGINX_BIN=/path/to/nginx nginx/test/run.sh         # a binary of your choice
 NGINX_TEST_ENGINE=docker nginx/test/run.sh         # the pinned official image (what CI does)
 ```
+
+The native engine finds its nginx in this order, and the first that exists wins:
+
+1. `NGINX_BIN`, when set (a value that is not an executable file is an error, never a silent fallback);
+2. `nginx` on the `PATH`;
+3. **Debian's own package, fetched without root** (`test/fetch-nginx.sh`): `apt-get download nginx` into a new folder,
+   `dpkg-deb -x` into another, and the tree moved into `${XDG_CACHE_HOME:-~/.cache}/qpanel/nginx/<version>/`. Nothing is
+   installed, no service is registered and nothing outside that cache is written. `apt-get download` checks the package
+   against the signed index of the configured archive, as an install does. The first run needs the network and takes a
+   couple of seconds; every later run reuses the cache (keyed on the version apt would install) and needs none. It needs
+   `apt-get`, `apt-cache` and `dpkg-deb`, so a machine that is not Debian-like must install nginx or set `NGINX_BIN`.
 
 The suite copies the real files into a `mktemp -d` tree, changing only what a host may differ in (the FHS paths, the
 listen ports, the services' ports +20000 so a developer's running services are not hit, a throwaway certificate), checks
@@ -216,12 +227,13 @@ the log format's fields, the CSP, the limits); and, against four stand-in servic
 - each zone, on a fresh nginx: served up to its burst, then 429, and the other zones untouched;
 - markers planted in a bearer token, a cookie, a body, a query string and a referrer are in no log file.
 
-Nothing is installed on the machine and nothing is written to the repository. ⚠️ This proves the **configuration**: the
+Nothing is installed on the machine and nothing is written to the repository; the one thing kept between runs is the cache of a
+fetched nginx. ⚠️ This proves the **configuration**: the
 certificate is a throwaway and every service is a stub.
 
-- **No nginx here, no suite.** A run that finds no nginx fails with exit 127: the root repo's `pre-push` hook calls
-  `nginx/test/run.sh` and a gate that steps aside when it cannot run is not a gate. The workspace rule is no Docker on a
-  developer machine, so the container is never the default; it is opt-in (`NGINX_TEST_ENGINE`), and CI sets it.
+- **No nginx and none to fetch, no suite.** A run that cannot get an nginx fails with exit 127: the root repo's `pre-push`
+  hook calls `nginx/test/run.sh` and a gate that steps aside when it cannot run is not a gate. The workspace rule is no
+  Docker on a developer machine, so the container is never the default; it is opt-in (`NGINX_TEST_ENGINE`), and CI sets it.
 - **CI** (`.github/workflows/gates.yml`, step "Gate 2") runs it on the self-hosted runners in
   `nginx:1.30.8-alpine@sha256:…`, the digest written in `test/run.sh`. Dependabot cannot see that line: raise the pin by
   hand, and run the suite against the new image first. The runners need Docker and network access for `apk add`.
