@@ -75,6 +75,19 @@ a quarter with no drill; a recovery restored with `--no-privileges`.
     (`OnFailure=` is empty).
   - **The drill database.** `qpanel_restore_drill` on a local PostgreSQL 18 of the custodian, or on the shared server;
     where the drill log is kept.
-  - **Not yet run against a PostgreSQL server.** The self-tests use stand-ins; the scripts were also run once by hand
-    with `age` 1.2.1, with stand-ins for the database tools. Until the first drill and one trial of the recovery steps
-    have passed on PostgreSQL 18, the backups are unproven.
+  - **The first real drill.** ⚠️ The real end-to-end restore drill has never run: no dump of a PostgreSQL server has
+    been made, restored or recovered with these scripts, so the backups are unproven. The self-tests use stand-ins for
+    `pg_dump`, `pg_restore` and `psql`; encryption and decryption were checked with `age` 1.2.1 under throwaway
+    identities. Once the three settings files of [`ops/backup/README.md`](../../ops/backup/README.md#settings) and the
+    empty scratch database exist, the owner runs, from the workspace root, for `dev`:
+
+    ```bash
+    ops/backup/backup.sh dev
+    ops/backup/master-key-backup.sh dev
+    ops/backup/restore-drill.sh "<BACKUP_DIR>/qpanel_dev-<UTC timestamp>.dump.age"
+    ```
+
+    The first command reports the dump's name; the second reports the file that `DRILL_KEY_RING_BACKUP` must name. The
+    drill passes when the third ends with `ok:` and exit 0. With no secret stored yet it needs `--allow-no-secrets` and
+    proves nothing about the key, so store one first. Then try the recovery steps once, into a new empty database, on
+    PostgreSQL 18.

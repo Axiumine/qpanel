@@ -221,5 +221,11 @@ A recovery must keep them: they are what makes `audit_event` append-only.
 ## Tests
 
 `scripts/backup-selftest.sh` and `scripts/restore-drill-selftest.sh` run in the root repo's `pre-push` hook and in CI.
-They replace `pg_dump`, `pg_restore`, `psql` and `age` with stand-ins: no database, no network, no real key. They
-prove the scripts' own rules, not that these tools or a server behave as assumed; the quarterly drill proves that.
+They replace `pg_dump`, `pg_restore`, `psql` and `age` with stand-ins: no database, no network, no key of anyone. Where
+`age` and `age-keygen` are on `PATH`, the drill's self-test also encrypts and decrypts with them, under throwaway
+identities; elsewhere it prints that this part was skipped.
+
+⚠️ **The real end-to-end restore drill has never run.** No dump of a PostgreSQL server has been made, restored or
+recovered with these scripts. The tests prove the scripts' own rules, not that `pg_dump`, `pg_restore`, `psql` or a
+server behave as assumed; the first [drill](#restore-drill-every-quarter) is what shows that
+([ADR-024](../../docs/adr/ADR-024-encrypted-backups-and-a-restore-drill.md), notes).
