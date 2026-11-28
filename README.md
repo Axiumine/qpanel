@@ -104,8 +104,9 @@ qPanel stores production root passwords, so the bar is higher than for an ordina
   access token in memory only.
 - **First run** requires the setup token printed by the server, so the first visitor cannot claim the
   instance.
-- **Backups** must include the master key, stored separately from the database dump; without it the
-  secrets are lost for good.
+- **Backups** ([`ops/backup/`](./ops/backup/README.md)): nightly encrypted dumps, and the master key backed up
+  separately, for another recipient; without the key the secrets are lost for good. A quarterly restore drill
+  proves that the two work together.
 
 ## Getting started
 

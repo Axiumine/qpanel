@@ -9,7 +9,8 @@
 | Asset | Where it lives | Protection |
 |---|---|---|
 | Stored credentials (DB accounts, app DB users) | `secret` table | AES-256-GCM envelope encryption in the service; plaintext only in `revealSecret`'s response |
-| Master key (KEK) | file at `QPANEL_MASTER_KEY_PATH`, on the service host | file mode 0600; backed up apart from the database (Phase 11); never in git, env files or logs |
+| Master key (KEK) | file at `QPANEL_MASTER_KEY_PATH`, on the service host | file mode 0600; backed up apart from the database (ADR-024); never in git, env files or logs |
+| Database backups | the backup host, plus an offsite copy | `age` to public recipients; no private key on that host (ADR-024) |
 | Admin password | `admin.password_hash` | bcrypt, 14 rounds |
 | Sessions | Redis | opaque tokens, stored as digests; TTLs; logout deletes them |
 | Cookie-signing keys | Redis, wrapped by `KEYGRIP_KEK` | the wrapping key lives in `.env.shared` |
@@ -26,7 +27,8 @@
 - Plaintext never goes to logs, Sentry, error messages, GraphQL errors or the urql cache. The SPA keeps a
   revealed value in component state, hides it after 30 seconds, and drops it on unmount.
 - Rotation: a CLI re-wraps every data key under a new KEK and bumps `key_version`; the ciphertext is untouched.
-- Losing the master key destroys every secret. Its backup and restore drill are part of Phase 11.
+- Losing the master key destroys every secret. It is backed up apart from the database, for a recipient of its own,
+  and a quarterly drill proves the backup ([Backups](#backups-adr-024)).
 
 ## Authentication (ADR-006, ADR-008, ADR-009)
 
@@ -40,6 +42,18 @@
   every session ends.
 - Password change ends every other session.
 
+## Backups (ADR-024)
+
+- `ops/backup/backup.sh` pipes `pg_dump` into `age`: no plaintext file, and the host that makes a dump cannot open it.
+  That host holds the environment's migrator password, so it is cared for like a database host.
+- The key ring is encrypted to a different recipient, kept offline in two places, never with the dumps
+  ([`ops/backup/MASTER-KEY.md`](../ops/backup/MASTER-KEY.md)). Neither backup alone discloses a secret.
+- `ops/backup/restore-drill.sh` restores a dump into a scratch database, compares the row counts with the dump and
+  decrypts secrets with the backed-up ring; it prints names and counts only. The scratch database holds client data in
+  clear until it is dropped.
+- A recovery restores owners and privileges, so that `audit_event` stays append-only
+  ([`ops/backup/README.md`](../ops/backup/README.md#recovering-an-environment)).
+
 ## Transport (ADR-016)
 
 - Exposure: qPanel is reachable from the LAN only, never from the internet (ADR-020): no port forwarding, no
@@ -52,7 +66,8 @@
 ## Datastore isolation (ADR-015)
 
 - Each environment has its own database, two roles and one Redis user; no password or key is shared.
-- Services connect as `qpanel_<env>_app` (no DDL). Only `qpanel-db-setup` uses the migrator role.
+- Services connect as `qpanel_<env>_app` (no DDL). Only `qpanel-db-setup` and the nightly dump (ADR-024) use the
+  migrator role.
 - The Redis user can touch only keys and channels under its own prefix.
 
 ## Repository hygiene

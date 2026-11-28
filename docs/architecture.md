@@ -53,8 +53,18 @@ The owner's servers, shared with other projects, on hosts db1, db2, db3 (192.168
 | `staging` | to be decided | `qpanel_staging` / … | `qpanel_staging`, `qpanel_staging:` |
 | `prod` | to be decided (plan §8 question 5) | `qpanel_prod` / … | `qpanel_prod`, `qpanel_prod:` |
 
-Services connect as `qpanel_<env>_app` (data access, no DDL). Only `qpanel-db-setup` connects as
-`qpanel_<env>_migrator`. Setup guides: `BEs/qpanel-db-setup/docs/postgres.md` and `redis.md`.
+Services connect as `qpanel_<env>_app` (data access, no DDL). Only `qpanel-db-setup` and the nightly dump
+(ADR-024) connect as `qpanel_<env>_migrator`. Setup guides: `BEs/qpanel-db-setup/docs/postgres.md` and `redis.md`.
+
+## Backups (ADR-024)
+
+| What | How | Kept |
+|---|---|---|
+| `qpanel_<env>` | nightly `pg_dump` into `age` (`ops/backup/backup.sh`, example systemd timer) | 14 daily and 8 weekly, plus an offsite copy |
+| Master key ring | after each change (`master-key-backup.sh`), for a recipient of its own | offline, two places, never pruned |
+| Proof of both | quarterly `restore-drill.sh` into a scratch database | the owner's drill log |
+
+Redis is not backed up (ephemeral state, ADR-002). Procedures: [`ops/backup/README.md`](../ops/backup/README.md).
 
 ## Auth model (ADR-006, ADR-008, ADR-009)
 
