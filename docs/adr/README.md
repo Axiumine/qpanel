@@ -33,3 +33,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [025](./ADR-025-one-host-deploys-with-systemd.md) | One host per environment: tagged releases, systemd units, scripted deploys and key rotations | — | accepted |
 | [026](./ADR-026-mutation-kills-must-come-from-tests.md) | A mutation score counts only kills made by tests: bounded workers, infrastructure reasons fail the gate | — | accepted |
 | [027](./ADR-027-releases-by-trusted-publishing.md) | Releases are published from a tag with npm trusted publishing; one publish job on a GitHub-hosted runner | D13, D14 | accepted |
+| [028](./ADR-028-sentry-gets-no-error-text.md) | Errors go to Sentry without any text | — | accepted |
