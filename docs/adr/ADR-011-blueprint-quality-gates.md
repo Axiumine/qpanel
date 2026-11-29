@@ -1,6 +1,6 @@
 # ADR-011 — The blueprint's quality gates, in hooks and in CI
 
-**Status:** accepted · **Date:** 2026-11-25 · **Deciders:** owner · **Plan:** D11 · **Supersedes:** — · **Superseded by:** —
+**Status:** accepted · **Date:** 2026-11-25 · **Deciders:** owner · **Plan:** D11 · **Supersedes:** — · **Superseded by:** [032](./ADR-032-documentation-only-changes-skip-the-slow-gates.md), for documentation-only changes
 
 ## Context
 

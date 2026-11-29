@@ -16,7 +16,7 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [008](./ADR-008-singleton-admin-and-setup-token.md) | One admin row, and a one-time setup token for first run | D8 | accepted |
 | [009](./ADR-009-email-change-token-stored-as-a-digest.md) | Email-change tokens stored as SHA-256 digests | D9 | accepted; the stored value: superseded by 031 |
 | [010](./ADR-010-connection-strings-built-in-the-browser.md) | Connection strings and create scripts built in the browser | D10 | accepted |
-| [011](./ADR-011-blueprint-quality-gates.md) | The blueprint's quality gates, in hooks and in CI | D11 | accepted |
+| [011](./ADR-011-blueprint-quality-gates.md) | The blueprint's quality gates, in hooks and in CI | D11 | accepted; documentation-only changes: superseded by 032 |
 | [012](./ADR-012-a-service-is-a-name-and-an-optional-port.md) | A service is a name, an optional port and notes | D12 | accepted, billing fields added by 019 |
 | [013](./ADR-013-qpanel-common-is-a-private-npm-package.md) | `qpanel-common` is a private npmjs package, published by staged approval | D13 | accepted; how a release is published: superseded by 027 |
 | [014](./ADR-014-ci-on-self-hosted-runners-only.md) | CI runs only on the owner's self-hosted runners | D14 | accepted; one publish job: superseded by 027 |
@@ -37,3 +37,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [029](./ADR-029-a-worktree-reads-the-main-trees-env-file.md) | A linked worktree without an env file reads the main working tree's | — | accepted |
 | [030](./ADR-030-dumps-are-made-by-a-read-only-backup-role.md) | Dumps are made by a read-only backup role, not by the migrator | — | accepted |
 | [031](./ADR-031-sessions-follow-the-credentials.md) | Sessions and pending changes follow the credentials; open tabs share one refresh | — | accepted |
+| [032](./ADR-032-documentation-only-changes-skip-the-slow-gates.md) | A documentation-only change skips the gates that type, test and build | — | accepted |

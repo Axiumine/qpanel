@@ -148,6 +148,11 @@ release excepted. They do not use
 the LAN: they install straight from npmjs with a read-only token kept on the runner host, and start their test
 PostgreSQL and Redis as Docker service containers. The same quality gates also run in the local git hooks.
 
+A change to documentation only (a root `*.md` or a `docs/**/*.md`, added or edited) skips the slow gates in a
+package repository, in `pre-push` and in CI: SAST, the advisory scan and lint still run. In CI that is judged since
+the latest successful run on `main`, and anything in doubt runs every gate
+([ADR-032](./docs/adr/ADR-032-documentation-only-changes-skip-the-slow-gates.md)).
+
 ## Environment keys
 
 Names only. Values live in gitignored files, never in git. Two layers:

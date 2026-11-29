@@ -23,6 +23,8 @@
 #      indexed, and the working-tree bit when it is not indexed yet (a new file not yet `git add`ed).
 #   6. `.githooks/env-file.sh` (which env file a working tree reads, ADR-029) exists and is byte-identical
 #      to the root's. The hooks source it, so it needs no executable bit.
+#   7. `.githooks/docs-only.sh` (which changes are documentation only, so skip the slow gates, ADR-032) exists and is
+#      byte-identical to the root's. The package hooks source it and their gates.yml runs it.
 #
 # A submodule listed in `.gitmodules` that is not checked out is skipped with a note: there is nothing to
 # compare, and `./scripts/bootstrap.sh` is what checks it out.
@@ -31,7 +33,7 @@
 # throwaway one; the default is the workspace this script lives in.
 #
 # Exit 0 = no drift. Exit 1 = drift, each one named. Exit 2 = the check could not run (no `.gitmodules`,
-# no root hook, no env-file rule, or no rule lines in the root's hook to compare against) — a check that cannot measure
+# no root hook, no env-file or documentation-only rule, or no rule lines in the root's hook to compare against) — a check that cannot measure
 # is not a pass.
 set -uo pipefail
 
@@ -88,6 +90,8 @@ ROOT_PRE_COMMIT="$ROOT/.githooks/pre-commit"
 [ -f "$ROOT_PRE_COMMIT" ] || cannot_run 'the root has no .githooks/pre-commit — nothing to compare the others with.'
 ROOT_ENV_RULE="$ROOT/.githooks/env-file.sh"
 [ -f "$ROOT_ENV_RULE" ] || cannot_run 'the root has no .githooks/env-file.sh — nothing to compare the others with.'
+ROOT_DOCS_RULE="$ROOT/.githooks/docs-only.sh"
+[ -f "$ROOT_DOCS_RULE" ] || cannot_run 'the root has no .githooks/docs-only.sh — nothing to compare the others with.'
 
 for name in "${RULE_NAMES[@]}"; do
 	grep -Eq "^${name}\\+?=" "$ROOT_PRE_COMMIT" ||
@@ -117,7 +121,7 @@ echo "hooks-drift-check: ${#REPOS[@]} repos, compared with the root"
 echo
 
 # ---------------------------------------------------------------------------------------------------
-# 1. every hook exists, 2. commit-msg, 3. the secret-guard rule lines, 6. the env-file rule
+# 1. every hook exists, 2. commit-msg, 3. the secret-guard rule lines, 6. the env-file rule, 7. the documentation-only rule
 # ---------------------------------------------------------------------------------------------------
 for repo in "${REPOS[@]}"; do
 	dir="$ROOT/$repo"
@@ -145,6 +149,12 @@ for repo in "${REPOS[@]}"; do
 		pass "$label — env-file.sh is byte-identical to the root's"
 	else
 		fail "$label — .githooks/env-file.sh differs from the root's (or is missing)"
+	fi
+
+	if cmp -s "$ROOT_DOCS_RULE" "$dir/.githooks/docs-only.sh"; then
+		pass "$label — docs-only.sh is byte-identical to the root's"
+	else
+		fail "$label — .githooks/docs-only.sh differs from the root's (or is missing)"
 	fi
 
 	if [ "$ROOT_RULES" = "$(rule_lines "$dir/.githooks/pre-commit")" ]; then
