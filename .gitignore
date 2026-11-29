@@ -25,6 +25,10 @@ id_ed25519
 *.age
 *.age.partial
 *.identity
+# The master key ring (`master-key.json`), under any prefix.
+*master-key*.json
+*master_key*.json
+*masterkey*.json
 
 # Playwright MCP scratch output
 .playwright-mcp/

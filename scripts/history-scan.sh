@@ -61,7 +61,7 @@ eval "$(grep '^PLACEHOLDER' "$HOOK")"
 
 RULE_COUNT="$(grep -c '^SECRET_VALUE' "$HOOK")"
 
-if [ "${RULE_COUNT:-0}" -lt 14 ] || [ -z "${SECRET_VALUE:-}" ] || [ -z "${PLACEHOLDER:-}" ]; then
+if [ "${RULE_COUNT:-0}" -lt 17 ] || [ -z "${SECRET_VALUE:-}" ] || [ -z "${PLACEHOLDER:-}" ]; then
 	echo "history-scan: read $RULE_COUNT secret rules out of $HOOK, which is fewer than qPanel has" >&2
 	echo '              shipped with. Refusing to scan with a list that is probably truncated.' >&2
 	exit 1
