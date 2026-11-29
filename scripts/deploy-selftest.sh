@@ -14,6 +14,9 @@ TEST_NAME=deploy-selftest
 
 V1='20260101T000001Z-v1.0.0'
 V2='20260102T000002Z-v1.1.0'
+V3='20260103T000003Z-v1.2.0'
+V4='20260104T000004Z-v1.3.0'
+V5='20260105T000005Z-v1.4.0'
 
 # deploy <release name> <args…>: a deploy whose release gets that name.
 deploy() {
@@ -85,6 +88,9 @@ preflight_fails 'a key file the group can read' 'master-key.json grants permissi
 preflight_fails 'a key file of root' 'is owned by root, not by qpanel' eval 'order "$KEY_FILE root" owner'
 preflight_fails 'no key file' 'master-key.json is missing' eval 'rm "$KEY_FILE"'
 preflight_fails 'a key folder others can write to' 'is writable by its group' eval 'chmod 770 "$HOST/etc/qpanel/keys/prod"'
+preflight_fails 'a ring that was never backed up' 'master-key.json as it is now has no backup' \
+	eval 'rm "$QPANEL_STATE_DIR/prod/ring-backed-up"'
+preflight_fails 'a ring changed since its backup' 'run ops/rotate/master-key.sh prod backup' eval 'fake_ring 2 "1, 2"'
 preflight_fails 'no ring backup settings' 'master-key-backup.env is missing' eval 'rm "$HOST/etc/qpanel/keys/prod/master-key-backup.env"'
 preflight_fails 'a Node others can write to' 'bin/node must be owned by root' eval 'order "$QPANEL_NODE_DIR/bin/node 775" mode'
 preflight_fails 'a Node folder of the deploy user' 'must be owned by root' eval 'order "$QPANEL_NODE_DIR qpanel-deploy" owner'
@@ -109,7 +115,7 @@ PREFLIGHT_OPTIONS=--migrate preflight_fails 'an app role in the migrator file' '
 	eval 'edit "s/qpanel_prod_migrator/qpanel_prod_app/" "$HOST/etc/qpanel/prod/migrator.env"'
 
 make_fixture
-rm "$HOST/etc/qpanel/prod/migrator.env" "$KEY_FILE"
+rm "$HOST/etc/qpanel/prod/migrator.env" "$KEY_FILE" "$QPANEL_STATE_DIR/prod/ring-backed-up"
 run deploy/preflight.sh prod --prepare
 check 'before the first deploy neither the key nor the migrator file is asked for' equals "$RC" 0
 
@@ -156,6 +162,7 @@ check 'the SPA is served from it' test -f "$QPANEL_WEB_ROOT/dist/index.html"
 check 'the migrations: status, then up' equals "$(grep -c . "$FIX/log/tool.log")/$(head -n 1 "$FIX/log/tool.log")/$(tail -n 1 "$FIX/log/tool.log")" \
 	'2/migrate status/migrate up'
 check 'as the deploy user' logged systemd-run '--uid=qpanel-deploy'
+check 'with no inspector on a signal' logged systemd-run '/bin/node --disable-sigusr1 src/bin.mts migrate up'
 check 'with the migrator env file, read by systemd' logged systemd-run "EnvironmentFile=$QPANEL_ETC/prod/migrator.env"
 refute 'and no other env file' logged systemd-run 'shared.env'
 check 'all six packages are installed immutably' equals "$(count_logged yarn ' install')" 6
@@ -247,6 +254,86 @@ deploy "$V2" prod v1.1.0
 check 'changed scripts and units are reported, not installed' equals "$RC" 0
 check 'the scripts' output_has 'update the operations checkout'
 check 'the unit' output_has "$RESOURCE@.service of v1.1.0 differs from the installed unit"
+
+# --- migrations that were skipped stay on record until they are applied ------------------------------------------------
+echo "$TEST_NAME: skipped migrations"
+
+THIRD=20260103000000-third.mts
+
+make_fixture
+first_deploy
+order "$THIRD" migrations
+deploy "$V2" prod v1.1.0 --skip-migrations
+check 'a deploy that skips a migration' equals "$RC" 0
+deploy "$V3" prod v1.2.0
+check 'the next deploy with no flag is refused' equals "$RC" 2
+check 'the skipped file is named' output_has "$THIRD"
+check 'as one that was skipped' output_has 'skipped by an earlier deploy'
+check 'current stays' equals "$(current)" "$V2"
+deploy "$V3" prod v1.2.0 --skip-migrations
+check 'skipping it again deploys' equals "$RC" 0
+check 'and says it is not applied' output_has 'skipping 1 migration file(s)'
+deploy "$V4" prod v1.3.0
+check 'and it is still reported' equals "$RC" 2
+order 'migrate up' fail-tool
+deploy "$V4" prod v1.3.0 --migrate
+check 'a migration that fails' equals "$RC" 4
+rm "$FIX/ctl/fail-tool"
+deploy "$V4" prod v1.3.0
+check 'leaves it on record' equals "$RC" 2
+deploy "$V4" prod v1.3.0 --migrate
+check 'applying it' equals "$RC" 0
+deploy "$V5" prod v1.4.0
+check 'ends the reports' equals "$RC" 0
+
+make_fixture
+first_deploy
+order "$THIRD" migrations
+deploy "$V2" prod v1.1.0 --skip-migrations
+sed -i "/$THIRD/d" "$FIX/ctl/migrations"
+deploy "$V3" prod v1.0.1
+check 'an older release without the file needs no flag' equals "$RC" 0
+deploy "$V4" prod v1.0.2 --migrate
+check 'applying its migrations' equals "$RC" 0
+order "$THIRD" migrations
+deploy "$V5" prod v1.4.0
+check 'does not apply the one it lacks' equals "$RC" 2
+
+make_fixture
+deploy "$V1" prod v1.0.0 --skip-migrations
+check 'a first deploy that skips every migration' equals "$RC" 0
+deploy "$V2" prod v1.1.0
+check 'is remembered too' equals "$RC" 2
+check 'each file' output_has '2 migration file(s)'
+
+make_fixture
+first_deploy
+order "$THIRD" migrations
+order "4141 $V2" unhealthy
+deploy "$V2" prod v1.1.0 --skip-migrations
+rm "$FIX/ctl/unhealthy"
+deploy "$V3" prod v1.2.0
+check 'after a skipping deploy that was rolled back, it is still asked about' equals "$RC" 2
+
+# --- a master key ring with no backup is not loaded ----------------------------------------------------------------------
+echo "$TEST_NAME: the ring's backup"
+
+make_fixture
+first_deploy
+run rotate/master-key.sh prod backup
+: > "$FIX/ctl/fail-age"
+run rotate/master-key.sh prod add
+check 'fixture: a new key version whose backup failed' equals "$RC/$(ring_field current)" 7/2
+clear_logs
+deploy "$V2" prod v1.1.0
+check 'a deploy then is refused' equals "$RC" 2
+check 'and says why' output_has 'has no backup'
+refute 'nothing is fetched' logged git clone
+refute 'the resource service is not restarted' logged systemctl restart
+rm "$FIX/ctl/fail-age"
+run rotate/master-key.sh prod backup
+deploy "$V2" prod v1.1.0
+check 'once the ring is backed up, the deploy goes through' equals "$RC" 0
 
 # unchanged <label> <exit code>: the deploy failed and the running release was never touched.
 unchanged() {
@@ -361,6 +448,18 @@ order "qpanel-public-authorization $V2" fail-restart
 deploy "$V2" prod v1.1.0
 rolled_back 'a restart that fails'
 
+# A release that ends at start uses up the unit's start limit: without a reset the previous release could not start.
+make_fixture
+first_deploy
+order "qpanel-public-authorization $V2" crash-loop
+order "4141 $V2" unhealthy
+deploy "$V2" prod v1.1.0
+rolled_back 'a new release that crash-loops'
+check 'the previous release starts again' output_has 'qpanel-public-authorization@prod.service healthy'
+one_start='reset-failed qpanel-public-authorization@prod.service restart qpanel-public-authorization@prod.service '
+check 'the start limit is cleared before each start, the rollback'"'"'s too' equals \
+	"$(grep -e '^restart ' -e '^reset-failed ' "$FIX/log/systemctl.log" | cut -d' ' -f1,2 | tr '\n' ' ')" "$one_start$one_start"
+
 make_fixture
 first_deploy
 order "qpanel-authenticated-logout $V2" inactive
@@ -444,10 +543,12 @@ for service in "${SERVICES[@]}"; do
 	for line in User=qpanel Group=qpanel NoNewPrivileges=yes ProtectSystem=strict ProtectHome=yes PrivateTmp=yes \
 		PrivateDevices=yes CapabilityBoundingSet= UMask=0077 'SystemCallFilter=@system-service' Restart=on-failure \
 		'Environment=NODE_ENV=production' "WorkingDirectory=/opt/qpanel/current/BEs/$service" \
-		'EnvironmentFile=/etc/qpanel/%i/shared.env' "EnvironmentFile=/etc/qpanel/%i/$service.env"; do
+		'EnvironmentFile=/etc/qpanel/%i/shared.env' "EnvironmentFile=/etc/qpanel/%i/$service.env" PrivateUsers=yes; do
 		check "$service: $line" has_line "$unit" "$line"
 	done
 	refute "$service: no W^X, which kills Node" grep -qE '^MemoryDenyWriteExecute=' "$unit"
+	# A signal crosses user namespaces: SIGUSR1 would open Node's inspector to a sibling running as the same user.
+	check "$service: no sibling can open an inspector in it" grep -qE '^ExecStart=/opt/qpanel-node/bin/node --disable-sigusr1 ' "$unit"
 	check "$service: no value is written in the unit" equals "$(grep -c '^Environment=' "$unit")" 1
 	check "$service: the migrator URL never reaches it" grep -qE '^UnsetEnvironment=.*DATABASE_MIGRATOR_URL' "$unit"
 	check "$service: the backup role's URL never reaches it" grep -qE '^UnsetEnvironment=.*DATABASE_BACKUP_URL' "$unit"
@@ -465,7 +566,8 @@ for service in "${SERVICES[@]}"; do
 		continue
 	fi
 	start=$(sed -n 's/^ *"start": "node \(.*\)",$/\1/p' "$package")
-	check "$service: the unit runs the package's start command" has_line "$unit" "ExecStart=/opt/qpanel-node/bin/node $start"
+	check "$service: the unit runs the package's start command" has_line "$unit" \
+		"ExecStart=/opt/qpanel-node/bin/node --disable-sigusr1 $start"
 	declared=$(sed -n 's/^PORT=\([0-9]*\)$/\1/p' "$REPO/BEs/$service/env.example")
 	[ -z "$declared" ] || check "$service: the port of its template" equals "$(service_port "$service")" "$declared"
 done

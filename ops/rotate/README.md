@@ -44,7 +44,8 @@ Why this order:
 
 Each step refuses to run before the one it needs. The script remembers, in `/var/lib/qpanel-ops/<env>/`, the inode, time
 and size of the ring it backed up and of the ring the service was restarted on. A ring changed by hand (a restore) has
-to be backed up and applied again.
+to be backed up and applied again. [`deploy.sh`](../deploy/README.md#a-deploy) reads the first of the two and refuses to
+deploy a ring that has no backup.
 
 ### When a step fails
 
@@ -53,7 +54,7 @@ to be backed up and applied again.
 | `backup` | the backup (7) | nothing changed | fix the settings, `age` or the folder; run it again |
 | `add` | no backup, or the service is down (2) | nothing changed | do what it says first |
 | `add` | `add-version` (7) | the file is whole and unchanged | fix the cause; run it again |
-| `add` | **the backup after it** (7) | the ring holds a version that exists in one place only | **do not restart anything**; fix the backup, run `backup`, go on with `restart`. Do it at once: a crash or a reboot loads the new ring anyway |
+| `add` | **the backup after it** (7) | the ring holds a version that exists in one place only | **do not restart anything**; fix the backup, run `backup`, go on with `restart`. Do it at once: a crash or a reboot loads the new ring anyway. A deploy is refused until then |
 | `restart` | the service is not healthy (5) | the new ring is on disk and backed up | `journalctl -u qpanel-admin-authenticated-resource@prod`; fix; run `restart` again |
 | `rewrap` | a secret was skipped, or the run broke off (7) | whole batches are committed; every version is still in the ring, so every secret still opens | fix the cause; run `rewrap` again (it is resumable). **Retire nothing** |
 | `rewrap` | the verification (7) | as above | something still writes under an old version, or a row cannot be re-wrapped; **retire nothing** |

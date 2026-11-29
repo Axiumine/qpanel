@@ -50,6 +50,10 @@
   nothing as itself in a folder the deploy user can write to.
 - Env files are root's, mode 600, read by systemd. No script reads a value; each unit drops what its service does not
   read, and only the resource service sees the key folder.
+- The four services run as one user, so each unit has its own user namespace (`PrivateUsers=yes`): none can reach
+  another's environment, memory or file system through `/proc`. Signals cross namespaces, so Node runs with
+  `--disable-sigusr1`, in the services and in the key commands; a compromised service can still stop another. A deploy is
+  refused while the master key ring has no backup as it is.
 - Rotations: [`ops/rotate/README.md`](../ops/rotate/README.md). A master key rotation re-wraps data keys and does not
   protect a value already exposed: after a suspected leak, change the stored secrets at their sources.
 

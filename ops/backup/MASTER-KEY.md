@@ -76,7 +76,7 @@ Take the newest backup. On the service host, as the user of the services, into a
 umask 077
 set -o noclobber
 age --decrypt -i qpanel-keyring.identity qpanel_prod-master-key-<timestamp>.json.age > "$QPANEL_MASTER_KEY_PATH"
-node ops/backup/key-ring-check.mjs ring < "$QPANEL_MASTER_KEY_PATH"
+node --disable-sigusr1 ops/backup/key-ring-check.mjs ring < "$QPANEL_MASTER_KEY_PATH"
 ```
 
 The file must be mode 600 and a regular file, or the services refuse to start. Remove the identity from the host

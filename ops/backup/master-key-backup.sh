@@ -81,7 +81,9 @@ key_mode=$(stat -c %a "$QPANEL_MASTER_KEY_PATH") || die "$EX_USAGE" 'the master 
 
 # A backup of a file the services could not read is a backup of nothing. The answer names the key versions the ring
 # holds (no key), and goes in the report so that each copy can be labelled with them.
-ring_summary=$(node "$HERE/key-ring-check.mjs" ring < "$QPANEL_MASTER_KEY_PATH" 2> /dev/null) \
+# `--disable-sigusr1`: on a service host the services run as the same user, and a signal from one of them would
+# otherwise open an inspector in this process while it holds the ring.
+ring_summary=$(node --disable-sigusr1 "$HERE/key-ring-check.mjs" ring < "$QPANEL_MASTER_KEY_PATH" 2> /dev/null) \
 	|| die "$EX_REFUSED" 'the master key file is not a valid key ring'
 
 TIMESTAMP="${QPANEL_BACKUP_TIMESTAMP:-$(date -u +%Y%m%dT%H%M%SZ)}"

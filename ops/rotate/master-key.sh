@@ -56,17 +56,13 @@ esac
 rotation_setup
 KEY="$(key_file)"
 
-ring_signature() {
-	stat -c '%i %.9Y %s' -- "$KEY"
-}
-
 require_ring() {
 	local reason
 	reason=$(file_problem "$KEY" "$QPANEL_RUN_USER") || die "$EX_REFUSED" "$KEY $reason"
 }
 
 require_backed_up() {
-	marked ring-backed-up "$(ring_signature)" \
+	ring_backed_up \
 		|| die "$EX_REFUSED" "the ring as it is now has no backup: run master-key.sh $ENV_NAME backup"
 }
 

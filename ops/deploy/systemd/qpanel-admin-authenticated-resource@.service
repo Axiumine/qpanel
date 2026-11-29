@@ -20,7 +20,7 @@ EnvironmentFile=/etc/qpanel/%i/qpanel-admin-authenticated-resource.env
 Environment=NODE_ENV=production
 # Least privilege: what the shared file holds and this service does not read never reaches it.
 UnsetEnvironment=KEYGRIP_KEK DATABASE_MIGRATOR_URL DATABASE_BACKUP_URL
-ExecStart=/opt/qpanel-node/bin/node src/index.mts
+ExecStart=/opt/qpanel-node/bin/node --disable-sigusr1 src/index.mts
 Restart=on-failure
 RestartSec=5
 KillSignal=SIGTERM
@@ -32,6 +32,10 @@ UMask=0077
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 AmbientCapabilities=
+# The four services run as one user. Each gets a user namespace of its own, so that none can read another's
+# environment, memory or file system through /proc, and with it the key (ADR-025). Signals still cross namespaces:
+# `--disable-sigusr1` above keeps one from opening Node's inspector in another.
+PrivateUsers=yes
 ProtectSystem=strict
 ProtectHome=yes
 # The one service that reads the master key: it sees the key folder and not the env files.

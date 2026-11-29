@@ -87,3 +87,17 @@ command run with the migrator's URL.
   - **Key custody.** The age identities and the two offline places of the key ring backups (ADR-024).
   - **The first release tag** of the parent repo.
   - **Rotation schedule.** None is set.
+- 2026-11-29 — **One user, one user namespace per unit** (code review). The four services run as `qpanel`, so a service
+  could pass `InaccessiblePaths=` and `UnsetEnvironment=` through a sibling's `/proc/<pid>/root` and `environ`, and so
+  read the master key. Every unit now sets `PrivateUsers=yes`: those reads need a capability in the sibling's namespace,
+  which no service has. One system user stays. Signals are checked by user, not by namespace, and `SIGUSR1` opens Node's
+  inspector, which runs any code sent to it: the units, the key commands and the ring check of the backup run Node with
+  `--disable-sigusr1`. Proven on a developer PC (Linux 6.12, systemd 257) with `unshare -U` and transient **user** units:
+  environment, root and memory of a sibling are refused, the inspector stays shut with the flag and opens without it, and
+  Node 26 under a unit's restrictions still reads its own mode-600 file, others' world-readable files and a folder of a
+  supplementary group, listens and resolves names. Never run as system units. Left by the shared user: a compromised
+  service can signal, and so stop, the others. Separate users are the answer if that has to end.
+- 2026-11-29 — **Three rules of a deploy** (code review). Migration files skipped with `--skip-migrations` stay on record,
+  and later deploys are refused without `--migrate` or `--skip-migrations` until they are applied. A deploy is refused
+  while the master key ring differs from the one last backed up, or none is on record. A unit's start limit is reset
+  before each restart, so that a rollback can start the previous release after a crash loop.

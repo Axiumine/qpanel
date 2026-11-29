@@ -117,6 +117,18 @@ ring_backup_settings() {
 	printf '%s/master-key-backup.env' "$(key_dir)"
 }
 
+# The inode, time and size of the master key ring: what tells one state of it from another without reading it.
+ring_signature() {
+	stat -c '%i %.9Y %s' -- "$(key_file)"
+}
+
+# Whether the ring as it is now is the one last backed up: ../rotate/master-key.sh leaves the mark.
+ring_backed_up() {
+	local mark="$QPANEL_STATE_DIR/$ENV_NAME/ring-backed-up" signature
+	signature=$(ring_signature) || return 1
+	[ -f "$mark" ] && [ "$(cat -- "$mark")" = "$signature" ]
+}
+
 # One deploy or rotation at a time: both restart services, and `master-key add-version` assumes a single operator. The
 # lock file is in a folder of root's: opened by root in a folder somebody else can write to, it could be a link.
 take_lock() {
@@ -207,6 +219,10 @@ restart_service() {
 	local service="$1" unit port
 	unit=$(unit_of "$service")
 	port=$(service_port "$service") || return 1
+	# A unit that ended again and again has used up its start limit, and systemd would refuse this start too: the one
+	# of a rollback, or of an operator who fixed the cause. This also clears a failed state; it fails for a unit that
+	# is not loaded, which the restart then reports.
+	systemctl reset-failed "$unit" 2> /dev/null || true
 	if ! systemctl restart "$unit"; then
 		warn "systemctl restart $unit failed"
 		return 1
@@ -247,7 +263,9 @@ run_db_tool() {
 	)
 	[ -z "$env_file" ] || command+=(-p "EnvironmentFile=$env_file")
 	[ -z "$writable" ] || command+=(-p "ReadWritePaths=$writable")
-	"${command[@]}" -- "$QPANEL_NODE_DIR/bin/node" src/bin.mts "$@"
+	# `--disable-sigusr1`: the services run as the same user as the key commands, and a signal from one of them would
+	# otherwise open an inspector in this process, which holds the key.
+	"${command[@]}" -- "$QPANEL_NODE_DIR/bin/node" --disable-sigusr1 src/bin.mts "$@"
 }
 
 # swap_link <folder> <link name> <target>: points the link at the target in one rename, so that a reader sees the old

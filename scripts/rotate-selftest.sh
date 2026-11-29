@@ -10,8 +10,10 @@ TEST_NAME=rotate-selftest
 
 RELEASE_NAME='20260101T000001Z-v1.0.0'
 
+# A deployed host whose ring has no backup yet.
 host() {
 	make_fixture
+	rm -f -- "$QPANEL_STATE_DIR/prod/ring-backed-up"
 	fake_release "$RELEASE_NAME"
 	echo '1 3' > "$FIX/ctl/secrets"
 }
@@ -59,6 +61,8 @@ check 'add succeeds' equals "$RC" 0
 check 'the ring has the new version' equals "$(ring_field current)" 2
 check 'with qpanel-db-setup, on that file' logged tool "master-key add-version --path $KEY_FILE"
 check 'as the owner of the key' logged systemd-run '--uid=qpanel --gid=qpanel'
+check 'with no inspector on a signal' logged systemd-run '/bin/node --disable-sigusr1 src/bin.mts master-key add-version'
+check 'nor in the ring check of the backup' logged ring-check '--disable-sigusr1'
 check 'which may write the key folder only' logged systemd-run "ReadWritePaths=$QPANEL_ETC/keys/prod"
 refute 'add-version is given no env file' logged systemd-run 'EnvironmentFile='
 check 'the new ring is backed up at once' equals "$(backups)" 2
@@ -113,6 +117,17 @@ refute 'nothing restarted' logged systemctl restart
 master backup
 master restart
 check 'once backed up, the rotation goes on' equals "$RC" 0
+
+host
+master backup
+: > "$FIX/ctl/start-limit.$RESOURCE"
+master restart
+check 'restart works on a unit whose start limit is used up' equals "$RC" 0
+
+host
+: > "$FIX/ctl/start-limit.qpanel-authenticated-logout"
+keygrip restart
+check 'the cookie key restart too' equals "$RC" 0
 
 host
 master backup

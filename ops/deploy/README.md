@@ -39,6 +39,10 @@ The four services and the SPA on **one Linux host of the LAN** (ADR-020), withou
 - Build scripts and dependencies run as `qpanel-deploy`, never as root, so root never runs a file that user can change:
   not the ops scripts, not Node.
 - A service cannot write its own code.
+- The four services share the user `qpanel`, so each unit has a user namespace of its own (`PrivateUsers=yes`): without
+  it a service could read a sibling's environment, memory and key folder through `/proc`, whatever its unit hides. Signals
+  still cross, so Node runs with `--disable-sigusr1`: no signal opens an inspector in a service or in a key command. One
+  service can still stop another. Do not remove either setting.
 - ⚠️ Whoever controls `qpanel-deploy` controls the code the services run, and with it, at the next restart, the key.
   Care for that account and its tokens as for the key.
 - Env files are read by **systemd**, as root, and handed to the process. No script reads a value, and the units remove
@@ -190,14 +194,19 @@ sudo ops/deploy/deploy.sh prod v1.1.0 --skip-migrations   # a new migration file
 
 | Step | On failure |
 |---|---|
-| preflight, the lock | nothing changed (exit 2 or 9) |
+| preflight, the lock | nothing changed (exit 2 or 9); a master key ring with no backup as it is now is refused here |
 | clone the tag, check it is the tag, install, build | nothing switched, the new folder is removed (3, or 2) |
 | with `--migrate`: `migrate status`, `migrate up` | nothing switched; the pending migrations run in one transaction (4) |
 | move `current`, restart the four units one at a time, each proved by `/health` | the previous release is put back and what was restarted is restarted again (5) |
 | publish the SPA: a copy, then one rename of `dist` | the same rollback (5) |
 | warnings and pruning: the newest 5 releases stay, plus the running one and the one it replaced | a warning only |
 
-- A release that brings migration files the running one lacks is **refused** without `--migrate` or `--skip-migrations`.
+- A release with migration files that no deploy has applied is **refused** without `--migrate` or `--skip-migrations`:
+  files the running release lacks, and files an earlier deploy skipped. The skipped ones are listed in
+  `/var/lib/qpanel-ops/<env>/skipped-migrations` until a deploy with `--migrate` of a release that has them succeeds in
+  applying them (it does so too when they were applied by hand).
+- A deploy restarts the resource service, which loads the master key ring as it is, so it is **refused** while the ring
+  has no backup: run [`master-key.sh <env> backup`](../rotate/README.md#when-a-step-fails) first.
 - The services restart one at a time, one instance each: every service is unavailable for the seconds of its restart.
 - A unit is healthy when `/health` answers 200 and, five seconds later, it is still active and still answering. The
   public and logout services answer `/health` without asking a datastore: after a deploy, **log in once**.
@@ -208,7 +217,7 @@ sudo ops/deploy/deploy.sh prod v1.1.0 --skip-migrations   # a new migration file
 |---|---|
 | 0 | deployed, or prepared |
 | 1 | wrong arguments or a missing tool |
-| 2 | refused before anything changed (preflight, not a tag, migrations not decided) |
+| 2 | refused before anything was switched (preflight, not a tag, migrations not decided) |
 | 3 | checkout, install or build failed |
 | 4 | migration failed |
 | 5 | a service did not come back healthy, or the SPA could not be published; the previous state is back |
@@ -251,6 +260,7 @@ release that worked and restart:
 
 ```bash
 sudo -u qpanel-deploy ln -sfn /opt/qpanel/releases/<name> /opt/qpanel/current
+sudo systemctl reset-failed 'qpanel-*@prod.service'    # a unit that kept failing is refused a start until then
 sudo systemctl restart 'qpanel-*@prod.service'
 ```
 
@@ -279,7 +289,8 @@ sudo /opt/qpanel-ops/ops/deploy/preflight.sh prod
 readlink /opt/qpanel/current
 ```
 
-A unit that fails five times in five minutes stays down: fix the cause, `systemctl reset-failed <unit>`, start it.
+A unit that fails five times in five minutes stays down: fix the cause, `systemctl reset-failed <unit>`, start it. The
+deploy and rotation scripts reset it themselves before each restart they make.
 
 Node is upgraded by replacing `/opt/qpanel-node` (same steps as the first install, in an empty folder) and restarting the
 units.
@@ -295,8 +306,10 @@ their start commands and ports.
 
 - No deploy, no first install, no rollback on a real host.
 - The units were checked with `systemd-analyze verify` and `systemd-analyze security --offline`, and most of their
-  restrictions with Node 26 in a transient **user** unit. They have never run as system units: if a service cannot start,
-  the journal names the restriction.
+  restrictions, `PrivateUsers=yes` among them, with Node 26 in a transient **user** unit. They have never run as system
+  units: if a service cannot start, the journal names the restriction.
+- That one service cannot read another's `/proc` entries was proven with `unshare -U` and user units only. On the first
+  host, check it: as `qpanel`, from inside one running unit, the resource service's `/proc/<pid>/environ` must be refused.
 - `systemd-run` with an `EnvironmentFile=` for the migrations and the key commands, `corepack` as the deploy user, the
   credential helper under `runuser`, and `qpanel-db-setup` against a staging or production datastore.
 

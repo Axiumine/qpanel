@@ -122,6 +122,7 @@ make_fixture() {
 MASTER_KEY_AGE_RECIPIENTS=age1$(printf 'z%.0s' {1..58})
 BACKUP_AGE_RECIPIENTS=age1$(printf 'q%.0s' {1..58})"
 	fake_ring 1 '1'
+	mark_ring_backed_up
 	printf 'certificate\n' > "$HOST/certs/qpanel.crt"
 	secret_file "$HOST/certs/qpanel.key" 'not a key'
 	for service in "${SERVICE_NAMES[@]}"; do
@@ -141,6 +142,12 @@ fake_ring() {
 	secret_file "$KEY_FILE" "$RING_SENTINEL
 current $1
 versions $2"
+}
+
+# What ops/rotate/master-key.sh leaves after a backup of the ring as it is now.
+mark_ring_backed_up() {
+	mkdir -p "$QPANEL_STATE_DIR/prod"
+	/usr/bin/stat -c '%i %.9Y %s' -- "$KEY_FILE" > "$QPANEL_STATE_DIR/prod/ring-backed-up"
 }
 
 ring_field() {
@@ -349,8 +356,9 @@ write_shims() {
 	shim node "$HOST/node/bin" <<-'SHIM'
 		case "$*" in
 		--version) cat "$FIX/ctl/node-version" 2> /dev/null || echo v26.13.1; exit 0 ;;
-		*key-ring-check.mjs*) cat > /dev/null; echo 'key versions in the ring: fake'; exit 0 ;;
+		*key-ring-check.mjs*) echo "$*" >> "$FIX/log/ring-check.log"; cat > /dev/null; echo 'key versions in the ring: fake'; exit 0 ;;
 		esac
+		[ "$1" != --disable-sigusr1 ] || shift
 		[ "$1" = src/bin.mts ] || exit 99
 		shift
 		echo "$*" >> "$FIX/log/tool.log"
@@ -430,10 +438,24 @@ write_shims() {
 		restart)
 			echo "restart $unit current=${current##*/}" >> "$FIX/log/systemctl.log"
 			: > "$FIX/ctl/restarted.$service"
+			# systemd refuses a start by hand while the unit's start limit is used up.
+			if [ -e "$FIX/ctl/start-limit.$service" ]; then
+				echo "Job for $unit failed: start request repeated too quickly." >&2
+				exit 1
+			fi
+			# `crash-loop` holds `<service> <part of the release name>` lines: the start is accepted, the process ends at
+			# once, and systemd's own retries use up the limit.
+			while read -r name release; do
+				[ "$name" = "$service" ] && [[ "$current" == *"$release"* ]] && : > "$FIX/ctl/start-limit.$service"
+			done < <(cat "$FIX/ctl/crash-loop" 2> /dev/null)
 			# `fail-restart` holds `<service> <part of the release name>` lines.
 			while read -r name release; do
 				[ "$name" = "$service" ] && [[ "$current" == *"$release"* ]] && exit 1
 			done < <(cat "$FIX/ctl/fail-restart" 2> /dev/null)
+			;;
+		reset-failed)
+			echo "reset-failed $unit" >> "$FIX/log/systemctl.log"
+			rm -f -- "$FIX/ctl/start-limit.$service"
 			;;
 		stop) echo "stop $unit" >> "$FIX/log/systemctl.log" ;;
 		is-active)

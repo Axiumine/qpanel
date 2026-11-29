@@ -5,7 +5,8 @@
 #   1. preflight.sh; one deploy or rotation at a time
 #   2. a fresh clone of the tag over HTTPS, submodules included, into /opt/qpanel/releases/<UTC stamp>-<tag>
 #   3. `yarn install --immutable` in the four services, qpanel-db-setup and the SPA, then the two builds
-#   4. with --migrate only: `migrate status` and `migrate up`, as the migrator, before anything is switched
+#   4. with --migrate only: `migrate status` and `migrate up`, as the migrator, before anything is switched.
+#      Migration files skipped with --skip-migrations stay on record, and later deploys ask about them again
 #   5. /opt/qpanel/current moves to the release; the units are restarted one at a time, each proved by /health
 #   6. the SPA's build is published for nginx in one rename; old releases are pruned
 #
@@ -13,7 +14,7 @@
 # never reverts a migration.
 #
 #   --migrate           apply the pending migrations. Without it the migrator's env file is not opened.
-#   --skip-migrations   the release brings new migration files and they are not to be applied by this run
+#   --skip-migrations   the release has migration files that are not applied, and this run is not to apply them
 #   --prepare           stop after step 3, switching nothing: the first deploy, before the keys exist
 #
 # From the caller's environment, both optional: VITE_SENTRY_DSN and VITE_SENTRY_ENVIRONMENT. Of everything run as the
@@ -57,7 +58,7 @@ done
 [[ "$QPANEL_KEEP_RELEASES" =~ ^[1-9][0-9]*$ ]] || die "$EX_USAGE" 'QPANEL_KEEP_RELEASES must be a positive number'
 
 require_root
-need_tools runuser git curl systemctl flock readlink cmp diff date
+need_tools runuser git curl systemctl flock readlink cmp diff date cat grep sort mv rm
 
 # Releases are read by the service user and by nginx.
 umask 022
@@ -161,7 +162,40 @@ for service in "${SERVICES[@]}"; do
 		|| warn "note: $unit of $TAG differs from the installed unit; install it and run systemctl daemon-reload"
 done
 
-# --- migrations: nothing is applied unless asked, and a release that brings new ones is not deployed in silence ------
+# --- migrations: nothing is applied unless asked, and no release with unapplied ones is deployed in silence ----------
+# The files an earlier deploy was told to skip, one name per line, in a folder of root's. The comparison with the
+# running release cannot see them again, because that release holds them: they stay here until a `migrate up` of a
+# release that has them succeeds.
+SKIPPED_RECORD="$QPANEL_STATE_DIR/$ENV_NAME/skipped-migrations"
+RELEASE_MIGRATIONS="$RELEASE/BEs/qpanel-db-setup/migrations"
+
+was_skipped() {
+	[ -f "$SKIPPED_RECORD" ] && grep -qxF -- "$1" "$SKIPPED_RECORD"
+}
+
+# record_skipped <name…>: adds them to the record.
+record_skipped() {
+	(umask 077 && mkdir -p -- "${SKIPPED_RECORD%/*}") || return 1
+	{ { [ ! -f "$SKIPPED_RECORD" ] || cat -- "$SKIPPED_RECORD"; } && printf '%s\n' "$@"; } | sort -u > "$SKIPPED_RECORD.new" \
+		|| return 1
+	mv -- "$SKIPPED_RECORD.new" "$SKIPPED_RECORD"
+}
+
+# Everything this release holds has been applied. A name it does not hold has not.
+forget_applied() {
+	local name
+	local -a left=()
+	[ -f "$SKIPPED_RECORD" ] || return 0
+	while IFS= read -r name; do
+		[ -e "$RELEASE_MIGRATIONS/$name" ] || left+=("$name")
+	done < "$SKIPPED_RECORD"
+	if [ "${#left[@]}" -eq 0 ]; then
+		rm -f -- "$SKIPPED_RECORD"
+	else
+		printf '%s\n' "${left[@]}" > "$SKIPPED_RECORD.new" && mv -- "$SKIPPED_RECORD.new" "$SKIPPED_RECORD"
+	fi
+}
+
 CURRENT_LINK="$QPANEL_ROOT/current"
 if [ -L "$CURRENT_LINK" ]; then
 	PREVIOUS=$(readlink -f -- "$CURRENT_LINK") || PREVIOUS=''
@@ -169,9 +203,19 @@ if [ -L "$CURRENT_LINK" ]; then
 fi
 
 shopt -s nullglob
-new_migrations=()
-for file in "$RELEASE"/BEs/qpanel-db-setup/migrations/*.mts; do
-	[ -n "$PREVIOUS" ] && [ -e "$PREVIOUS/BEs/qpanel-db-setup/migrations/${file##*/}" ] || new_migrations+=("${file##*/}")
+# The files of this release that no deploy has applied: new to this host, or skipped before.
+pending=()
+listed=()
+for file in "$RELEASE_MIGRATIONS"/*.mts; do
+	name="${file##*/}"
+	if was_skipped "$name"; then
+		listed+=("$name (skipped by an earlier deploy)")
+	elif [ -z "$PREVIOUS" ] || [ ! -e "$PREVIOUS/BEs/qpanel-db-setup/migrations/$name" ]; then
+		listed+=("$name")
+	else
+		continue
+	fi
+	pending+=("$name")
 done
 if [ -n "$PREVIOUS" ]; then
 	for file in "$PREVIOUS"/BEs/qpanel-db-setup/migrations/*.mts; do
@@ -181,9 +225,9 @@ if [ -n "$PREVIOUS" ]; then
 fi
 shopt -u nullglob
 
-if [ "${#new_migrations[@]}" -gt 0 ] && [ $((MIGRATE + SKIP_MIGRATIONS + PREPARE)) -eq 0 ]; then
-	printf '  %s\n' "${new_migrations[@]}" >&2
-	die "$EX_REFUSED" "$TAG brings ${#new_migrations[@]} migration file(s) the running release has not: say --migrate or --skip-migrations"
+if [ "${#pending[@]}" -gt 0 ] && [ $((MIGRATE + SKIP_MIGRATIONS + PREPARE)) -eq 0 ]; then
+	printf '  %s\n' "${listed[@]}" >&2
+	die "$EX_REFUSED" "$TAG has ${#pending[@]} migration file(s) that no deploy has applied: say --migrate or --skip-migrations"
 fi
 
 # --- install and build, as the deploy user ----------------------------------------------------------------------------
@@ -225,8 +269,11 @@ if [ "$MIGRATE" -eq 1 ]; then
 	run_db_tool "$RELEASE" "$QPANEL_DEPLOY_USER" "$migrator" '' migrate up \
 		|| die "$EX_MIGRATE" 'migrate up failed (the pending migrations run in one transaction); the running release is untouched'
 	MIGRATED=1
-elif [ "${#new_migrations[@]}" -gt 0 ]; then
-	warn "skipping ${#new_migrations[@]} new migration file(s), as asked"
+	forget_applied || warn "$SKIPPED_RECORD could not be updated: the next deploy may ask about applied migrations again"
+elif [ "${#pending[@]}" -gt 0 ]; then
+	# Recorded before the switch: no release that skipped a file ever runs without the record.
+	record_skipped "${pending[@]}" || die "$EX_REFUSED" "$SKIPPED_RECORD cannot be written; nothing was switched"
+	warn "skipping ${#pending[@]} migration file(s), as asked; each later deploy asks again until --migrate applies them"
 fi
 
 # --- switch and restart ----------------------------------------------------------------------------------------------

@@ -221,7 +221,18 @@ fi
 
 # --- the master key ring and its backup settings ----------------------------------------------------------------------
 if [ "$PREPARE" -eq 0 ]; then
-	if reason=$(file_problem "$(key_file)" "$QPANEL_RUN_USER"); then ok; else bad "$(key_file) $reason"; fi
+	if reason=$(file_problem "$(key_file)" "$QPANEL_RUN_USER"); then
+		ok
+		# A deploy restarts the resource service, which loads the ring as it is. A key version that exists in this file
+		# only would then wrap new secrets: losing the host would lose them.
+		if ring_backed_up; then
+			ok
+		else
+			bad "$(key_file) as it is now has no backup: run ops/rotate/master-key.sh $ENV_NAME backup (ops/rotate/README.md)"
+		fi
+	else
+		bad "$(key_file) $reason"
+	fi
 fi
 if reason=$(dir_problem "$(key_dir)" "$QPANEL_RUN_USER"); then ok; else bad "$(key_dir) $reason"; fi
 if reason=$(file_problem "$(ring_backup_settings)" "$QPANEL_RUN_USER"); then ok; else bad "$(ring_backup_settings) $reason"; fi
