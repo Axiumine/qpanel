@@ -11,7 +11,8 @@ Back office for a web agency. One admin keeps, in one place:
   format ready to copy, for `development`, `testing`, `staging` and `production`;
 - **statistics**: global, per client and per database engine.
 
-> **Status (2026-11-25): repos created, no code yet.** This README describes the target.
+> **Status (2026-11-29): the application is built and on `main`; nothing has been deployed to a server yet.** The
+> first deploy, key rotation and restore drill on a real host are still to be done.
 
 ## Features
 
@@ -110,8 +111,6 @@ qPanel stores production root passwords, so the bar is higher than for an ordina
 
 ## Getting started
 
-Available once the scaffolding phase is done.
-
 ```bash
 git clone --recurse-submodules git@github.com:Axiumine/qpanel.git qPanel
 cd qPanel
@@ -178,4 +177,5 @@ The Redis names are fixed by `@axiumine/koa-utils`, whose session middleware ope
 
 ## License
 
-To be decided. Note that `@axiumine/koa-utils` is AGPL-3.0-or-later.
+`qpanel-common` and `qpanel-db-setup` are AGPL-3.0-or-later ([ADR-018](./docs/adr/ADR-018-qpanel-common-licensed-agpl-3-or-later.md) for `qpanel-common`), as is
+`@axiumine/koa-utils`, which the services use. The other repositories declare no license; all of them are private.
