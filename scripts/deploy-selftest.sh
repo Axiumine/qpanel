@@ -70,6 +70,12 @@ preflight_fails 'a missing variable' 'does not set KEYGRIP_KEK' eval 'edit "s/^K
 preflight_fails 'the prefix of another environment' 'must set REDIS_KEY=qpanel_prod:' eval 'edit "s/^REDIS_KEY=.*/REDIS_KEY=qpanel_dev:/" "$(shared)"'
 preflight_fails 'a database role of another environment' 'a URL of the role qpanel_prod_app' eval 'edit "s/qpanel_prod_app/qpanel_dev_app/" "$(shared)"'
 preflight_fails 'a migrator in the shared file' 'no service may hold it' eval 'echo "DATABASE_MIGRATOR_URL=x$SECRET_SENTINEL" >> "$(shared)"'
+preflight_fails 'a backup URL in the shared file' 'sets DATABASE_BACKUP_URL: no service may hold it' \
+	eval 'echo "DATABASE_BACKUP_URL=x$SECRET_SENTINEL" >> "$(shared)"'
+preflight_fails 'a backup URL in a service file' 'sets DATABASE_BACKUP_URL: no service may hold it' \
+	eval 'echo "DATABASE_BACKUP_URL=x$SECRET_SENTINEL" >> "$(service_env qpanel-authenticated-logout)"'
+preflight_fails 'a migrator in a service file' 'sets DATABASE_MIGRATOR_URL: no service may hold it' \
+	eval 'echo "DATABASE_MIGRATOR_URL=x$SECRET_SENTINEL" >> "$(service_env qpanel-authenticated-logout)"'
 preflight_fails 'a master key path elsewhere' 'must set QPANEL_MASTER_KEY_PATH=' eval 'edit "s|^QPANEL_MASTER_KEY_PATH=.*|QPANEL_MASTER_KEY_PATH=/tmp/k|" "$(shared)"'
 preflight_fails 'a test database on a server' 'belongs on a developer PC only' eval 'echo "DATABASE_URL_TEST=$SECRET_SENTINEL" >> "$(shared)"'
 preflight_fails 'a wrong port' 'must set PORT=4143' eval 'edit "s/^PORT=.*/PORT=4999/" "$(service_env $RESOURCE)"'
@@ -444,6 +450,7 @@ for service in "${SERVICES[@]}"; do
 	refute "$service: no W^X, which kills Node" grep -qE '^MemoryDenyWriteExecute=' "$unit"
 	check "$service: no value is written in the unit" equals "$(grep -c '^Environment=' "$unit")" 1
 	check "$service: the migrator URL never reaches it" grep -qE '^UnsetEnvironment=.*DATABASE_MIGRATOR_URL' "$unit"
+	check "$service: the backup role's URL never reaches it" grep -qE '^UnsetEnvironment=.*DATABASE_BACKUP_URL' "$unit"
 	if [ "$service" = "$RESOURCE" ]; then
 		check "$service: sees the key and not the env files" has_line "$unit" 'InaccessiblePaths=-/etc/qpanel/%i'
 	else

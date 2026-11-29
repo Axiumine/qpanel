@@ -19,7 +19,7 @@ EnvironmentFile=/etc/qpanel/%i/shared.env
 EnvironmentFile=/etc/qpanel/%i/qpanel-public-authorization.env
 Environment=NODE_ENV=production
 # Least privilege: what the shared file holds and this service does not read never reaches it.
-UnsetEnvironment=QPANEL_MASTER_KEY_PATH DATABASE_MIGRATOR_URL
+UnsetEnvironment=QPANEL_MASTER_KEY_PATH DATABASE_MIGRATOR_URL DATABASE_BACKUP_URL
 ExecStart=/opt/qpanel-node/bin/node dist/index.mjs
 Restart=on-failure
 RestartSec=5

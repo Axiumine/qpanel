@@ -43,7 +43,8 @@ The four services and the SPA on **one Linux host of the LAN** (ADR-020), withou
   Care for that account and its tokens as for the key.
 - Env files are read by **systemd**, as root, and handed to the process. No script reads a value, and the units remove
   from each service what it does not read (`UnsetEnvironment=`): the master key path from all but the resource service,
-  `KEYGRIP_KEK` from the resource service, the database URL from logout, the migrator URL from every one.
+  `KEYGRIP_KEK` from the resource service, the database URL from logout, the migrator URL and the backup role's URL
+  (`DATABASE_BACKUP_URL`, ADR-030) from every one. The preflight refuses an env file of a service that sets either of the two.
 
 ## First deploy
 

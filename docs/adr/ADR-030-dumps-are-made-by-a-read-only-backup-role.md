@@ -51,8 +51,10 @@ The first.
 `qpanel-db-setup`'s CI runs `bootstrap.sql` on a throwaway PostgreSQL 18.7: the role's attributes, every refused
 change, the run without `backup_password`, and a `pg_dump` as the role of a database migrated before the role existed,
 with the data of every table. The root's `scripts/backup-selftest.sh` shows that `backup.sh` accepts this role's URL
-and refuses the migrator's and the app's. A violation looks like: a migrator password on a backup host; a grant to the
-backup role beyond `CONNECT`, `USAGE` and `SELECT`; a service that holds `DATABASE_BACKUP_URL`.
+and refuses the migrator's and the app's. `scripts/deploy-selftest.sh` shows that `ops/deploy/preflight.sh` refuses a
+service's env file that sets `DATABASE_BACKUP_URL`, and that every unit removes it (`UnsetEnvironment=`), as for the
+migrator's. A violation looks like: a migrator password on a backup host; a grant to the backup role beyond `CONNECT`,
+`USAGE` and `SELECT`; a service that holds `DATABASE_BACKUP_URL`.
 
 ## Notes
 

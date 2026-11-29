@@ -19,7 +19,7 @@ EnvironmentFile=/etc/qpanel/%i/shared.env
 EnvironmentFile=/etc/qpanel/%i/qpanel-admin-authenticated-resource.env
 Environment=NODE_ENV=production
 # Least privilege: what the shared file holds and this service does not read never reaches it.
-UnsetEnvironment=KEYGRIP_KEK DATABASE_MIGRATOR_URL
+UnsetEnvironment=KEYGRIP_KEK DATABASE_MIGRATOR_URL DATABASE_BACKUP_URL
 ExecStart=/opt/qpanel-node/bin/node src/index.mts
 Restart=on-failure
 RestartSec=5

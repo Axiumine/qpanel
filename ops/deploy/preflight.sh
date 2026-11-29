@@ -183,6 +183,14 @@ checked_env_file() {
 	return 0
 }
 
+# no_tool_urls <file>: the connection URLs of the migrator and of the backup role are for tools; no service may hold one.
+no_tool_urls() {
+	local name
+	for name in DATABASE_MIGRATOR_URL DATABASE_BACKUP_URL; do
+		if env_defines "$1" "$name"; then bad "$1 sets $name: no service may hold it"; fi
+	done
+}
+
 shared="$(env_dir)/shared.env"
 if checked_env_file "$shared"; then
 	expect_value "$shared" REDIS_IS_CLUSTER 1
@@ -192,7 +200,7 @@ if checked_env_file "$shared"; then
 	expect_defined "$shared" REDIS_DB1_HOST REDIS_DB1_PORT REDIS_DB2_HOST REDIS_DB2_PORT REDIS_DB3_HOST REDIS_DB3_PORT \
 		REDIS_PASSWORD KEYGRIP_KEK
 	expect_role "$shared" DATABASE_URL "qpanel_${ENV_NAME}_app"
-	if env_defines "$shared" DATABASE_MIGRATOR_URL; then bad "$shared sets DATABASE_MIGRATOR_URL: no service may hold it"; fi
+	no_tool_urls "$shared"
 fi
 
 for service in "${SERVICES[@]}"; do
@@ -201,7 +209,7 @@ for service in "${SERVICES[@]}"; do
 	expect_value "$file" PORT "$(service_port "$service")"
 	# The logout service reads no client address; the three others must take it from nginx.
 	[ "$service" = qpanel-authenticated-logout ] || expect_value "$file" TRUST_PROXY 1
-	if env_defines "$file" DATABASE_MIGRATOR_URL; then bad "$file sets DATABASE_MIGRATOR_URL: no service may hold it"; fi
+	no_tool_urls "$file"
 done
 
 if [ "$MIGRATE" -eq 1 ]; then
