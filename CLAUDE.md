@@ -10,10 +10,8 @@ layout, stack and rules are copied from the reference project
 `/media/nvme/websites/fullstack-marketplace-blueprint` ("the blueprint"); when this file is silent, do
 what the blueprint does and say so.
 
-> **Status (2026-11-27): tooling and docs done, no application code yet.** The root and its seven sub-repos
-> exist as private repos in the `Axiumine` GitHub org, with hooks and CI ported from the blueprint. The `dev`
-> and `test` databases, roles and Redis user exist on the owner's servers. The ports and modules below are the
-> agreed target, not a description of existing code.
+> **Status (2026-11-29): the application is built and on `main`; nothing has been deployed to a server yet.** The
+> first deploy, key rotation and restore drill on a real host are still to be done.
 
 ## Shape
 
