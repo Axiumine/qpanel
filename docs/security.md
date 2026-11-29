@@ -39,8 +39,11 @@
   Every limit lives in `RATE_LIMITS` (`qpanel-common/src/session/rateLimit.mts`).
 - Keygrip key rotation takes effect after every service restarts (owner, 2026-11-27); rotation without restarts is a todo.
 - Email change: current password, then a link to the new address (token stored as SHA-256, 24 h), then
-  every session ends.
-- Password change ends every other session.
+  every session ends. A pending link stops applying when the password or the address changed after the request (ADR-031).
+- Password change ends every other session, and a login that was running with the old password.
+- Logout ends the whole login, also when the browser's refresh cookie was already rotated.
+- Open tabs share one refresh: the access token passes between the tabs of the origin over a `BroadcastChannel` and
+  stays in memory (ADR-031).
 
 ## The service host (ADR-025)
 

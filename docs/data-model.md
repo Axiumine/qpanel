@@ -70,10 +70,10 @@ Audit actions so far (`audit_event.action`, free text; a new one is added here w
 | `master_key_rewrapped` | `qpanel-db-setup` `master-key rewrap`, one row per run | `secret` / none | `{ toKeyVersion, rewrapped, failed }`, counts only |
 | `admin_setup` | `setupAdmin` (public-authorization) | `admin` / `1` | none |
 | `login_succeeded` | `loginAdmin` (public-authorization) | `admin` / `1` | `{ rememberMe }` |
-| `login_failed` | `loginAdmin` (public-authorization) | `admin` / `1` for a wrong password; none for an unknown email | `{ reason: 'wrong_password', email }` or `{ reason: 'unknown_email' }`: the email is stored only when it is the admin's |
+| `login_failed` | `loginAdmin` (public-authorization) | `admin` / `1` for a wrong password and for credentials that changed during the login; none for an unknown email | `{ reason: 'wrong_password', email }`, `{ reason: 'credentials_changed', email }` or `{ reason: 'unknown_email' }`: the email is stored only when it is the admin's |
 | `refresh_reuse_detected` | `refresh` (admin-authenticated-authorization), when a replayed or over-cap refresh token revokes its family | `session_family` / the family id (a random uuid) | `{ adminId }` |
 | `password_changed` | `changePassword` (admin-authenticated-resource), after the new hash is stored and the other sessions ended | `admin` / `1` | `{ endedSessions }` |
-| `password_change_refused` | `changePassword` (admin-authenticated-resource), wrong current password | `admin` / `1` | `{ reason: 'wrong_password' }` |
+| `password_change_refused` | `changePassword` (admin-authenticated-resource), a wrong current password, or one that stopped being current while the change ran | `admin` / `1` | `{ reason: 'wrong_password' }` or `{ reason: 'password_changed_meanwhile' }` |
 | `email_change_requested` | `requestEmailChange` (admin-authenticated-resource), written before the token is issued and the mails sent | `admin` / `1` | `{ newEmail }` |
 | `email_change_refused` | `requestEmailChange` (admin-authenticated-resource), wrong current password | `admin` / `1` | `{ reason: 'wrong_password' }` |
 | `email_changed` | `confirmEmailChange` (public-authorization), in the transaction that updates the address; every session then ends | `admin` / `1` | `{ oldEmail, newEmail }` |
@@ -110,7 +110,7 @@ or Lua script touches together share a hash tag: `<REDIS_KEY>{<group>}:<rest>`. 
 |---|---|---|
 | sessions (access, refresh, session index) | as in the blueprint, keys are token digests; shapes fixed in Phase 3 | access 30–90 min, refresh up to the session cap |
 | `<REDIS_KEY>setup-token` | SHA-256 of the first-run setup token | 7 days (owner, 2026-11-27); a restart prints a new one |
-| `<REDIS_KEY>email-change:<sha256>` | the new email address | 24 h |
+| `<REDIS_KEY>email-change:<sha256>` | JSON: the new address, and the address and password time the change was requested against (ADR-031) | 24 h |
 | `<REDIS_KEY>rl:<bucket>:<sha256 of the identity>` | rate-limit counter per IP, per email, per operation (`RATE_LIMITS` in `qpanel-common`; `email-confirm` and `password-change` are local to their service, marked `TODO(common)`, until 0.3.0) | the window |
 | `<REDIS_KEY>keygrip` | Keygrip keys wrapped under `KEYGRIP_KEK` (blueprint ADR-034) | none: the one key without a TTL |
 

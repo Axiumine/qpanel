@@ -14,7 +14,7 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [006](./ADR-006-auth-copied-from-the-blueprint.md) | Authentication copied from the blueprint | D6 | accepted |
 | [007](./ADR-007-envelope-encryption-in-the-application.md) | Envelope encryption in the application for every stored secret | D7 | accepted |
 | [008](./ADR-008-singleton-admin-and-setup-token.md) | One admin row, and a one-time setup token for first run | D8 | accepted |
-| [009](./ADR-009-email-change-token-stored-as-a-digest.md) | Email-change tokens stored as SHA-256 digests | D9 | accepted |
+| [009](./ADR-009-email-change-token-stored-as-a-digest.md) | Email-change tokens stored as SHA-256 digests | D9 | accepted; the stored value: superseded by 031 |
 | [010](./ADR-010-connection-strings-built-in-the-browser.md) | Connection strings and create scripts built in the browser | D10 | accepted |
 | [011](./ADR-011-blueprint-quality-gates.md) | The blueprint's quality gates, in hooks and in CI | D11 | accepted |
 | [012](./ADR-012-a-service-is-a-name-and-an-optional-port.md) | A service is a name, an optional port and notes | D12 | accepted, billing fields added by 019 |
@@ -36,3 +36,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [028](./ADR-028-sentry-gets-no-error-text.md) | Errors go to Sentry without any text | — | accepted |
 | [029](./ADR-029-a-worktree-reads-the-main-trees-env-file.md) | A linked worktree without an env file reads the main working tree's | — | accepted |
 | [030](./ADR-030-dumps-are-made-by-a-read-only-backup-role.md) | Dumps are made by a read-only backup role, not by the migrator | — | accepted |
+| [031](./ADR-031-sessions-follow-the-credentials.md) | Sessions and pending changes follow the credentials; open tabs share one refresh | — | accepted |
