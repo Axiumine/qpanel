@@ -72,7 +72,7 @@ check 'pg_dump gets the custom format, no --file and no password argument' \
 check 'pg_dump writes into a pipe' log_has pg_dump.log 'stdout_is_pipe=yes'
 check 'pg_dump runs with umask 077' log_has pg_dump.log 'umask=0077'
 check 'pg_dump gets the connection from the URL, as PG* variables' \
-	log_has pg_dump.log 'PGHOST=db.example.test PGPORT=5432 PGUSER=qpanel_dev_migrator PGDATABASE=qpanel_dev PGSSLMODE=disable'
+	log_has pg_dump.log 'PGHOST=db.example.test PGPORT=5432 PGUSER=qpanel_dev_backup PGDATABASE=qpanel_dev PGSSLMODE=disable'
 check 'pg_dump gets the decoded password in its environment' log_has pg_dump.log 'pgpassword_matches=yes'
 check 'age encrypts to every recipient, into a .partial file' \
 	log_has age.log "argv: --encrypt -r $RECIPIENT_A -r $RECIPIENT_B -o $DUMP.partial"
@@ -88,12 +88,12 @@ check 'the private work folder is removed' equals "$(find "$FIX/tmp" -mindepth 1
 echo 'backup.sh — the URL alone decides where it connects'
 make_fixture
 standard_settings prod
-export DATABASE_MIGRATOR_URL="postgres://qpanel_prod_migrator:$PASSWORD_ENCODED@[::1]:6543/qpanel_prod"
+export DATABASE_BACKUP_URL="postgres://qpanel_prod_backup:$PASSWORD_ENCODED@[::1]:6543/qpanel_prod"
 export PGHOSTADDR=10.9.9.9 PGSERVICE=elsewhere PGOPTIONS='-c search_path=x' PGPORT=1 PGSSLMODE=require
 run backup.sh prod
 check "exit 0 (got $RC)" equals "$RC" 0
 check 'an IPv6 host and a port are taken from the URL, and an inherited sslmode is dropped' \
-	log_has pg_dump.log 'PGHOST=::1 PGPORT=6543 PGUSER=qpanel_prod_migrator PGDATABASE=qpanel_prod PGSSLMODE='
+	log_has pg_dump.log 'PGHOST=::1 PGPORT=6543 PGUSER=qpanel_prod_backup PGDATABASE=qpanel_prod PGSSLMODE='
 check 'an inherited PGHOSTADDR, PGSERVICE or PGOPTIONS is dropped' log_has pg_dump.log 'PGHOSTADDR= PGSERVICE= PGOPTIONS='
 
 echo 'backup.sh — recipients'
@@ -131,26 +131,33 @@ standard_settings dev
 expect_refusal 'no argument' 1 backup.sh
 expect_refusal 'two arguments' 1 backup.sh dev prod
 expect_refusal 'an unknown environment' 1 backup.sh production
-DATABASE_MIGRATOR_URL="$(migrator_url prod)"
+DATABASE_BACKUP_URL="$(backup_url prod)"
 expect_refusal "another environment's URL" 2 backup.sh dev
-export DATABASE_MIGRATOR_URL="postgresql://qpanel_dev_app:$PASSWORD_ENCODED@db.example.test/qpanel_dev"
+export DATABASE_BACKUP_URL="postgresql://qpanel_dev_app:$PASSWORD_ENCODED@db.example.test/qpanel_dev"
 expect_refusal 'the app role' 2 backup.sh dev
-export DATABASE_MIGRATOR_URL="postgresql://qpanel_dev_migrator:$PASSWORD_ENCODED@db.example.test/qpanel_prod"
+export DATABASE_BACKUP_URL="postgresql://qpanel_dev_migrator:$PASSWORD_ENCODED@db.example.test/qpanel_dev"
+expect_refusal 'the migrator role' 2 backup.sh dev
+check 'the migrator role: the message names the role it wants' output_has 'is not the qpanel_dev_backup role'
+export DATABASE_BACKUP_URL="postgresql://qpanel_dev_backup:$PASSWORD_ENCODED@db.example.test/qpanel_prod"
 expect_refusal "another environment's database" 2 backup.sh dev
-export DATABASE_MIGRATOR_URL='postgresql://qpanel_dev_migrator@db.example.test/qpanel_dev'
+export DATABASE_BACKUP_URL='postgresql://qpanel_dev_backup@db.example.test/qpanel_dev'
 expect_refusal 'a URL with no password' 2 backup.sh dev
-DATABASE_MIGRATOR_URL="$(migrator_url dev)&host=elsewhere"
+DATABASE_BACKUP_URL="$(backup_url dev)&host=elsewhere"
 expect_refusal 'a query parameter other than sslmode' 2 backup.sh dev
-export DATABASE_MIGRATOR_URL="mysql://qpanel_dev_migrator:$PASSWORD_ENCODED@db.example.test/qpanel_dev"
+export DATABASE_BACKUP_URL="mysql://qpanel_dev_backup:$PASSWORD_ENCODED@db.example.test/qpanel_dev"
 expect_refusal 'a URL of another kind' 2 backup.sh dev
 BAD_PASSWORD='SENTINEL%zz'
-export DATABASE_MIGRATOR_URL="postgresql://qpanel_dev_migrator:$BAD_PASSWORD@db.example.test/qpanel_dev"
+export DATABASE_BACKUP_URL="postgresql://qpanel_dev_backup:$BAD_PASSWORD@db.example.test/qpanel_dev"
 expect_refusal 'a malformed escape' 2 backup.sh dev
 BAD_PASSWORD='SENTINEL%0A'
-export DATABASE_MIGRATOR_URL="postgresql://qpanel_dev_migrator:$BAD_PASSWORD@db.example.test/qpanel_dev"
+export DATABASE_BACKUP_URL="postgresql://qpanel_dev_backup:$BAD_PASSWORD@db.example.test/qpanel_dev"
 expect_refusal 'a newline in the password' 2 backup.sh dev
-unset DATABASE_MIGRATOR_URL
+unset DATABASE_BACKUP_URL
 expect_refusal 'no URL' 1 backup.sh dev
+export DATABASE_MIGRATOR_URL="postgresql://qpanel_dev_migrator:$PASSWORD_ENCODED@db.example.test/qpanel_dev"
+expect_refusal 'only a migrator URL in the environment' 1 backup.sh dev
+check 'only a migrator URL: it is not read' output_has 'DATABASE_BACKUP_URL is not set'
+unset DATABASE_MIGRATOR_URL
 standard_settings dev
 BACKUP_DIR='' expect_refusal 'no folder' 1 backup.sh dev
 BACKUP_DIR='backups' expect_refusal 'a relative folder' 2 backup.sh dev
@@ -168,8 +175,8 @@ export QPANEL_BACKUP_TIMESTAMP='20261128T031500Z'
 unset BACKUP_DIR
 mkdir -p "$HOME/.config/qpanel"
 SETTINGS="$HOME/.config/qpanel/backup-dev.env"
-printf '# settings\n\nDATABASE_MIGRATOR_URL="%s"\nBACKUP_AGE_RECIPIENTS=%s\n  BACKUP_DIR=%s\n' \
-	"$(migrator_url dev)" "'$RECIPIENT_A $RECIPIENT_B'" "$FIX/from-file" > "$SETTINGS"
+printf '# settings\n\nDATABASE_BACKUP_URL="%s"\nBACKUP_AGE_RECIPIENTS=%s\n  BACKUP_DIR=%s\n' \
+	"$(backup_url dev)" "'$RECIPIENT_A $RECIPIENT_B'" "$FIX/from-file" > "$SETTINGS"
 chmod 600 "$SETTINGS"
 run backup.sh dev
 check "the default file is read: exit 0 (got $RC)" equals "$RC" 0
@@ -184,11 +191,14 @@ chmod 600 "$SETTINGS"
 printf 'PATH=/tmp/SENTINEL\n' >> "$SETTINGS"
 expect_refusal 'a key the script does not read' 2 backup.sh dev
 check 'a key the script does not read: it is named' output_has 'sets PATH'
-printf 'export DATABASE_MIGRATOR_URL=%s\n' "$(migrator_url dev)" > "$SETTINGS"
+printf 'DATABASE_MIGRATOR_URL=postgresql://qpanel_dev_migrator:%s@db.example.test/qpanel_dev\n' "$PASSWORD_ENCODED" > "$SETTINGS"
+expect_refusal 'a settings file that holds a migrator URL' 2 backup.sh dev
+check 'a settings file that holds a migrator URL: the key is named' output_has 'sets DATABASE_MIGRATOR_URL'
+printf 'export DATABASE_BACKUP_URL=%s\n' "$(backup_url dev)" > "$SETTINGS"
 expect_refusal 'a line that is not KEY=VALUE' 2 backup.sh dev
 # shellcheck disable=SC2016  # the point: a `$(…)` that must reach the file as text and never run
-printf 'BACKUP_DIR=$(touch %s/executed)\nDATABASE_MIGRATOR_URL=%s\nBACKUP_AGE_RECIPIENTS=%s\n' \
-	"$FIX" "$(migrator_url dev)" "$RECIPIENT_A" > "$SETTINGS"
+printf 'BACKUP_DIR=$(touch %s/executed)\nDATABASE_BACKUP_URL=%s\nBACKUP_AGE_RECIPIENTS=%s\n' \
+	"$FIX" "$(backup_url dev)" "$RECIPIENT_A" > "$SETTINGS"
 expect_refusal 'a command in a value' 2 backup.sh dev
 check 'a command in a value is never run' test ! -e "$FIX/executed"
 
@@ -400,7 +410,7 @@ printf 'QPANEL_MASTER_KEY_PATH=%s\nMASTER_KEY_BACKUP_DIR=%s\nMASTER_KEY_AGE_RECI
 chmod 600 "$HOME/.config/qpanel/master-key-backup-dev.env"
 unset QPANEL_MASTER_KEY_PATH MASTER_KEY_BACKUP_DIR MASTER_KEY_AGE_RECIPIENTS BACKUP_AGE_RECIPIENTS BACKUP_DIR
 # backup.sh's own file sits beside it and is not this script's business.
-printf 'DATABASE_MIGRATOR_URL=%s\n' "$(migrator_url dev)" > "$HOME/.config/qpanel/backup-dev.env"
+printf 'DATABASE_BACKUP_URL=%s\n' "$(backup_url dev)" > "$HOME/.config/qpanel/backup-dev.env"
 chmod 600 "$HOME/.config/qpanel/backup-dev.env"
 run master-key-backup.sh dev
 check "its own settings file is read: exit 0 (got $RC)" equals "$RC" 0

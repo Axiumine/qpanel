@@ -114,8 +114,8 @@ make_fixture() {
 	BACKUP_DIR="$FIX/backups"
 	export BACKUP_DIR
 	# Nothing of the caller's environment may reach a script: every setting a test needs is set by the test.
-	unset DATABASE_MIGRATOR_URL BACKUP_AGE_RECIPIENTS BACKUP_AGE_RECIPIENTS_FILE BACKUP_KEEP_DAILY BACKUP_KEEP_WEEKLY \
-		QPANEL_BACKUP_ENV_FILE QPANEL_BACKUP_TIMESTAMP QPANEL_MASTER_KEY_PATH MASTER_KEY_BACKUP_DIR MASTER_KEY_AGE_RECIPIENTS \
+	unset DATABASE_MIGRATOR_URL DATABASE_BACKUP_URL BACKUP_AGE_RECIPIENTS BACKUP_AGE_RECIPIENTS_FILE BACKUP_KEEP_DAILY \
+		BACKUP_KEEP_WEEKLY QPANEL_BACKUP_ENV_FILEQPANEL_BACKUP_TIMESTAMP QPANEL_MASTER_KEY_PATH MASTER_KEY_BACKUP_DIR MASTER_KEY_AGE_RECIPIENTS \
 		MASTER_KEY_AGE_RECIPIENTS_FILE QPANEL_MASTER_KEY_BACKUP_ENV_FILE QPANEL_DRILL_ENV_FILE DRILL_DATABASE_URL \
 		DRILL_IDENTITY_FILE DRILL_KEY_RING_BACKUP PGHOST PGHOSTADDR PGPORT PGUSER PGPASSWORD PGDATABASE PGSSLMODE PGSERVICE \
 		DRILL_KEY_IDENTITY_FILE FAKE_PG_DUMP_FAIL FAKE_PG_DUMP_LATE_FAIL FAKE_AGE_FAIL FAKE_AGE_SHORT FAKE_AGE_NO_HEADER \
@@ -124,10 +124,10 @@ make_fixture() {
 	trap remove_fixtures EXIT
 }
 
-# The URL of a migrator for $1 (default dev), with the sentinel password.
-migrator_url() {
+# The URL of the backup role for $1 (default dev), with the sentinel password.
+backup_url() {
 	local env="${1:-dev}"
-	printf 'postgresql://qpanel_%s_migrator:%s@db.example.test:5432/qpanel_%s?sslmode=disable' "$env" "$PASSWORD_ENCODED" "$env"
+	printf 'postgresql://qpanel_%s_backup:%s@db.example.test:5432/qpanel_%s?sslmode=disable' "$env" "$PASSWORD_ENCODED" "$env"
 }
 
 # run <script> <args…>: runs a script of ops/backup with the output in $FIX/out and $FIX/err; the status in $RC.
@@ -151,8 +151,8 @@ backup_name() {
 # Sets the recipients and the URL of a normal run for $1.
 standard_settings() {
 	local env="${1:-dev}"
-	export DATABASE_MIGRATOR_URL
-	DATABASE_MIGRATOR_URL="$(migrator_url "$env")"
+	export DATABASE_BACKUP_URL
+	DATABASE_BACKUP_URL="$(backup_url "$env")"
 	export BACKUP_AGE_RECIPIENTS="$RECIPIENT_A $RECIPIENT_B"
 	export QPANEL_BACKUP_TIMESTAMP='20261128T031500Z'
 }
@@ -199,7 +199,7 @@ write_shims() {
 			shift
 		done
 		secrets=no
-		if [ -n "${PGPASSWORD:-}${DATABASE_MIGRATOR_URL:-}${DRILL_DATABASE_URL:-}" ]; then secrets=yes; fi
+		if [ -n "${PGPASSWORD:-}${DATABASE_BACKUP_URL:-}${DRILL_DATABASE_URL:-}" ]; then secrets=yes; fi
 		echo "mode=$mode database_secret_in_environment=$secrets" >> "$SHIM_LOG_DIR/age-env.log"
 		if [ "$mode" = encrypt ]; then
 			args=''

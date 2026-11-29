@@ -1,7 +1,8 @@
 # Backups
 
 Encrypted PostgreSQL dumps, a separate backup of the master key ring, and a drill that proves both restore
-([ADR-024](../../docs/adr/ADR-024-encrypted-backups-and-a-restore-drill.md)). Nothing here installs itself: the host,
+([ADR-024](../../docs/adr/ADR-024-encrypted-backups-and-a-restore-drill.md), the dump's role
+[ADR-030](../../docs/adr/ADR-030-dumps-are-made-by-a-read-only-backup-role.md)). Nothing here installs itself: the host,
 the schedule, the keys and the copies are set up by the owner.
 
 | File | What it does | Runs on |
@@ -56,7 +57,7 @@ File: `QPANEL_BACKUP_ENV_FILE`, default `~/.config/qpanel/backup-<env>.env`.
 
 | Key | Value |
 |---|---|
-| `DATABASE_MIGRATOR_URL` | the `qpanel_<env>_migrator` URL of `qpanel_<env>`; `sslmode` is the only query parameter accepted |
+| `DATABASE_BACKUP_URL` | the `qpanel_<env>_backup` URL of `qpanel_<env>`; `sslmode` is the only query parameter accepted |
 | `BACKUP_DIR` | absolute path of the dumps' folder, on a disk or host other than the database's |
 | `BACKUP_AGE_RECIPIENTS` | the dumps' public recipients |
 | `BACKUP_AGE_RECIPIENTS_FILE` | a file of recipients, one per line, `#` comments; added to the list above |
@@ -64,14 +65,17 @@ File: `QPANEL_BACKUP_ENV_FILE`, default `~/.config/qpanel/backup-<env>.env`.
 | `BACKUP_KEEP_WEEKLY` | weeks kept, default 8 |
 
 ```
-DATABASE_MIGRATOR_URL=postgresql://qpanel_prod_migrator:<password>@postgres.gio.lan:5432/qpanel_prod?sslmode=disable
+DATABASE_BACKUP_URL=postgresql://qpanel_prod_backup:<password>@postgres.gio.lan:5432/qpanel_prod?sslmode=disable
 BACKUP_DIR=/var/backups/qpanel
 BACKUP_AGE_RECIPIENTS=age1…
 ```
 
-The migrator makes the dump because it owns every object; the app role cannot read the migration tables. The URL
-reaches `pg_dump` as `PG*` variables, never on a command line. This puts a migrator password on the backup host: give
-that host and its settings file the care of a database host.
+The dump is made by a role of its own, `qpanel_<env>_backup`: it reads every table and sequence of the `qpanel`
+schema and can change nothing. `sql/bootstrap.sql` of qpanel-db-setup makes it; on an environment made before the role
+existed, run the script again and it asks for that password only. The script refuses a URL of any other role. The URL
+reaches `pg_dump` as `PG*` variables, never on a command line. The password still reads all the data, client data in
+clear: give the backup host and its settings file that care. The host the dumps run on must be admitted by `pg_hba`
+([PostgreSQL guide](../../BEs/qpanel-db-setup/docs/postgres.md#3-allow-the-roles-in-pg_hba)).
 
 ### `master-key-backup.sh`
 
@@ -178,7 +182,7 @@ A recovery must keep them: they are what makes `audit_event` append-only.
 
 1. Create the roles and the database: `sql/bootstrap.sql -v env=<env>`
    ([qpanel-db-setup, PostgreSQL guide](../../BEs/qpanel-db-setup/docs/postgres.md)). Restore into a database that
-   holds nothing else.
+   holds nothing else. All three roles must exist: the dump grants privileges to the app role and the backup role.
 2. As `postgres`, in that new database only, remove what bootstrap put in the schema; the dump brings it back as it
    was. Restoring over it instead would leave the app role with the default privileges, `UPDATE` and `DELETE` on
    `audit_event` among them.

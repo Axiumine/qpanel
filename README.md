@@ -170,6 +170,7 @@ The Redis names are fixed by `@axiumine/koa-utils`, whose session middleware ope
 | `QPANEL_MASTER_KEY_PATH` | shared | resource service, db-setup |
 | `DATABASE_URL`, `DATABASE_URL_TEST` | shared | public-authorization, resource service (role `qpanel_<env>_app`; `_TEST`: `qpanel_test_app`, this PC only) |
 | `DATABASE_MIGRATOR_URL`, `DATABASE_MIGRATOR_URL_TEST` | db-setup `.env` only | migrations (role `qpanel_<env>_migrator`; `_TEST`: `qpanel_test_migrator`, this PC only) |
+| `DATABASE_BACKUP_URL` | the backup host's settings file only | [`ops/backup/backup.sh`](./ops/backup/README.md) (role `qpanel_<env>_backup`, read-only) |
 | `SOCKETLABS_SERVER_ID`, `SOCKETLABS_SERVER_APIKEY`, `EMAIL_FROM`, `PLATFORM_NAME`, `APP_DOMAIN` | resource `.env` | email change mail |
 | `PORT`, `NODE_ENV`, `DSN`, `QODANA_TOKEN` | each repo | port, mode, Sentry, Qodana |
 | `SEED_DEMO` | db-setup `.env` | demo data |

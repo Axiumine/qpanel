@@ -55,15 +55,16 @@ The owner's servers, shared with other projects, on hosts db1, db2, db3 (192.168
 
 | Environment | Where | PostgreSQL database / roles | Redis user and prefix |
 |---|---|---|---|
-| `dev` | developer PC | `qpanel_dev` / `qpanel_dev_migrator`, `qpanel_dev_app` | `qpanel_dev`, `qpanel_dev:` |
-| `test` | developer PC (integration tests) | `qpanel_test` / `qpanel_test_migrator`, `qpanel_test_app` | `qpanel_dev`, `qpanel_dev:test:` |
+| `dev` | developer PC | `qpanel_dev` / `qpanel_dev_migrator`, `qpanel_dev_app`, `qpanel_dev_backup` | `qpanel_dev`, `qpanel_dev:` |
+| `test` | developer PC (integration tests) | `qpanel_test` / `qpanel_test_migrator`, `qpanel_test_app`, `qpanel_test_backup` | `qpanel_dev`, `qpanel_dev:test:` |
 | `staging` | to be decided | `qpanel_staging` / … | `qpanel_staging`, `qpanel_staging:` |
 | `prod` | to be decided (plan §8 question 5) | `qpanel_prod` / … | `qpanel_prod`, `qpanel_prod:` |
 
-Services connect as `qpanel_<env>_app` (data access, no DDL). Only `qpanel-db-setup` and the nightly dump
-(ADR-024) connect as `qpanel_<env>_migrator`. Setup guides: `BEs/qpanel-db-setup/docs/postgres.md` and `redis.md`.
+Services connect as `qpanel_<env>_app` (data access, no DDL). Only `qpanel-db-setup` connects as
+`qpanel_<env>_migrator`. The nightly dump connects as `qpanel_<env>_backup`, which can only read (ADR-030). Setup
+guides: `BEs/qpanel-db-setup/docs/postgres.md` and `redis.md`.
 
-## Backups (ADR-024)
+## Backups (ADR-024, ADR-030)
 
 | What | How | Kept |
 |---|---|---|

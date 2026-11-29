@@ -53,10 +53,11 @@
 - Rotations: [`ops/rotate/README.md`](../ops/rotate/README.md). A master key rotation re-wraps data keys and does not
   protect a value already exposed: after a suspected leak, change the stored secrets at their sources.
 
-## Backups (ADR-024)
+## Backups (ADR-024, ADR-030)
 
 - `ops/backup/backup.sh` pipes `pg_dump` into `age`: no plaintext file, and the host that makes a dump cannot open it.
-  That host holds the environment's migrator password, so it is cared for like a database host.
+  That host holds the password of `qpanel_<env>_backup`, which can change nothing but reads every row, client data in
+  clear and the secrets as ciphertext: it is still cared for like a database host.
 - The key ring is encrypted to a different recipient, kept offline in two places, never with the dumps
   ([`ops/backup/MASTER-KEY.md`](../ops/backup/MASTER-KEY.md)). Neither backup alone discloses a secret.
 - `ops/backup/restore-drill.sh` restores a dump into a scratch database, compares the row counts with the dump and
@@ -76,9 +77,9 @@
 
 ## Datastore isolation (ADR-015)
 
-- Each environment has its own database, two roles and one Redis user; no password or key is shared.
-- Services connect as `qpanel_<env>_app` (no DDL). Only `qpanel-db-setup` and the nightly dump (ADR-024) use the
-  migrator role.
+- Each environment has its own database, three roles and one Redis user; no password or key is shared.
+- Services connect as `qpanel_<env>_app` (no DDL). Only `qpanel-db-setup` uses the migrator role. The nightly dump
+  uses `qpanel_<env>_backup`: `SELECT` on the `qpanel` schema and nothing else (ADR-030).
 - The Redis user can touch only keys and channels under its own prefix.
 
 ## Repository hygiene

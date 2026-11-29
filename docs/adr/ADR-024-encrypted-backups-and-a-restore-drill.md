@@ -1,6 +1,6 @@
 # ADR-024 — Encrypted database dumps, a separate master-key backup, and a restore drill
 
-**Status:** accepted · **Date:** 2026-11-28 · **Deciders:** Claude, under the owner's standing instruction to decide defaults; the owner corrects · **Plan:** — (Phase 11) · **Supersedes:** — · **Superseded by:** —
+**Status:** accepted · **Date:** 2026-11-28 · **Deciders:** Claude, under the owner's standing instruction to decide defaults; the owner corrects · **Plan:** — (Phase 11) · **Supersedes:** — · **Superseded by:** [030](./ADR-030-dumps-are-made-by-a-read-only-backup-role.md), the dump's role only
 
 ## Context
 

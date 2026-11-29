@@ -13,7 +13,8 @@
 - Foreign keys are real constraints, named `id_<table>`, with the delete rule given below.
 - Migrations are immutable: an applied migration is never edited, a new one is added.
 - `qpanel_<env>_migrator` owns every object; `qpanel_<env>_app` gets `SELECT`, `INSERT`, `UPDATE`, `DELETE` on
-  the tables, except `audit_event` (no `UPDATE`, no `DELETE`).
+  the tables, except `audit_event` (no `UPDATE`, no `DELETE`); `qpanel_<env>_backup` gets `SELECT` on every table and
+  sequence, for the dumps (ADR-030).
 
 ## Enums
 

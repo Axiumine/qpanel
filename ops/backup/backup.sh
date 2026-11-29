@@ -8,12 +8,13 @@
 # age is given public recipients only, and a private key among them is refused. The dump cannot be opened here; the
 # restore drill (restore-drill.sh) is what proves it can be opened at all.
 #
-# The dump is made as the environment's MIGRATOR role (it owns every object, and the app role cannot read Kysely's
-# own tables). The URL comes from the environment or from the settings file below, is parsed here, and reaches pg_dump
-# as PG* variables, so it is on no command line and in no message.
+# The dump is made as the environment's BACKUP role (ADR-030): it reads every table and sequence, Kysely's two included,
+# and can change nothing, so this host holds no password that can. Neither the migrator nor the app role is accepted.
+# The URL comes from the environment or from the settings file below, is parsed here, and reaches pg_dump as PG*
+# variables, so it is on no command line and in no message.
 #
 # Settings (environment, or the settings file, which is read as KEY=VALUE lines and never executed):
-#   DATABASE_MIGRATOR_URL      postgresql://qpanel_<env>_migrator:<password>@host:5432/qpanel_<env>?sslmode=disable
+#   DATABASE_BACKUP_URL        postgresql://qpanel_<env>_backup:<password>@host:5432/qpanel_<env>?sslmode=disable
 #   BACKUP_DIR                 absolute path, owned by this user, on another disk or host than the database
 #   BACKUP_AGE_RECIPIENTS      one or more age1… public keys, separated by spaces or commas
 #   BACKUP_AGE_RECIPIENTS_FILE a file of age1… public keys, one per line (added to the list above)
@@ -42,12 +43,12 @@ need_tools pg_dump age env flock stat date mktemp sed head tr wc sort sync
 umask 077
 
 load_env_file "${QPANEL_BACKUP_ENV_FILE:-${HOME:-/nonexistent}/.config/qpanel/backup-$ENV_NAME.env}" \
-	DATABASE_MIGRATOR_URL BACKUP_DIR BACKUP_AGE_RECIPIENTS BACKUP_AGE_RECIPIENTS_FILE BACKUP_KEEP_DAILY BACKUP_KEEP_WEEKLY
+	DATABASE_BACKUP_URL BACKUP_DIR BACKUP_AGE_RECIPIENTS BACKUP_AGE_RECIPIENTS_FILE BACKUP_KEEP_DAILY BACKUP_KEEP_WEEKLY
 
-: "${DATABASE_MIGRATOR_URL:=}" "${BACKUP_DIR:=}" "${BACKUP_AGE_RECIPIENTS:=}" "${BACKUP_AGE_RECIPIENTS_FILE:=}"
+: "${DATABASE_BACKUP_URL:=}" "${BACKUP_DIR:=}" "${BACKUP_AGE_RECIPIENTS:=}" "${BACKUP_AGE_RECIPIENTS_FILE:=}"
 : "${BACKUP_KEEP_DAILY:=14}" "${BACKUP_KEEP_WEEKLY:=8}"
 
-[ -n "$DATABASE_MIGRATOR_URL" ] || die "$EX_USAGE" 'DATABASE_MIGRATOR_URL is not set'
+[ -n "$DATABASE_BACKUP_URL" ] || die "$EX_USAGE" 'DATABASE_BACKUP_URL is not set'
 [ -n "$BACKUP_DIR" ] || die "$EX_USAGE" 'BACKUP_DIR is not set'
 [[ "$BACKUP_DIR" == /* ]] || die "$EX_REFUSED" 'BACKUP_DIR must be an absolute path'
 [[ "$BACKUP_KEEP_DAILY" =~ ^[1-9][0-9]{0,3}$ ]] || die "$EX_REFUSED" 'BACKUP_KEEP_DAILY must be a positive integer'
@@ -56,12 +57,12 @@ load_env_file "${QPANEL_BACKUP_ENV_FILE:-${HOME:-/nonexistent}/.config/qpanel/ba
 # The recipients are checked before anything touches the database.
 collect_recipients "$BACKUP_AGE_RECIPIENTS" "$BACKUP_AGE_RECIPIENTS_FILE"
 
-parse_database_url "$DATABASE_MIGRATOR_URL" 'DATABASE_MIGRATOR_URL'
+parse_database_url "$DATABASE_BACKUP_URL" 'DATABASE_BACKUP_URL'
 # Parsed into PG* variables above: no later program needs the URL.
-unset DATABASE_MIGRATOR_URL
+unset DATABASE_BACKUP_URL
 # One environment's backup never reads another's: the names end with the environment (ADR-015).
-[ "$URL_USER" = "qpanel_${ENV_NAME}_migrator" ] || die "$EX_REFUSED" "DATABASE_MIGRATOR_URL is not the qpanel_${ENV_NAME}_migrator role"
-[ "$URL_DATABASE" = "qpanel_${ENV_NAME}" ] || die "$EX_REFUSED" "DATABASE_MIGRATOR_URL is not the qpanel_${ENV_NAME} database"
+[ "$URL_USER" = "qpanel_${ENV_NAME}_backup" ] || die "$EX_REFUSED" "DATABASE_BACKUP_URL is not the qpanel_${ENV_NAME}_backup role"
+[ "$URL_DATABASE" = "qpanel_${ENV_NAME}" ] || die "$EX_REFUSED" "DATABASE_BACKUP_URL is not the qpanel_${ENV_NAME} database"
 
 TIMESTAMP="${QPANEL_BACKUP_TIMESTAMP:-$(date -u +%Y%m%dT%H%M%SZ)}"
 valid_timestamp "$TIMESTAMP" || die "$EX_USAGE" 'QPANEL_BACKUP_TIMESTAMP is not YYYYMMDDTHHMMSSZ'
