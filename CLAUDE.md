@@ -167,6 +167,9 @@ Every other local tool runs as a native binary: semgrep and trivy included.
     checks the real tree when you run it: run it after changing any hook. `commit-msg` and the
     secret-guard rule lines and `env-file.sh` must stay byte-identical in all 8 repos, and the four
     services share one pair of hooks.
+- **Documentation-only changes skip the slow gates** (ADR-032): a root `*.md` or a `docs/**/*.md`, added or
+  edited. A package's `pre-push` and `gates.yml` then run semgrep, trivy and lint only; CI judges since the latest
+  successful run on `main`; any doubt runs every gate. `.githooks/docs-only.sh` stays byte-identical in all 8 repos.
 - **CodeQL and OpenSSF Scorecard** (`codeql.yml`, `scorecard.yml`) skip every job while a repo is
   private (`if: !github.event.repository.private`). The org is on GitHub's free plan, which refuses code
   scanning on private repos. There is no Scorecard floor in pre-push (owner, 2026-11-27).
