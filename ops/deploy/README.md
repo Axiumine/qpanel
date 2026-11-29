@@ -214,6 +214,22 @@ sudo ops/deploy/deploy.sh prod v1.1.0 --skip-migrations   # a new migration file
 | 6 | **the rollback failed too**: look at the units and at `/opt/qpanel/current` now |
 | 9 | another deploy or rotation is running |
 
+### Error reports of the SPA
+
+Optional. The SPA reports errors only when it was **built** with a Sentry DSN, and a deploy builds a fresh clone in an
+empty environment. Name both settings on the command line, on **every** deploy, one back to an earlier tag included:
+
+```bash
+sudo VITE_SENTRY_DSN='https://<key>@<host>/<project id>' VITE_SENTRY_ENVIRONMENT=prod ops/deploy/deploy.sh prod v1.1.0
+```
+
+- Of everything the deploy runs as `qpanel-deploy`, only the SPA's build receives them, and the deploy prints neither.
+  Neither is a secret: both are compiled into the bundle every browser downloads.
+- Without `VITE_SENTRY_DSN` the SPA is built as before and reports nothing.
+- Set `VITE_SENTRY_ENVIRONMENT` too: without it a report is filed under `development`.
+- Reports reach Sentry only once the edge's tunnel is configured
+  ([`nginx/README.md`](../../nginx/README.md#error-reports-the-sentry-tunnel)).
+
 ## Rollback
 
 A failed deploy rolls itself back. To go back to an earlier tag after a good one, deploy that tag:

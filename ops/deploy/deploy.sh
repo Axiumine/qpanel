@@ -16,6 +16,9 @@
 #   --skip-migrations   the release brings new migration files and they are not to be applied by this run
 #   --prepare           stop after step 3, switching nothing: the first deploy, before the keys exist
 #
+# From the caller's environment, both optional: VITE_SENTRY_DSN and VITE_SENTRY_ENVIRONMENT. Of everything run as the
+# deploy user, only the SPA's build receives them (README, "Error reports of the SPA").
+#
 # Exit codes: 0 done · 1 usage · 2 refused · 3 checkout, install or build failed · 4 migration failed ·
 # 5 a service did not come back healthy, the previous release is back · 6 the rollback failed too · 9 busy
 set -uo pipefail
@@ -191,9 +194,18 @@ for package in "${PACKAGES[@]}"; do
 	say "yarn install --immutable in $package"
 	run_as_deploy "$RELEASE/$package" yarn install --immutable || die "$EX_BUILD" "yarn install failed in $package"
 done
+# The SPA's error reporting is set when it is built. Vite compiles both values into the bundle, so neither is a secret.
+# Only what the caller set is handed on, and neither is printed.
+spa_settings=()
+for name in VITE_SENTRY_DSN VITE_SENTRY_ENVIRONMENT; do
+	[ -z "${!name:-}" ] || spa_settings+=("$name=${!name}")
+done
 for package in BEs/qpanel-public-authorization qpanel-admin; do
 	say "yarn build in $package"
-	run_as_deploy "$RELEASE/$package" yarn build || die "$EX_BUILD" "yarn build failed in $package"
+	settings=()
+	[ "$package" != qpanel-admin ] || settings=("${spa_settings[@]}")
+	# `run_as_deploy` runs `env -i`, which reads a leading NAME=value as part of the environment it builds.
+	run_as_deploy "$RELEASE/$package" "${settings[@]}" yarn build || die "$EX_BUILD" "yarn build failed in $package"
 done
 [ -f "$RELEASE/BEs/qpanel-public-authorization/dist/index.mjs" ] || die "$EX_BUILD" 'the public service build has no dist/index.mjs'
 [ -f "$RELEASE/qpanel-admin/dist/index.html" ] || die "$EX_BUILD" 'the SPA build has no dist/index.html'

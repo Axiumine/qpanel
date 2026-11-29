@@ -107,7 +107,8 @@ make_fixture() {
 		QPANEL_NODE_DIR="$HOST/node" QPANEL_BUILD_PATH="$HOST/node/bin:$FIX/bin:/usr/bin:/bin" \
 		QPANEL_DEPLOY_HOME="$HOST/home" QPANEL_REPO_URL='https://github.example.test/qpanel.git' \
 		QPANEL_HEALTH_ATTEMPTS=2 QPANEL_HEALTH_DELAY=0 QPANEL_SETTLE_SECONDS=0 QPANEL_BACKUP_GAP_SECONDS=0
-	unset QPANEL_RUN_USER QPANEL_DEPLOY_USER QPANEL_RELEASE QPANEL_RELEASE_STAMP QPANEL_KEEP_RELEASES QPANEL_YARN_VERSION
+	unset QPANEL_RUN_USER QPANEL_DEPLOY_USER QPANEL_RELEASE QPANEL_RELEASE_STAMP QPANEL_KEEP_RELEASES QPANEL_YARN_VERSION \
+		VITE_SENTRY_DSN VITE_SENTRY_ENVIRONMENT
 
 	write_shims
 	PATH="$FIX/bin:$BASE_PATH"
@@ -324,6 +325,9 @@ write_shims() {
 	SHIM
 	shim yarn "$HOST/node/bin" <<-'SHIM'
 		package="${PWD##*/}"
+		# Which of the SPA's build-time settings this call was given, and how many other VITE_ variables it saw.
+		echo "$package ${1#--} dsn=${VITE_SENTRY_DSN-unset} environment=${VITE_SENTRY_ENVIRONMENT-unset} others=$(compgen -e VITE_ |
+			grep -cv -e '^VITE_SENTRY_DSN$' -e '^VITE_SENTRY_ENVIRONMENT$')" >> "$FIX/log/yarn-env.log"
 		case "$*" in
 		--version) cat "$FIX/ctl/yarn-version" 2> /dev/null || echo 4.18.1 ;;
 		'install --immutable')
