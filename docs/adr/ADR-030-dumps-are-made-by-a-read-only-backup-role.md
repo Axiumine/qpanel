@@ -63,3 +63,5 @@ migrator's. A violation looks like: a migrator password on a backup host; a gran
   rule against local datastores excludes. db-setup's first CI run with this change is the first proof.
 - 2026-11-29 — The role exists on no server until `bootstrap.sql` is run there again, and the first real dump and restore
   drill have still not happened (ADR-024, notes).
+- 2026-11-29 — First proof: db-setup's CI run 46233026817 (`398b252`) passed on PostgreSQL 18.7, with both bootstrap
+  runs, the privilege assertions, the run without `backup_password` and the dump made as the backup role.
