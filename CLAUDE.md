@@ -155,14 +155,18 @@ Every other local tool runs as a native binary: semgrep and trivy included.
     config, and an unarmed repo runs no hook at all.
   - Until a repo has a `package.json`, its hooks and `gates.yml` run only the secret guard and skip the
     package gates with a notice. The day `package.json` lands, every gate it declares is mandatory.
+  - **A linked worktree needs no env file of its own** (ADR-029, owner 2026-11-28): when it has none, the
+    hooks, `qodana.sh` and the tests read the one of that repo's **main** working tree. The rule is
+    `.githooks/env-file.sh`, identical in all 8 repos; it works out a path, and nothing is copied, linked or
+    printed. A file in the worktree wins. A service, the db-setup CLI or Vite run by hand are not covered.
   - `qpanel-db-setup`'s `gates.yml` proves `sql/bootstrap.sql`, twice, against PostgreSQL 18.7 (the servers'
     version), then runs every migration and the integration tests on it, and proves `redis/bootstrap-acl.sh`
     against a 3-master Redis 8.10.3 cluster. Locally its integration tests use the real `qpanel_test` database
     and start from a hard reset of schema `qpanel` (mutants can leave it in any state).
   - The root's pre-push runs the `scripts/*-selftest.sh` self-tests. `./scripts/hooks-drift-check.sh`
     checks the real tree when you run it: run it after changing any hook. `commit-msg` and the
-    secret-guard rule lines must stay byte-identical in all 8 repos, and the four services share one
-    pair of hooks.
+    secret-guard rule lines and `env-file.sh` must stay byte-identical in all 8 repos, and the four
+    services share one pair of hooks.
 - **CodeQL and OpenSSF Scorecard** (`codeql.yml`, `scorecard.yml`) skip every job while a repo is
   private (`if: !github.event.repository.private`). The org is on GitHub's free plan, which refuses code
   scanning on private repos. There is no Scorecard floor in pre-push (owner, 2026-11-27).

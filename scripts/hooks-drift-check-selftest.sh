@@ -63,6 +63,7 @@ write_hooks() {
 	} > "$dir/.githooks/pre-commit"
 	printf '#!/usr/bin/env bash\n# pre-push stand-in\nexit 0\n' > "$dir/.githooks/pre-push"
 	chmod +x "$dir/.githooks/"*
+	printf '#!/usr/bin/env bash\n# env-file stand-in\n' > "$dir/.githooks/env-file.sh"
 }
 
 # $1 = "unindexed" leaves the hooks out of the git index; anything else `git add`s them.
@@ -205,9 +206,24 @@ build
 rm -f "$FIXTURES/.githooks/commit-msg"
 expect 2 'the root has no .githooks/commit-msg' 'a root with no commit-msg exits 2'
 
+# 19. The env-file rule, edited in one repo: that repo would read another file than the rest.
+build
+printf '# drift\n' >> "$FIXTURES/qpanel-admin/.githooks/env-file.sh"
+expect 1 'qpanel-admin — .githooks/env-file.sh differs' 'an env-file rule that is not the root'"'"'s fails'
+
+# 20. The same rule missing from a repo, whose hooks would then not even start.
+build
+rm -f "$FIXTURES/BEs/qpanel-common/.githooks/env-file.sh"
+expect 1 'BEs/qpanel-common — .githooks/env-file.sh differs' 'a repo without the env-file rule fails'
+
+# 21. No rule at the root: nothing to compare with.
+build
+rm -f "$FIXTURES/.githooks/env-file.sh"
+expect 2 'the root has no .githooks/env-file.sh' 'a root with no env-file rule exits 2'
+
 printf '\n'
 if [ "$FAILED" -eq 0 ]; then
-	printf '%d cases, all green: the check fires on a drifted commit-msg, on each of the five rule lines, on a\n' "$PASSED"
+	printf '%d cases, all green: the check fires on a drifted commit-msg or env-file rule, on each of the five rule lines, on a\n' "$PASSED"
 	printf 'service that leaves the template, on a hook that is not executable, and refuses to call a tree it\n'
 	printf 'cannot measure agreement.\n\n'
 	exit 0

@@ -158,6 +158,9 @@ Names only. Values live in gitignored files, never in git. Two layers:
 - `.env` in each repo, from that repo's committed `env.example`. It holds the repo's own keys and lists
   the shared ones commented out, for processes direnv does not reach (systemd, IDE).
 
+A linked git worktree needs no copy of a repo's `.env`: when it has none, the hooks, `qodana.sh` and the tests
+read the one of that repo's main working tree ([ADR-029](./docs/adr/ADR-029-a-worktree-reads-the-main-trees-env-file.md)).
+
 The Redis names are fixed by `@axiumine/koa-utils`, whose session middleware opens its own client.
 
 | Key | Layer | Used by |

@@ -21,6 +21,8 @@
 #   5. Every hook file is executable. Git skips a non-executable hook with only a hint, so the gate
 #      disappears without failing. The mode checked is the one in the git index (100755) when the file is
 #      indexed, and the working-tree bit when it is not indexed yet (a new file not yet `git add`ed).
+#   6. `.githooks/env-file.sh` (which env file a working tree reads, ADR-029) exists and is byte-identical
+#      to the root's. The hooks source it, so it needs no executable bit.
 #
 # A submodule listed in `.gitmodules` that is not checked out is skipped with a note: there is nothing to
 # compare, and `./scripts/bootstrap.sh` is what checks it out.
@@ -29,7 +31,7 @@
 # throwaway one; the default is the workspace this script lives in.
 #
 # Exit 0 = no drift. Exit 1 = drift, each one named. Exit 2 = the check could not run (no `.gitmodules`,
-# no root hook, or no rule lines in the root's hook to compare against) — a check that cannot measure
+# no root hook, no env-file rule, or no rule lines in the root's hook to compare against) — a check that cannot measure
 # is not a pass.
 set -uo pipefail
 
@@ -84,6 +86,8 @@ ROOT_PRE_COMMIT="$ROOT/.githooks/pre-commit"
 
 [ -f "$ROOT_COMMIT_MSG" ] || cannot_run "the root has no .githooks/commit-msg — nothing to compare the others with."
 [ -f "$ROOT_PRE_COMMIT" ] || cannot_run 'the root has no .githooks/pre-commit — nothing to compare the others with.'
+ROOT_ENV_RULE="$ROOT/.githooks/env-file.sh"
+[ -f "$ROOT_ENV_RULE" ] || cannot_run 'the root has no .githooks/env-file.sh — nothing to compare the others with.'
 
 for name in "${RULE_NAMES[@]}"; do
 	grep -Eq "^${name}\\+?=" "$ROOT_PRE_COMMIT" ||
@@ -113,7 +117,7 @@ echo "hooks-drift-check: ${#REPOS[@]} repos, compared with the root"
 echo
 
 # ---------------------------------------------------------------------------------------------------
-# 1. every hook exists, 2. commit-msg, 3. the secret-guard rule lines
+# 1. every hook exists, 2. commit-msg, 3. the secret-guard rule lines, 6. the env-file rule
 # ---------------------------------------------------------------------------------------------------
 for repo in "${REPOS[@]}"; do
 	dir="$ROOT/$repo"
@@ -135,6 +139,12 @@ for repo in "${REPOS[@]}"; do
 		pass "$label — commit-msg is byte-identical to the root's"
 	else
 		fail "$label — .githooks/commit-msg differs from the root's"
+	fi
+
+	if cmp -s "$ROOT_ENV_RULE" "$dir/.githooks/env-file.sh"; then
+		pass "$label — env-file.sh is byte-identical to the root's"
+	else
+		fail "$label — .githooks/env-file.sh differs from the root's (or is missing)"
 	fi
 
 	if [ "$ROOT_RULES" = "$(rule_lines "$dir/.githooks/pre-commit")" ]; then

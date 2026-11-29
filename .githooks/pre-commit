@@ -20,6 +20,11 @@
 # gate is .githooks/pre-push (the cross-repo self-tests).
 set -uo pipefail
 
+# Where this working tree's env file is: its own, or, for a linked worktree without one, the main working tree's
+# (ADR-029). A path is all that is asked for.
+# shellcheck source=env-file.sh
+. "$(dirname "${BASH_SOURCE[0]}")/env-file.sh" || exit 1
+
 # ---------------------------------------------------------------------------
 # The branch, before anything else.
 #
@@ -133,6 +138,14 @@ env_shape_ok() {
 
 env_shape_fail=0
 for envfile in .env .env.* env.example env.shared.example; do
+	[ -f "$envfile" ] || continue
+	env_shape_ok "$envfile" || env_shape_fail=1
+done
+# A linked worktree without a file of its own is checked on the main working tree's, which is the one its gates
+# read (ADR-029). Anywhere else the path asked for is the missing one, and nothing happens.
+for envname in .env .env.shared; do
+	[ -f "$envname" ] && continue
+	envfile="$(qpanel_env_file "$envname")"
 	[ -f "$envfile" ] || continue
 	env_shape_ok "$envfile" || env_shape_fail=1
 done
