@@ -28,11 +28,11 @@ Back office for a web agency. One admin keeps, in one place:
 | Subdomains | Optional, per domain, each tagged with an environment |
 | Services | Optional, per subdomain: name, optional port, optional price (with invoice frequency and payment terms), notes |
 | Datacenters | Name, provider, region, notes |
-| Database instances | Per datacenter, any number of the same engine; standalone or multi-node (replica set, cluster), nodes may span datacenters |
+| Database instances | Per datacenter, any number of the same engine; standalone or multi-node (replica set, cluster), nodes may span datacenters; each serves one or more environments |
 | Management accounts | Per instance: username, password, engine-specific roles (e.g. `root`, `userAdminAnyDatabase`, `SUPERUSER`) |
 | Application databases | Per subdomain: instance, database name, user, password, roles, environment |
 | Connection helpers | Every way to write the connection data, plus the script that creates the database and its user |
-| Statistics | Totals, expiring domains, yearly fees (price × invoices per year, a one-off counted once), instances and databases per engine and environment |
+| Statistics | Totals, expiring domains, yearly fees (price × invoices per year, a one-off counted once), instances per engine, databases and their users per engine and environment (an instance that serves several is counted as shared) |
 
 ### Connection helpers
 

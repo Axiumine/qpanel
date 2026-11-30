@@ -3,7 +3,7 @@
 > **Status (2026-11-27):** the tables below exist as migrations in `BEs/qpanel-db-setup/migrations/` (Kysely,
 > bookkeeping in `qpanel.kysely_migration`, which the app role cannot read or write). Where this file and a
 > migration disagree, the migration wins: fix this file. The Redis keyspace is still a target design.
-> Decisions: ADR-002, ADR-007, ADR-008, ADR-012, ADR-019.
+> Decisions: ADR-002, ADR-007, ADR-008, ADR-012, ADR-019, ADR-033.
 
 ## Conventions
 
@@ -54,7 +54,7 @@ secret ◄── id_secret (db_account, app_database_user)        admin (singlet
 | `subdomain` | `id_domain` (cascade), `label`, `environment` nullable, `notes` | unique (`id_domain`, `label`); FQDN = label + domain |
 | `service` | `id_subdomain` (cascade), `name`, `port int NULL CHECK (port BETWEEN 1 AND 65535)`, `price_cents int NULL ≥ 0`, `invoice_frequency NULL`, `payment_terms_days int NULL` 0–365, `notes` | unique (`id_subdomain`, `name`) (ADR-012); the three billing columns are all null or all set (ADR-019) |
 | `datacenter` | `name` unique, `provider`, `region`, `notes` | |
-| `db_instance` | `engine`, `name` unique, `version`, `topology`, `replica_set_name`, `environment` nullable (null = shared), `tls`, `srv_host`, `params jsonb`, `notes` | cannot be deleted while it has app databases |
+| `db_instance` | `engine`, `name` unique, `version`, `topology`, `replica_set_name`, `environments text[]` (the `environment` values it serves), `tls`, `srv_host`, `params jsonb`, `notes` | `environments`: at least one, none twice, no NULL, one dimension, by check constraints; stored in the enum's order by the service (ADR-033). Cannot be deleted while it has app databases |
 | `db_instance_node` | `id_db_instance` (cascade), `id_datacenter` (restrict), `host`, `port` (1–65535), `node_role`, `position` | one instance may span servers and datacenters |
 | `db_account` | `id_db_instance` (cascade), `username`, `auth_database` (MongoDB), `host_pattern` (MySQL, default `%`), `roles text[]`, `id_secret`, `notes` | management users (`root`, `postgres`, `userAdminAnyDatabase`, …); `id_secret` unique, restrict, and a trigger deletes the secret with the row |
 | `app_database` | `id_db_instance` (restrict), `name` | unique (`id_db_instance`, `name`); Redis: db index or key prefix |

@@ -38,3 +38,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [030](./ADR-030-dumps-are-made-by-a-read-only-backup-role.md) | Dumps are made by a read-only backup role, not by the migrator | — | accepted |
 | [031](./ADR-031-sessions-follow-the-credentials.md) | Sessions and pending changes follow the credentials; open tabs share one refresh | — | accepted |
 | [032](./ADR-032-documentation-only-changes-skip-the-slow-gates.md) | A documentation-only change skips the gates that type, test and build | — | accepted |
+| [033](./ADR-033-a-database-instance-serves-one-or-more-environments.md) | A database instance serves one or more environments | — | accepted |
