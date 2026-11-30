@@ -7,6 +7,8 @@ Back office for a web agency. One admin keeps, in one place:
   the **services** running on each subdomain, optionally priced the same way;
 - the **datacenters** the agency runs in and the **database instances** there (MongoDB, Redis,
   PostgreSQL, MySQL), with server parameters and the management accounts of each one;
+- the **servers** of each datacenter, with how each is reached over **SSH**: address, port knocking, jump host, and its
+  users with their passwords, keys and ready-to-copy commands;
 - the **application databases** each subdomain uses, with their credentials and every connection-string
   format ready to copy, for `development`, `testing`, `staging` and `production`;
 - **statistics**: global, per client and per database engine.
@@ -28,6 +30,7 @@ Back office for a web agency. One admin keeps, in one place:
 | Subdomains | Optional, per domain, each tagged with an environment; `@` is the domain itself. Added with its services and database users in one step |
 | Services | Optional, per subdomain: name, optional server and address (IP or `localhost`), optional port, optional price (with invoice frequency and payment terms), notes. Server, address and port are unique together |
 | Datacenters | Name, provider, region, notes, and their servers |
+| SSH access | Per server: host and port, port knocking with ordered ports, jump host; any number of users, each with ordered ways to log in (public key, password, one-time code), a password, a one-time secret and keys (key file, security key or passkey, certificate); the knock, `ssh` and `~/.ssh/config` commands ready to copy |
 | Database instances | Per datacenter, any number of the same engine; standalone or multi-node (replica set, cluster), nodes may span datacenters; each serves one or more environments |
 | Management accounts | Per instance: username, password, engine-specific roles (e.g. `root`, `userAdminAnyDatabase`, `SUPERUSER`) |
 | Application databases | Per subdomain: instance, database name, user, password, roles, environment |
