@@ -2,13 +2,13 @@
 
 > **Status (2026-11-27):** target design; the controls below are built in Phases 2–11. qPanel is a
 > credential vault: it holds every password the agency needs to reach its clients' databases. Decisions:
-> ADR-006 to ADR-010, ADR-015, ADR-016, ADR-020, ADR-035.
+> ADR-006 to ADR-010, ADR-015, ADR-016, ADR-020, ADR-035, ADR-039.
 
 ## What is protected
 
 | Asset | Where it lives | Protection |
 |---|---|---|
-| Stored credentials (DB accounts, app DB users) | `secret` table | AES-256-GCM envelope encryption in the service; plaintext only in `revealSecret`'s response |
+| Stored credentials (DB accounts, app DB users; SSH passwords, one-time secrets, private keys, passphrases, PINs) | `secret` table | AES-256-GCM envelope encryption in the service; plaintext only in `revealSecret`'s response |
 | Master key (KEK) | file at `QPANEL_MASTER_KEY_PATH`, on the service host | file mode 0600; backed up apart from the database (ADR-024); never in git, env files or logs |
 | Database backups | the backup host, plus an offsite copy | `age` to public recipients; no private key on that host (ADR-024) |
 | Admin password | `admin.password_hash` | bcrypt, 14 rounds |
@@ -29,6 +29,9 @@
 - Copying a stored password, alone or inside a connection output, is a reveal (ADR-035): the same call, audit row and
   rate limit. The value goes to the clipboard without being shown. qPanel does not empty the clipboard afterwards, so
   other programs and clipboard history tools can read it until something replaces it.
+- SSH access (ADR-039): each kind of SSH secret has a purpose of its own in the AAD, so a ciphertext moved to another
+  field does not decrypt. Public keys and certificates are stored in clear and must be one OpenSSH key line, which a
+  private key is not. The commands built for a user hold no secret.
 - Rotation: a CLI re-wraps every data key under a new KEK and bumps `key_version`; the ciphertext is untouched.
 - Losing the master key destroys every secret. It is backed up apart from the database, for a recipient of its own,
   and a quarterly drill proves the backup ([Backups](#backups-adr-024)).

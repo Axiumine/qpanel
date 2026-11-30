@@ -44,3 +44,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [036](./ADR-036-actions-are-icon-buttons-and-notices-are-toasts.md) | Every action is an icon button with a tooltip, and a notice is a toast | — | accepted |
 | [037](./ADR-037-tables-sort-by-several-columns.md) | Every table sorts by any column, several columns at once | — | accepted |
 | [038](./ADR-038-servers-service-addresses-and-one-step-subdomains.md) | Datacenters hold servers, services name their address, and a subdomain is made in one step | — | accepted |
+| [039](./ADR-039-ssh-access-to-servers.md) | A server keeps how it is reached over SSH, with many users and their secrets | — | accepted |

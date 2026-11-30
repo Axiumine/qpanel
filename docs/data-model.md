@@ -24,6 +24,7 @@
 | `db_engine` | `mongodb`, `redis`, `postgres`, `mysql` |
 | `db_topology` | `standalone`, `replica_set`, `sharded`, `cluster`, `sentinel` |
 | `invoice_frequency` | `monthly`, `quarterly`, `semiannual`, `annual`, `one_off` |
+| `ssh_key_kind` | `key`, `security_key`, `certificate` |
 
 ## Relations
 
@@ -38,6 +39,10 @@ registrar ◄──id_registrar── domain ──id_client──► client ─
 datacenter ◄──id_datacenter── db_instance_node ◄────────────────────────────────────────────────────────┤
                                                                                        db_account ◄─────┘
 secret ◄── id_secret (db_account, app_database_user)        admin (singleton)        audit_event (append-only)
+
+server ◄──id_server── ssh_access ──id_jump_user──► ssh_user ──id_server──► server
+                                                      ▲
+secret ◄── (ssh_user, ssh_key)                        └──id_ssh_user── ssh_key
 ```
 
 ## Tables
@@ -54,7 +59,10 @@ secret ◄── id_secret (db_account, app_database_user)        admin (singlet
 | `subdomain` | `id_domain` (cascade), `label`, `environment` nullable, `notes` | unique (`id_domain`, `label`); FQDN = label + domain; the label `@` is the domain itself, and its FQDN the domain's name (ADR-038) |
 | `service` | `id_subdomain` (cascade), `name`, `port int NULL CHECK (port BETWEEN 1 AND 65535)`, `id_server NULL` (restrict), `host text NULL`, `price_cents int NULL ≥ 0`, `invoice_frequency NULL`, `payment_terms_days int NULL` 0–365, `notes` | unique (`id_subdomain`, `name`) (ADR-012); the three billing columns are all null or all set (ADR-019). `host` is `localhost` or an IP address and needs a server; unique (`id_server`, host as `inet` with `localhost` read as `127.0.0.1`, `port`) when all three are set (ADR-038) |
 | `datacenter` | `name` unique, `provider`, `region`, `notes` | |
-| `server` | `id_datacenter` (restrict), `name citext`, `notes` | unique (`id_datacenter`, `name`); cannot be deleted while a service runs on it (ADR-038) |
+| `server` | `id_datacenter` (restrict), `name citext`, `notes` | unique (`id_datacenter`, `name`); cannot be deleted while a service runs on it (ADR-038), or while a server is reached through one of its SSH users (ADR-039) |
+| `ssh_access` | `id_server` PK (cascade), `host`, `port` default 22, `knock_sequence text[]`, `knock_close_sequence text[]`, `knock_delay_ms` 0–60000, `knock_open_seconds` 1–86400, `id_jump_user` (restrict) | at most one per server (ADR-039). A knock port is `<port>/<tcp\|udp>`, at most 16, none empty; the closing sequence and the times need a knock. No route passes a server twice (the service's rule, under an advisory lock) |
+| `ssh_user` | `id_server` (cascade), `username`, `logins text[]`, `id_password_secret`, `id_otp_secret`, `notes` | unique (`id_server`, `username`), case included; `logins` is 1 to 8 ways, each 1 to 4 of `publickey`, `password`, `keyboard-interactive` joined with commas; secrets unique, restrict, deleted with the row by a trigger |
+| `ssh_key` | `id_ssh_user` (cascade), `kind`, `label`, `public_key`, `certificate`, `location`, `id_private_key_secret`, `id_passphrase_secret`, `id_pin_secret` | unique (`id_ssh_user`, `label`); a certificate only on `certificate`, a PIN only on `security_key`; secrets as on `ssh_user` |
 | `db_instance` | `engine`, `name` unique, `version`, `topology`, `replica_set_name`, `environments text[]` (the `environment` values it serves), `tls`, `srv_host`, `params jsonb`, `notes` | `environments`: at least one, none twice, no NULL, one dimension, by check constraints; stored in the enum's order by the service (ADR-033). Which `topology` values an engine takes, and `replica_set_name` (MongoDB replica set or Redis Sentinel master) and `srv_host` (MongoDB only), are the service's rules (ADR-034). Cannot be deleted while it has app databases |
 | `db_instance_node` | `id_db_instance` (cascade), `id_datacenter` (restrict), `host`, `port` (1–65535), `node_role`, `position` | one instance may span servers and datacenters; `node_role` is free text, offered by engine and topology in the web app (ADR-034) |
 | `db_account` | `id_db_instance` (cascade), `username`, `auth_database` (MongoDB), `host_pattern` (MySQL, default `%`), `roles text[]`, `id_secret`, `notes` | management users (`root`, `postgres`, `userAdminAnyDatabase`, …); `id_secret` unique, restrict, and a trigger deletes the secret with the row |
