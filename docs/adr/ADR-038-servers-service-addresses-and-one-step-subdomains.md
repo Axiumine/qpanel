@@ -28,6 +28,8 @@ A server table, uniqueness in the database, and one transaction.
 - A service may name a server and a host: `localhost`, an IPv4 or an IPv6 address, kept in canonical form. A host needs a
   server. Both stay optional, so services recorded before stay valid.
 - Server, host and port are unique together when all three are set; `localhost` counts as `127.0.0.1`.
+- The web app asks for the IP or `localhost` when a service has both a server and a port, so that the clash can be
+  checked; the services and the database accept a record without it.
 - The subdomain label `@` is the domain itself, one per domain: its full name is the domain's.
 - `createSubdomain` takes services, existing database users to link, and new users or databases, in one transaction. The
   web app checks beforehand what it can, since an error does not say which entry failed.
