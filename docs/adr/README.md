@@ -41,3 +41,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [033](./ADR-033-a-database-instance-serves-one-or-more-environments.md) | A database instance serves one or more environments | — | accepted |
 | [034](./ADR-034-topologies-and-node-roles-depend-on-the-engine.md) | Topologies, node roles and engine-only fields depend on the database engine | — | accepted |
 | [035](./ADR-035-copying-a-stored-password-is-a-reveal.md) | Copying a stored password is a reveal, and the clipboard receives it | — | accepted |
+| [036](./ADR-036-actions-are-icon-buttons-and-notices-are-toasts.md) | Every action is an icon button with a tooltip, and a notice is a toast | — | accepted |
