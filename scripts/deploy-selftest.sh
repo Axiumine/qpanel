@@ -114,6 +114,46 @@ PREFLIGHT_OPTIONS=--migrate preflight_fails 'no migrator file with --migrate' 'm
 PREFLIGHT_OPTIONS=--migrate preflight_fails 'an app role in the migrator file' 'the role qpanel_prod_migrator' \
 	eval 'edit "s/qpanel_prod_migrator/qpanel_prod_app/" "$HOST/etc/qpanel/prod/migrator.env"'
 
+# Infisical (ADR-040): the secrets may come from there, and only the secrets.
+migrator() { printf '%s' "$HOST/etc/qpanel/prod/migrator.env"; }
+
+# with_infisical <file>: the five settings.
+with_infisical() {
+	{
+		printf '%s=%s\n' INFISICAL_URL https://vault.example.test INFISICAL_CLIENT_ID identity
+		printf '%s=%s\n' INFISICAL_CLIENT_SECRET "$SECRET_SENTINEL" INFISICAL_PROJECT_ID project
+		printf '%s=%s\n' INFISICAL_ENVIRONMENT prod
+	} >> "$1"
+}
+
+secrets_in_infisical() {
+	with_infisical "$(shared)"
+	with_infisical "$(migrator)"
+	edit '/^REDIS_PASSWORD=/d; /^KEYGRIP_KEK=/d; /^DATABASE_URL=/d' "$(shared)"
+	edit '/^DATABASE_MIGRATOR_URL=/d' "$(migrator)"
+}
+
+make_fixture
+secrets_in_infisical
+run deploy/preflight.sh prod --migrate
+check 'a host whose secrets are in Infisical passes' equals "$RC" 0
+check 'and no secret is printed' no_secret_in_output
+
+preflight_fails 'an Infisical with a setting missing' 'does not set INFISICAL_CLIENT_SECRET' \
+	eval 'secrets_in_infisical; edit "/^INFISICAL_CLIENT_SECRET=/d" "$(shared)"'
+preflight_fails 'a setting without the address' 'does not set INFISICAL_URL' \
+	eval 'echo INFISICAL_CLIENT_ID=identity >> "$(shared)"'
+preflight_fails 'the Infisical environment of another host' 'must set INFISICAL_ENVIRONMENT=prod' \
+	eval 'secrets_in_infisical; edit "s/^INFISICAL_ENVIRONMENT=.*/INFISICAL_ENVIRONMENT=dev/" "$(shared)"'
+preflight_fails 'a database role of another environment beside Infisical' 'a URL of the role qpanel_prod_app' \
+	eval 'with_infisical "$(shared)"; edit "s/qpanel_prod_app/qpanel_dev_app/" "$(shared)"'
+preflight_fails 'no Redis name beside Infisical' 'does not set REDIS_DB1_HOST' \
+	eval 'secrets_in_infisical; edit "/^REDIS_DB1_HOST=/d" "$(shared)"'
+PREFLIGHT_OPTIONS=--migrate preflight_fails 'a migrator file with neither a URL nor Infisical' 'the role qpanel_prod_migrator' \
+	eval 'edit "/^DATABASE_MIGRATOR_URL=/d" "$(migrator)"'
+PREFLIGHT_OPTIONS=--migrate preflight_fails 'a migrator Infisical with a setting missing' 'does not set INFISICAL_PROJECT_ID' \
+	eval 'secrets_in_infisical; edit "/^INFISICAL_PROJECT_ID=/d" "$(migrator)"'
+
 make_fixture
 rm "$HOST/etc/qpanel/prod/migrator.env" "$KEY_FILE" "$QPANEL_STATE_DIR/prod/ring-backed-up"
 run deploy/preflight.sh prod --prepare

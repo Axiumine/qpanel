@@ -142,6 +142,33 @@ They are systemd `EnvironmentFile=` files: `NAME=value` lines, `#` comments, no 
 What each variable means is in the services' `README.md` and `env.example`. `NODE_ENV` is set by the units, and no
 `*_TEST` URL belongs on a server.
 
+#### Secrets in Infisical (optional, ADR-040)
+
+A host may keep `REDIS_PASSWORD`, `KEYGRIP_KEK`, `DATABASE_URL`, `DATABASE_MIGRATOR_URL` and the mail key in the owner's
+Infisical instead. The files keep every other line of the table: preflight asks for them as before, and a secret they
+still set wins over Infisical's and is checked as before.
+
+In Infisical: a project, an environment with the slug `staging` or `prod`, the folder `/shared`, and one folder per
+service for what only it reads (`/qpanel-admin-authenticated-resource`: the mail key). A machine identity with Universal
+Auth that may read that project's secrets. The migrator's URL goes in the folder `/` of **a second project** with an
+identity of its own: the services' identity must not be able to read it.
+
+| File | Added |
+|---|---|
+| `shared.env` | `INFISICAL_URL`, `INFISICAL_CLIENT_ID`, `INFISICAL_CLIENT_SECRET`, `INFISICAL_PROJECT_ID`, `INFISICAL_ENVIRONMENT=prod`, `NODE_EXTRA_CA_CERTS` |
+| `migrator.env` | the same names, of the second project, and `INFISICAL_SECRET_PATHS=/` |
+
+Preflight refuses a file that sets some of the five and not all, or another environment. A service's own file may set its
+own `INFISICAL_CLIENT_ID` and `INFISICAL_CLIENT_SECRET`, to give it an identity that reads only its folders.
+
+- **The certificate** of an instance Node does not trust goes where the services can read it, for example
+  `/usr/local/share/ca-certificates/infisical.crt`, mode 644: the units hide `/etc/qpanel` and every home folder.
+  `NODE_EXTRA_CA_CERTS` names it.
+- ⚠️ **A service does not start, or restart, while Infisical is unreachable.** Its journal says why, without a value.
+- The master key stays the file of `QPANEL_MASTER_KEY_PATH`. Never put it in Infisical.
+- ⚠️ Whoever administers the Infisical host reads every secret kept there. Do not keep production's there until that host
+  is as closed as this one.
+
 The key ring's backup settings go in `/etc/qpanel/keys/prod/master-key-backup.env`:
 
 ```bash

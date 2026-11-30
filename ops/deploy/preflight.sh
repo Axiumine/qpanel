@@ -166,6 +166,30 @@ expect_role() {
 	if grep -qE "^$2=[\"']?postgres(ql)?://$3:" "$1"; then ok; else bad "$1 must set $2 to a URL of the role $3"; fi
 }
 
+# Infisical (ADR-040): a file that sets any of its settings takes secrets from there, and they may be left out of it.
+INFISICAL_SETTINGS=(INFISICAL_URL INFISICAL_CLIENT_ID INFISICAL_CLIENT_SECRET INFISICAL_PROJECT_ID INFISICAL_ENVIRONMENT)
+
+uses_infisical() {
+	local name
+	for name in "${INFISICAL_SETTINGS[@]}"; do
+		if env_defines "$1" "$name"; then return 0; fi
+	done
+	return 1
+}
+
+# expect_infisical <file>: all five settings, because a program given only some of them refuses to start, and the
+# environment of this host, so that a server never reads another environment's secrets.
+expect_infisical() {
+	uses_infisical "$1" || return 0
+	expect_defined "$1" "${INFISICAL_SETTINGS[@]}"
+	expect_value "$1" INFISICAL_ENVIRONMENT "$ENV_NAME"
+}
+
+# held_here <file> <name>: the file is where the secret has to be, or sets it all the same: then it is checked.
+held_here() {
+	env_defines "$1" "$2" || ! uses_infisical "$1"
+}
+
 # checked_env_file <file>: its metadata is right, so it may be asked about its lines.
 checked_env_file() {
 	local reason name
@@ -197,9 +221,12 @@ if checked_env_file "$shared"; then
 	expect_value "$shared" REDIS_USERNAME "qpanel_$ENV_NAME"
 	expect_value "$shared" REDIS_KEY "qpanel_$ENV_NAME:"
 	expect_value "$shared" QPANEL_MASTER_KEY_PATH "$(key_file)"
-	expect_defined "$shared" REDIS_DB1_HOST REDIS_DB1_PORT REDIS_DB2_HOST REDIS_DB2_PORT REDIS_DB3_HOST REDIS_DB3_PORT \
-		REDIS_PASSWORD KEYGRIP_KEK
-	expect_role "$shared" DATABASE_URL "qpanel_${ENV_NAME}_app"
+	expect_defined "$shared" REDIS_DB1_HOST REDIS_DB1_PORT REDIS_DB2_HOST REDIS_DB2_PORT REDIS_DB3_HOST REDIS_DB3_PORT
+	expect_infisical "$shared"
+	for name in REDIS_PASSWORD KEYGRIP_KEK; do
+		if held_here "$shared" "$name"; then expect_defined "$shared" "$name"; fi
+	done
+	if held_here "$shared" DATABASE_URL; then expect_role "$shared" DATABASE_URL "qpanel_${ENV_NAME}_app"; fi
 	no_tool_urls "$shared"
 fi
 
@@ -215,7 +242,10 @@ done
 if [ "$MIGRATE" -eq 1 ]; then
 	migrator="$(env_dir)/migrator.env"
 	if checked_env_file "$migrator"; then
-		expect_role "$migrator" DATABASE_MIGRATOR_URL "qpanel_${ENV_NAME}_migrator"
+		expect_infisical "$migrator"
+		if held_here "$migrator" DATABASE_MIGRATOR_URL; then
+			expect_role "$migrator" DATABASE_MIGRATOR_URL "qpanel_${ENV_NAME}_migrator"
+		fi
 	fi
 fi
 
