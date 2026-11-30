@@ -2,7 +2,7 @@
 
 > **Status (2026-11-27):** target design; the controls below are built in Phases 2–11. qPanel is a
 > credential vault: it holds every password the agency needs to reach its clients' databases. Decisions:
-> ADR-006 to ADR-010, ADR-015, ADR-016, ADR-020.
+> ADR-006 to ADR-010, ADR-015, ADR-016, ADR-020, ADR-035.
 
 ## What is protected
 
@@ -26,6 +26,9 @@
 - No list or detail query returns plaintext: they return `hasSecret` or a masked value.
 - Plaintext never goes to logs, Sentry, error messages, GraphQL errors or the urql cache. The SPA keeps a
   revealed value in component state, hides it after 30 seconds, and drops it on unmount.
+- Copying a stored password, alone or inside a connection output, is a reveal (ADR-035): the same call, audit row and
+  rate limit. The value goes to the clipboard without being shown. qPanel does not empty the clipboard afterwards, so
+  other programs and clipboard history tools can read it until something replaces it.
 - Rotation: a CLI re-wraps every data key under a new KEK and bumps `key_version`; the ciphertext is untouched.
 - Losing the master key destroys every secret. It is backed up apart from the database, for a recipient of its own,
   and a quarterly drill proves the backup ([Backups](#backups-adr-024)).

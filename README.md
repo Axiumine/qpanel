@@ -43,7 +43,8 @@ Back office for a web agency. One admin keeps, in one place:
 | MySQL | `mysql://` URI, `mysql` CLI, JDBC, `mysql2` config, env vars, `CREATE DATABASE` / `CREATE USER` / `GRANT` script |
 | Redis | `redis://` and `rediss://` URIs with user and db index, `redis-cli` command, Sentinel form, node-redis and ioredis config, `ACL SETUSER` script |
 
-Passwords are percent-encoded inside URIs and stay masked until revealed.
+Passwords are percent-encoded inside URIs and stay masked until revealed. Copy puts the real password on the clipboard
+while the screen stays masked (ADR-035). A MongoDB instance with an SRV host shows the connections without it too.
 
 ## Architecture
 
@@ -99,7 +100,7 @@ qPanel stores production root passwords, so the bar is higher than for an ordina
   data key, wrapped by a master key kept in a file outside the database (`QPANEL_MASTER_KEY_PATH`).
   A database dump alone reveals nothing. The master key can be rotated.
 - **Reveal on demand**: lists never carry plaintext. Revealing a secret is a separate, rate-limited call
-  that is written to the audit log.
+  that is written to the audit log. Copying a password is such a call.
 - **Audit log**: logins, failed logins, reveals and every change, append-only.
 - **Sessions**: opaque tokens in Redis; refresh token in an httpOnly, `SameSite=Strict`, `Secure` cookie;
   access token in memory only.
