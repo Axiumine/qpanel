@@ -24,8 +24,11 @@ The second option.
   tooltip that says the action and the object. A switched-off button is `aria-disabled`, so its tooltip can still be read.
 - Words stay where the text is data or navigation: the side menu, tabs, sortable column headers, names that link to their
   page, links inside a sentence, and the choices of the expiry filter.
-- Every password input has a button that shows and hides it. A stored password has a read-only field of its own, masked,
-  with a reveal and a copy button.
+- A popup is closed by a cross at its top right, where focus starts. Its one action button has an icon and its word
+  (a bin and "Delete").
+- Every password input has a button that shows and hides it. A value the admin cannot edit where it is shown is plain
+  text, never a read-only input: a stored password is masked text with a reveal and a copy button beside it.
+- A button that copies a box of text, or a field, sits inside it.
 - What was done, or could not be, is a toast. The refusal of a form and the message under a field stay on the page. A
   toast never holds a secret or a service's text.
 - Tooltips and toasts are Radix primitives that add no `<style>` or `<script>` element, so the edge's
@@ -40,6 +43,6 @@ The second option.
 
 ## Compliance
 
-The web app's tests check each button's icon, label and tooltip; a lint rule refuses a password input outside the one
-password component. A violation looks like a button with words for an action, a disabled button whose tooltip cannot be
-read, or a toast that carries a secret.
+The web app's tests check each button's icon, label and tooltip and each popup's two buttons; a lint rule refuses a
+password input outside the one password component. A violation looks like a button with words for an action, a disabled
+button whose tooltip cannot be read, or a toast that carries a secret.

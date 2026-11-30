@@ -25,9 +25,9 @@ Back office for a web agency. One admin keeps, in one place:
 | Clients | Legal and trading name, VAT number, tax code, address, PEC, SDI code, billing data, contact name and phone; timestamped notes |
 | Client page | Every domain the client holds, with its subdomains, services and databases |
 | Domains | Name, registrar, expiry date, holder (a client), price in EUR with invoice frequency and payment terms; expiry warnings |
-| Subdomains | Optional, per domain, each tagged with an environment |
-| Services | Optional, per subdomain: name, optional port, optional price (with invoice frequency and payment terms), notes |
-| Datacenters | Name, provider, region, notes |
+| Subdomains | Optional, per domain, each tagged with an environment; `@` is the domain itself. Added with its services and database users in one step |
+| Services | Optional, per subdomain: name, optional server and address (IP or `localhost`), optional port, optional price (with invoice frequency and payment terms), notes. Server, address and port are unique together |
+| Datacenters | Name, provider, region, notes, and their servers |
 | Database instances | Per datacenter, any number of the same engine; standalone or multi-node (replica set, cluster), nodes may span datacenters; each serves one or more environments |
 | Management accounts | Per instance: username, password, engine-specific roles (e.g. `root`, `userAdminAnyDatabase`, `SUPERUSER`) |
 | Application databases | Per subdomain: instance, database name, user, password, roles, environment |

@@ -3,7 +3,7 @@
 > **Status (2026-11-27):** the tables below exist as migrations in `BEs/qpanel-db-setup/migrations/` (Kysely,
 > bookkeeping in `qpanel.kysely_migration`, which the app role cannot read or write). Where this file and a
 > migration disagree, the migration wins: fix this file. The Redis keyspace is still a target design.
-> Decisions: ADR-002, ADR-007, ADR-008, ADR-012, ADR-019, ADR-033.
+> Decisions: ADR-002, ADR-007, ADR-008, ADR-012, ADR-019, ADR-033, ADR-034, ADR-038.
 
 ## Conventions
 
@@ -31,7 +31,7 @@
 registrar ◄──id_registrar── domain ──id_client──► client ──► client_note
                               │
                               ▼
-                          subdomain ──► service (optional port, optional price)
+                          subdomain ──► service (optional port, optional price) ──id_server──► server ──id_datacenter──► datacenter
                               │
                               └──► subdomain_app_database ──► app_database_user ──► app_database ──► db_instance
                                                                                                         │
@@ -51,9 +51,10 @@ secret ◄── id_secret (db_account, app_database_user)        admin (singlet
 | `client` | `legal_name`, `trading_name`, `vat_number` (partita IVA), `tax_code` (codice fiscale), `address_line`, `postal_code`, `city`, `province`, `country_code`, `email`, `phone`, `pec` (Italian certified email), `sdi_code` (Italian e-invoicing recipient code), `billing_email`, optional billing address, `iban`, `contact_name`, `contact_phone`, `contact_email`, `archived_at` | a client holding domains is archived, never deleted |
 | `client_note` | `id_client` (cascade), `body` | newest first on the client page |
 | `domain` | `name citext` unique (A-label, lower case), `id_registrar` (restrict), `id_client` (restrict), `expires_on date`, `price_cents int ≥ 0`, `invoice_frequency` default `annual`, `payment_terms_days int` 0–365 default 30, `auto_renew`, `notes` | IDNs shown as U-labels in the UI; EUR only, `price_cents` is the amount of each invoice (ADR-019) |
-| `subdomain` | `id_domain` (cascade), `label`, `environment` nullable, `notes` | unique (`id_domain`, `label`); FQDN = label + domain |
-| `service` | `id_subdomain` (cascade), `name`, `port int NULL CHECK (port BETWEEN 1 AND 65535)`, `price_cents int NULL ≥ 0`, `invoice_frequency NULL`, `payment_terms_days int NULL` 0–365, `notes` | unique (`id_subdomain`, `name`) (ADR-012); the three billing columns are all null or all set (ADR-019) |
+| `subdomain` | `id_domain` (cascade), `label`, `environment` nullable, `notes` | unique (`id_domain`, `label`); FQDN = label + domain; the label `@` is the domain itself, and its FQDN the domain's name (ADR-038) |
+| `service` | `id_subdomain` (cascade), `name`, `port int NULL CHECK (port BETWEEN 1 AND 65535)`, `id_server NULL` (restrict), `host text NULL`, `price_cents int NULL ≥ 0`, `invoice_frequency NULL`, `payment_terms_days int NULL` 0–365, `notes` | unique (`id_subdomain`, `name`) (ADR-012); the three billing columns are all null or all set (ADR-019). `host` is `localhost` or an IP address and needs a server; unique (`id_server`, host as `inet` with `localhost` read as `127.0.0.1`, `port`) when all three are set (ADR-038) |
 | `datacenter` | `name` unique, `provider`, `region`, `notes` | |
+| `server` | `id_datacenter` (restrict), `name citext`, `notes` | unique (`id_datacenter`, `name`); cannot be deleted while a service runs on it (ADR-038) |
 | `db_instance` | `engine`, `name` unique, `version`, `topology`, `replica_set_name`, `environments text[]` (the `environment` values it serves), `tls`, `srv_host`, `params jsonb`, `notes` | `environments`: at least one, none twice, no NULL, one dimension, by check constraints; stored in the enum's order by the service (ADR-033). Which `topology` values an engine takes, and `replica_set_name` (MongoDB replica set or Redis Sentinel master) and `srv_host` (MongoDB only), are the service's rules (ADR-034). Cannot be deleted while it has app databases |
 | `db_instance_node` | `id_db_instance` (cascade), `id_datacenter` (restrict), `host`, `port` (1–65535), `node_role`, `position` | one instance may span servers and datacenters; `node_role` is free text, offered by engine and topology in the web app (ADR-034) |
 | `db_account` | `id_db_instance` (cascade), `username`, `auth_database` (MongoDB), `host_pattern` (MySQL, default `%`), `roles text[]`, `id_secret`, `notes` | management users (`root`, `postgres`, `userAdminAnyDatabase`, …); `id_secret` unique, restrict, and a trigger deletes the secret with the row |

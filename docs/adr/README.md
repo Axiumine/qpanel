@@ -17,7 +17,7 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [009](./ADR-009-email-change-token-stored-as-a-digest.md) | Email-change tokens stored as SHA-256 digests | D9 | accepted; the stored value: superseded by 031 |
 | [010](./ADR-010-connection-strings-built-in-the-browser.md) | Connection strings and create scripts built in the browser | D10 | accepted |
 | [011](./ADR-011-blueprint-quality-gates.md) | The blueprint's quality gates, in hooks and in CI | D11 | accepted; documentation-only changes: superseded by 032 |
-| [012](./ADR-012-a-service-is-a-name-and-an-optional-port.md) | A service is a name, an optional port and notes | D12 | accepted, billing fields added by 019 |
+| [012](./ADR-012-a-service-is-a-name-and-an-optional-port.md) | A service is a name, an optional port and notes | D12 | accepted, billing fields added by 019, server and address by 038 |
 | [013](./ADR-013-qpanel-common-is-a-private-npm-package.md) | `qpanel-common` is a private npmjs package, published by staged approval | D13 | accepted; how a release is published: superseded by 027 |
 | [014](./ADR-014-ci-on-self-hosted-runners-only.md) | CI runs only on the owner's self-hosted runners | D14 | accepted; one publish job: superseded by 027 |
 | [015](./ADR-015-one-name-per-environment.md) | Every database, role and Redis user carries its environment | — | accepted |
@@ -43,3 +43,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [035](./ADR-035-copying-a-stored-password-is-a-reveal.md) | Copying a stored password is a reveal, and the clipboard receives it | — | accepted |
 | [036](./ADR-036-actions-are-icon-buttons-and-notices-are-toasts.md) | Every action is an icon button with a tooltip, and a notice is a toast | — | accepted |
 | [037](./ADR-037-tables-sort-by-several-columns.md) | Every table sorts by any column, several columns at once | — | accepted |
+| [038](./ADR-038-servers-service-addresses-and-one-step-subdomains.md) | Datacenters hold servers, services name their address, and a subdomain is made in one step | — | accepted |
