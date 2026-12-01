@@ -32,6 +32,9 @@
 - SSH access (ADR-039): each kind of SSH secret has a purpose of its own in the AAD, so a ciphertext moved to another
   field does not decrypt. Public keys and certificates are stored in clear and must be one OpenSSH key line, which a
   private key is not. The commands built for a user hold no secret.
+- Each way to log in as an SSH user keeps a password and a one-time code secret of its own (ADR-043), a `secret` row
+  each, deleted with the way. Moving them there rewrote no `secret` row: the purposes stay `ssh_user.password` and
+  `ssh_user.otp`.
 - Rotation: a CLI re-wraps every data key under a new KEK and bumps `key_version`; the ciphertext is untouched.
 - Losing the master key destroys every secret. It is backed up apart from the database, for a recipient of its own,
   and a quarterly drill proves the backup ([Backups](#backups-adr-024)).

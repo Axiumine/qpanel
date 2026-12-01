@@ -1,6 +1,6 @@
 # ADR-039 — A server keeps how it is reached over SSH, with many users and their secrets
 
-**Status:** accepted · **Date:** 2026-11-30 · **Deciders:** owner asked for it, Claude chose the details · **Plan:** — · **Supersedes:** — · **Superseded by:** —
+**Status:** accepted · **Date:** 2026-11-30 · **Deciders:** owner asked for it, Claude chose the details · **Plan:** — · **Supersedes:** — · **Superseded by:** ADR-043, in part (a user's password, one-time secret and notes)
 
 ## Context
 

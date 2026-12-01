@@ -30,10 +30,10 @@ Back office for a web agency. One admin keeps, in one place:
 | Subdomains | Optional, per domain, each tagged with an environment; `@` is the domain itself. Added with its services and database users in one step |
 | Services | Optional, per subdomain: name, optional server and address (IP or `localhost`), optional port, optional price (with invoice frequency and payment terms), notes. Server, address and port are unique together |
 | Datacenters | Name, provider, region, notes, and their servers |
-| SSH access | Per server: host and port, port knocking with ordered ports, jump host; any number of users, each with ordered ways to log in (public key, password, one-time code), a password, a one-time secret and keys (key file, security key or passkey, certificate); the knock, `ssh` and `~/.ssh/config` commands ready to copy |
+| SSH access | Per server: host and port, port knocking with ordered ports, jump host; any number of users, each with ordered ways to log in (public key, password, one-time code), every way with its own password, one-time secret and note, and keys (key file, security key or passkey, certificate); the knock, `ssh` and `~/.ssh/config` commands ready to copy |
 | Database instances | Per datacenter, any number of the same engine; standalone or multi-node (replica set, cluster), nodes may span datacenters; each serves one or more environments |
 | Management accounts | Per instance: username, password, engine-specific roles (e.g. `root`, `userAdminAnyDatabase`, `SUPERUSER`) |
-| Application databases | Per subdomain: instance, database name, user, password, roles, environment |
+| Application databases | Per subdomain: instance, database name, user, password, roles, environment; each subdomain shows its databases, and each database the subdomains that use it |
 | Connection helpers | Every way to write the connection data, plus the script that creates the database and its user |
 | Statistics | Totals, expiring domains, yearly fees (price × invoices per year, a one-off counted once), instances per engine, databases and their users per engine and environment (an instance that serves several is counted as shared) |
 

@@ -44,7 +44,8 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [036](./ADR-036-actions-are-icon-buttons-and-notices-are-toasts.md) | Every action is an icon button with a tooltip, and a notice is a toast | — | accepted; a form's buttons: superseded by 042 |
 | [037](./ADR-037-tables-sort-by-several-columns.md) | Every table sorts by any column, several columns at once | — | accepted |
 | [038](./ADR-038-servers-service-addresses-and-one-step-subdomains.md) | Datacenters hold servers, services name their address, and a subdomain is made in one step | — | accepted |
-| [039](./ADR-039-ssh-access-to-servers.md) | A server keeps how it is reached over SSH, with many users and their secrets | — | accepted |
+| [039](./ADR-039-ssh-access-to-servers.md) | A server keeps how it is reached over SSH, with many users and their secrets | — | accepted; the secrets and notes of a user: superseded by 043 |
 | [040](./ADR-040-service-secrets-may-come-from-infisical.md) | A program may take its secrets from the owner's Infisical, read once, at boot | — | accepted; the tests staying on env files: superseded by 041 |
 | [041](./ADR-041-the-tests-and-gates-may-take-a-missing-setting-from-infisical.md) | The tests and the gates take a setting from Infisical when no file or shell holds it | — | accepted |
 | [042](./ADR-042-a-form-saves-with-a-word-button.md) | A form saves with a button that says so, and closes with a cross at its head | — | accepted |
+| [043](./ADR-043-each-way-to-log-in-over-ssh-keeps-its-own-secrets.md) | Each way to log in over SSH keeps its own password, one-time secret and note | 14 | accepted |
