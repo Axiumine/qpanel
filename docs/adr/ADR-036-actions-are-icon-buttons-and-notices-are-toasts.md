@@ -1,6 +1,6 @@
 # ADR-036 — Every action is an icon button with a tooltip, and a notice is a toast
 
-**Status:** accepted · **Date:** 2026-11-30 · **Deciders:** owner asked for it, Claude chose the details · **Plan:** — · **Supersedes:** — · **Superseded by:** —
+**Status:** accepted · **Date:** 2026-11-30 · **Deciders:** owner asked for it, Claude chose the details · **Plan:** — · **Supersedes:** — · **Superseded by:** [042](./ADR-042-a-form-saves-with-a-word-button.md), for a form's buttons only
 
 ## Context
 
