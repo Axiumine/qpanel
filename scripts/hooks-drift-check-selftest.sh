@@ -65,6 +65,8 @@ write_hooks() {
 	chmod +x "$dir/.githooks/"*
 	printf '#!/usr/bin/env bash\n# env-file stand-in\n' > "$dir/.githooks/env-file.sh"
 	printf '#!/usr/bin/env bash\n# docs-only stand-in\n' > "$dir/.githooks/docs-only.sh"
+	printf '// gate-env stand-in\n' > "$dir/.githooks/gate-env.mjs"
+	printf '// gate-env types stand-in\n' > "$dir/.githooks/gate-env.d.mts"
 }
 
 # $1 = "unindexed" leaves the hooks out of the git index; anything else `git add`s them.
@@ -237,9 +239,29 @@ build
 rm -f "$FIXTURES/.githooks/docs-only.sh"
 expect 2 'the root has no .githooks/docs-only.sh' 'a root with no documentation-only rule exits 2'
 
+# 25. gate-env, edited in one package repo: that repo would take its gates' settings by another rule.
+build
+printf '// drift\n' >> "$FIXTURES/qpanel-admin/.githooks/gate-env.mjs"
+expect 1 'qpanel-admin — .githooks/gate-env.mjs differs from BEs/qpanel-common' 'a gate-env that is not qpanel-common'"'"'s fails'
+
+# 26. Its types, missing from a repo.
+build
+rm -f "$FIXTURES/BEs/qpanel-db-setup/.githooks/gate-env.d.mts"
+expect 1 'BEs/qpanel-db-setup — .githooks/gate-env.d.mts is missing' 'a package repo without the gate-env types fails'
+
+# 27. Missing from qpanel-common itself, the reference.
+build
+rm -f "$FIXTURES/BEs/qpanel-common/.githooks/gate-env.mjs"
+expect 1 'BEs/qpanel-common — .githooks/gate-env.mjs is missing' 'a qpanel-common without gate-env fails'
+
+# 28. The root is no package: it needs no copy.
+build
+rm -f "$FIXTURES/.githooks/gate-env.mjs" "$FIXTURES/.githooks/gate-env.d.mts"
+expect 0 'no drift' 'a root with no gate-env is not drift'
+
 printf '\n'
 if [ "$FAILED" -eq 0 ]; then
-	printf '%d cases, all green: the check fires on a drifted commit-msg, env-file or documentation-only rule, on each of the five\n' "$PASSED"
+	printf '%d cases, all green: the check fires on a drifted commit-msg, env-file, documentation-only rule or gate-env, on the five\n' "$PASSED"
 	printf 'rule lines, on a service that leaves the template, on a hook that is not executable, and refuses to call a tree it\n'
 	printf 'cannot measure agreement.\n\n'
 	exit 0

@@ -25,6 +25,9 @@
 #      to the root's. The hooks source it, so it needs no executable bit.
 #   7. `.githooks/docs-only.sh` (which changes are documentation only, so skip the slow gates, ADR-032) exists and is
 #      byte-identical to the root's. The package hooks source it and their gates.yml runs it.
+#   8. `.githooks/gate-env.mjs` and `gate-env.d.mts` (the settings the gates take from Infisical, ADR-041) exist in
+#      every package repo and are byte-identical to qpanel-common's, whose tests cover them. The root has no package
+#      and no copy.
 #
 # A submodule listed in `.gitmodules` that is not checked out is skipped with a note: there is nothing to
 # compare, and `./scripts/bootstrap.sh` is what checks it out.
@@ -193,6 +196,33 @@ for hook in pre-commit pre-push; do
 done
 
 # ---------------------------------------------------------------------------------------------------
+# 8. the package repos share one gate-env, and qpanel-common's is the one its tests cover
+# ---------------------------------------------------------------------------------------------------
+PACKAGES=()
+[ -e "$ROOT/BEs/qpanel-common/.git" ] && PACKAGES+=(BEs/qpanel-common)
+for repo in "${REPOS[@]}"; do
+	case "$repo" in
+		. | BEs/qpanel-common) ;;
+		*) PACKAGES+=("$repo") ;;
+	esac
+done
+
+for file in .githooks/gate-env.mjs .githooks/gate-env.d.mts; do
+	reference=''
+	for repo in "${PACKAGES[@]}"; do
+		if [ ! -f "$ROOT/$repo/$file" ]; then
+			fail "$repo — $file is missing"
+		elif [ -z "$reference" ]; then
+			reference="$repo"
+		elif cmp -s "$ROOT/$reference/$file" "$ROOT/$repo/$file"; then
+			pass "$repo — ${file##*/} is byte-identical to $reference's"
+		else
+			fail "$repo — $file differs from $reference's"
+		fi
+	done
+done
+
+# ---------------------------------------------------------------------------------------------------
 # 5. executable: the index mode when indexed, the working-tree bit otherwise
 # ---------------------------------------------------------------------------------------------------
 for repo in "${REPOS[@]}"; do
@@ -229,7 +259,8 @@ if [ "$FAILED" -eq 0 ]; then
 else
 	echo 'hooks-drift-check: DRIFT — the hooks above no longer agree with the root. Copy the root'"'"'s text back over' >&2
 	echo '                   the repo that differs (or, when the root is the stale one, update the root first' >&2
-	echo '                   and then every repo), never edit one repo'"'"'s guard on its own.' >&2
+	echo '                   and then every repo), never edit one repo'"'"'s guard on its own. For gate-env the text to' >&2
+	echo '                   copy is qpanel-common'"'"'s.' >&2
 fi
 
 exit "$FAILED"

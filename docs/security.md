@@ -100,6 +100,8 @@
 
 ## Repository hygiene
 
+- A developer machine with the `INFISICAL_*` settings lets its tests and gates read the test settings and the Qodana
+  tokens its identity may read (ADR-041). Only names are printed, and nothing fetched is written to disk.
 - Never commit, print or read a secret-bearing file (`.env`, `.env.shared`, `.npmrc`, `.yarnrc.yml` with
   credentials, `*.pem`, the master key). The secret guard in `pre-commit` and in CI refuses them.
 - No npm token on GitHub (ADR-013); CI runs only on the owner's runners (ADR-014).

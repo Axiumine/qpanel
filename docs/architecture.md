@@ -98,7 +98,9 @@ values are in `/etc/qpanel/<env>/`, read by systemd ([`ops/deploy/README.md`](..
 
 Optionally, a service or a `qpanel-db-setup` command takes the variables it reads and that those files leave unset from the
 owner's Infisical, once, as it starts: the files then hold the five `INFISICAL_*` settings, and the master key stays a file
-([ADR-040](adr/ADR-040-service-secrets-may-come-from-infisical.md)).
+([ADR-040](adr/ADR-040-service-secrets-may-come-from-infisical.md)). The tests, `qodana.sh` and the hooks take a test
+setting or `QODANA_TOKEN` from it too, and only when neither the shell nor a file holds it
+([ADR-041](adr/ADR-041-the-tests-and-gates-may-take-a-missing-setting-from-infisical.md)).
 
 ## Code layout per service
 

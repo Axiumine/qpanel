@@ -169,6 +169,11 @@ Names only. Values live in gitignored files, never in git. Two layers:
 A linked git worktree needs no copy of a repo's `.env`: when it has none, the hooks, `qodana.sh` and the tests
 read the one of that repo's main working tree ([ADR-029](./docs/adr/ADR-029-a-worktree-reads-the-main-trees-env-file.md)).
 
+A test setting or `QODANA_TOKEN` may live in the owner's Infisical instead: with the five `INFISICAL_*` settings of
+`env.shared.example`, the tests, `qodana.sh` and the hooks ask for whatever neither the shell nor a file holds, from the
+folders `/shared` and `/<repo name>`
+([ADR-041](./docs/adr/ADR-041-the-tests-and-gates-may-take-a-missing-setting-from-infisical.md)).
+
 The Redis names are fixed by `@axiumine/koa-utils`, whose session middleware opens its own client.
 
 | Key | Layer | Used by |
