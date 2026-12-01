@@ -59,6 +59,9 @@
   nothing as itself in a folder the deploy user can write to.
 - Env files are root's, mode 600, read by systemd. No script reads a value; each unit drops what its service does not
   read, and only the resource service sees the key folder.
+- With Infisical (ADR-040, optional) a file may hold the machine identity's client secret instead of the secrets
+  themselves. Whoever reads it reads every folder that identity may, and whoever administers the Infisical host can read
+  and change what is kept there. The master key is never put there.
 - The four services run as one user, so each unit has its own user namespace (`PrivateUsers=yes`): none can reach
   another's environment, memory or file system through `/proc`. Signals cross namespaces, so Node runs with
   `--disable-sigusr1`, in the services and in the key commands; a compromised service can still stop another. A deploy is

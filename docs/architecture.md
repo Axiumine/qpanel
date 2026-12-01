@@ -96,6 +96,10 @@ Phase 3 builds it; it is the blueprint's, with one admin.
 None of these files is ever committed, read aloud or printed: key names only. A service host uses none of them: its
 values are in `/etc/qpanel/<env>/`, read by systemd ([`ops/deploy/README.md`](../ops/deploy/README.md#7-env-files-the-owners)).
 
+Optionally, a service or a `qpanel-db-setup` command takes the variables it reads and that those files leave unset from the
+owner's Infisical, once, as it starts: the files then hold the five `INFISICAL_*` settings, and the master key stays a file
+([ADR-040](adr/ADR-040-service-secrets-may-come-from-infisical.md)).
+
 ## Code layout per service
 
 Phase 3 fixes it, following the blueprint's resolver layout (`docs/architecture.md` §Resolver layout there).
