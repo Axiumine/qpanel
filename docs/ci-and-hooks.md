@@ -52,7 +52,8 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
   To merge one of its pull requests: fetch it, let the local hooks run, then `git merge --ff-only` and
   push `main`. If `main` has moved, comment `@dependabot rebase` first.
 - **Fork pull requests** (owner, 2026-11-27): the org requires approval for all external contributors,
-  which takes effect on public repos. Private repos do not run fork pull request workflows at all.
+  which now takes effect: all eight repos are public (ADR-044). Check one with
+  `gh api repos/Axiumine/<repo>/actions/permissions/fork-pr-contributor-approval`.
 - **Publishing never goes through the proxy**: `qpanel-common`'s `package.json` pins
   `"publishConfig": { "access": "restricted", "registry": "https://registry.npmjs.org/" }`.
 

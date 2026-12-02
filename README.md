@@ -53,7 +53,7 @@ while the screen stays masked (ADR-035). A MongoDB instance with an SRV host sho
 
 The layout and stack follow the reference project `fullstack-marketplace-blueprint`: several git repos
 tracked as submodules of this parent, backend services split on tier × concern, one shared npm library,
-one migrations repo, one SPA. All repos are private, in the `Axiumine` GitHub org.
+one migrations repo, one SPA. All repos are public, in the `Axiumine` GitHub org ([ADR-044](./docs/adr/ADR-044-the-eight-repositories-are-public.md)).
 
 ```
 browser ──> nginx (443) ─────────┬─> /public-authorization                 4141  setup, login, confirm email

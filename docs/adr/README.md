@@ -49,3 +49,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [041](./ADR-041-the-tests-and-gates-may-take-a-missing-setting-from-infisical.md) | The tests and the gates take a setting from Infisical when no file or shell holds it | — | accepted |
 | [042](./ADR-042-a-form-saves-with-a-word-button.md) | A form saves with a button that says so, and closes with a cross at its head | — | accepted |
 | [043](./ADR-043-each-way-to-log-in-over-ssh-keeps-its-own-secrets.md) | Each way to log in over SSH keeps its own password, one-time secret and note | 14 | accepted |
+| [044](./ADR-044-the-eight-repositories-are-public.md) | The eight repositories are public, with LAN values replaced by placeholders | — | accepted |
