@@ -88,7 +88,7 @@ a failed upstream) hold the request line, query string included, and the client 
 body; it runs at `warn`, never lower, and is kept short by rotation.
 
 **6. LAN only, by `geo` and a `return 403`.** `conf.d/15-lan-only.conf` is the one list of who the LAN is (127.0.0.1, `::1`,
-192.168.100.0/24), and a server-level `if ($qpanel_lan = 0) { return 403; }` is in the `:80` and the `:443` server. A
+192.0.2.0/24), and a server-level `if ($qpanel_lan = 0) { return 403; }` is in the `:80` and the `:443` server. A
 catch-all server refuses any other name or address at the TLS handshake (`ssl_reject_handshake`) and closes `:80` with 444.
 TLS 1.2 and 1.3 only, session tickets off, HTTP/2.
 
@@ -121,7 +121,7 @@ line is deleted.
   - **The certificate source.** ADR-020 deferred it: a certificate for a LAN name, not one that needs the host to be
     reachable from the internet. `nginx/README.md` gives a private CA made with `openssl`, and ACME DNS-01 as the other
     way; neither is chosen here.
-  - **The real LAN range.** `192.168.100.0/24`, the databases' subnet, is assumed in `conf.d/15-lan-only.conf`; the
+  - **The real LAN range.** `192.0.2.0/24`, the databases' subnet, is assumed in `conf.d/15-lan-only.conf`; the
     workstation's own range, or the admin's single address, goes there.
-  - **The real `server_name`.** `qpanel.gio.lan` is a placeholder, in two places of `sites-available/qpanel.conf`, and the
+  - **The real `server_name`.** `qpanel.example.internal` is a placeholder, in two places of `sites-available/qpanel.conf`, and the
     same name goes in the certificate.

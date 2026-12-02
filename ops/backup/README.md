@@ -65,7 +65,7 @@ File: `QPANEL_BACKUP_ENV_FILE`, default `~/.config/qpanel/backup-<env>.env`.
 | `BACKUP_KEEP_WEEKLY` | weeks kept, default 8 |
 
 ```
-DATABASE_BACKUP_URL=postgresql://qpanel_prod_backup:<password>@postgres.gio.lan:5432/qpanel_prod?sslmode=disable
+DATABASE_BACKUP_URL=postgresql://qpanel_prod_backup:<password>@postgres.example.internal:5432/qpanel_prod?sslmode=disable
 BACKUP_DIR=/var/backups/qpanel
 BACKUP_AGE_RECIPIENTS=age1…
 ```

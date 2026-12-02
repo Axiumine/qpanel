@@ -34,7 +34,7 @@ SRC=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 NGINX=${NGINX_BIN:-nginx}
 HTTP_PORT=${NGINX_TEST_HTTP_PORT:-28080}
 HTTPS_PORT=${NGINX_TEST_HTTPS_PORT:-28443}
-HOST=qpanel.gio.lan
+HOST=qpanel.example.internal
 
 T=$(mktemp -d)
 CONF=$T/conf
@@ -940,7 +940,7 @@ else
 	tail -n 5 "$LOG/qpanel.access.log" | sed 's/^/        /'
 fi
 
-if grep -qE '^[0-9T:+-]+ 127\.0\.0\.1 qpanel\.gio\.lan "POST ' "$LOG/qpanel.access.log"; then
+if grep -qE '^[0-9T:+-]+ 127\.0\.0\.1 qpanel\.example\.internal "POST ' "$LOG/qpanel.access.log"; then
 	pass 'the access log line is time, client address, host, request, status'
 else
 	fail 'the access log line has an unexpected shape'

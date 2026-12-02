@@ -4,10 +4,10 @@
 
 ## Context
 
-The owner already runs PostgreSQL and Redis on the LAN, on hosts db1, db2 and db3 (192.168.100.201–203):
+The owner already runs PostgreSQL and Redis on the LAN, on hosts db1, db2 and db3 (192.0.2.201–203):
 
 - PostgreSQL is a Patroni cluster (`postgres_cluster`, PostgreSQL 18, synchronous replication), and
-  `postgres.gio.lan` follows the leader through etcd and DNS. `pg_hba` lives in Patroni's DCS config.
+  `postgres.example.internal` follows the leader through etcd and DNS. `pg_hba` lives in Patroni's DCS config.
 - Redis is a cluster of three masters on port 6379, shared with other projects, with ACLs per node.
 
 The blueprint runs its datastores in Docker for development.
@@ -25,7 +25,7 @@ Development and production use the owner's servers. Nothing runs in Docker on a 
 production, with two exceptions: CI's throwaway PostgreSQL and Redis containers (ADR-014), and the Qodana
 gate's `jetbrains/qodana-js` image in the local hooks (owner, 2026-11-27; ADR-011).
 
-- PostgreSQL: `postgres.gio.lan:5432`, password auth with SCRAM verifiers, no TLS (ADR-016). Roles,
+- PostgreSQL: `postgres.example.internal:5432`, password auth with SCRAM verifiers, no TLS (ADR-016). Roles,
   databases and schema come from `BEs/qpanel-db-setup/sql/bootstrap.sql -v env=<env>`.
 - Redis: the cluster, reached through `@axiumine/koa-utils`' client with `REDIS_IS_CLUSTER=1` and three root
   nodes. ACL users come from `BEs/qpanel-db-setup/redis/bootstrap-acl.sh <env>`, run against every node.

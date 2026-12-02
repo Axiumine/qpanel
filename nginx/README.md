@@ -61,7 +61,7 @@ sudo ln -sf /etc/nginx/sites-available/qpanel.conf /etc/nginx/sites-enabled/qpan
 
 Then, before the first start, the four things that are host-specific:
 
-1. **The name.** `server_name qpanel.gio.lan` appears twice in `sites-available/qpanel.conf`. Use the name the LAN's DNS
+1. **The name.** `server_name qpanel.example.internal` appears twice in `sites-available/qpanel.conf`. Use the name the LAN's DNS
    gives the host, and the same name in the certificate. A browser that asks for any other name, or for the bare address,
    is refused at the TLS handshake by the catch-all: that is the symptom of a wrong name.
 2. **The certificate**, at the two paths of `snippets/tls-certificate.conf` (see below).
@@ -104,8 +104,8 @@ A minimal private CA with `openssl` (run on a machine that is not this host, kee
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 \
   -subj '/CN=qPanel LAN CA' -keyout qpanel-ca.key -out qpanel-ca.crt
 openssl req -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
-  -subj '/CN=qpanel.gio.lan' -keyout qpanel.key -out qpanel.csr
-printf 'subjectAltName=DNS:qpanel.gio.lan\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n' > san.ext
+  -subj '/CN=qpanel.example.internal' -keyout qpanel.key -out qpanel.csr
+printf 'subjectAltName=DNS:qpanel.example.internal\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n' > san.ext
 openssl x509 -req -in qpanel.csr -CA qpanel-ca.crt -CAkey qpanel-ca.key -CAcreateserial \
   -days 397 -sha256 -extfile san.ext -out qpanel.crt
 ```
