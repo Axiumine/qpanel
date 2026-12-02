@@ -21,7 +21,7 @@ One tier, `admin`, plus the public surface needed to set it up and log in (ADR-0
 ```
 browser ── HTTPS ──► nginx :443 ─┬─► qpanel-admin (static build; Vite :3141 in dev)
                                  ├─► public-authorization :4141 ───────────────┐
-                                 ├─► admin-authenticated-authorization :4142 ──┼──► PostgreSQL (Patroni)
+                                 ├─► admin-authenticated-authorization :4142 ──┼──► PostgreSQL
                                  ├─► admin-authenticated-resource :4143 ───────┤
                                  └─► authenticated-logout :4144 ───────────────┴──► Redis (cluster)
 ```
@@ -44,13 +44,14 @@ the user `qpanel-deploy` and switched by a link; root runs [`ops/deploy/`](../op
 
 ## Datastores (ADR-002, ADR-005, ADR-015, ADR-016)
 
-The owner's servers, shared with other projects, on hosts db1, db2, db3 (192.168.100.201–203):
+The owner's servers, shared with other projects. Hosts and addresses belong to each environment's settings, not to this file:
 
-- **PostgreSQL 18**, Patroni cluster `postgres_cluster`, synchronous replication. Clients connect to
-  `postgres.gio.lan:5432`, which follows the leader through etcd and DNS. `pg_hba` lives in Patroni's DCS
-  config (`patronictl edit-config`), never in a hand-edited file. SCRAM passwords, `sslmode=disable`.
-- **Redis**, a cluster of three masters on port 6379, ACLs per node (saved to each node's aclfile). Services
-  connect through `@axiumine/koa-utils`' client: `REDIS_IS_CLUSTER=1`, `REDIS_DB1..3_HOST` / `_PORT`,
+- **PostgreSQL 18**, a Patroni cluster (synchronous replication; clients connect to one name, `<postgres-host>:5432`, which
+  follows the leader) or a plain single server. With Patroni, `pg_hba` lives in Patroni's DCS config
+  (`patronictl edit-config`), never in a hand-edited file; on a plain server it is the file `pg_hba.conf`. SCRAM
+  passwords, `sslmode=disable`.
+- **Redis**, a cluster (port 6379 unless set otherwise), ACLs per node (saved to each node's aclfile). Services
+  connect through `@axiumine/koa-utils`' client: `REDIS_IS_CLUSTER=1`, three root nodes `REDIS_DB1..3_HOST` / `_PORT`,
   `REDIS_USERNAME`, `REDIS_PASSWORD`, `REDIS_KEY`.
 
 | Environment | Where | PostgreSQL database / roles | Redis user and prefix |

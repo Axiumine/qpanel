@@ -119,12 +119,12 @@ qPanel stores production root passwords, so the bar is higher than for an ordina
 git clone --recurse-submodules git@github.com:Axiumine/qpanel.git qPanel
 cd qPanel
 ./scripts/bootstrap.sh                        # main in every submodule, git hooks armed in all 8 repos
-cp env.shared.example .env.shared             # this PC's values: Redis password, KEYGRIP_KEK, master key path, DATABASE_URL(_TEST)
+cp env.shared.example .env.shared             # your values: Redis password, KEYGRIP_KEK, master key path, DATABASE_URL(_TEST)
 cp envrc .envrc && direnv allow               # loads .env.shared into every shell under the root
 git submodule foreach 'cp -n env.example .env'   # then fill each repo's own keys
 # once per environment, as PostgreSQL superuser: roles, database, schema, privileges (dev and test here)
-psql "host=postgres.gio.lan port=5432 dbname=postgres user=postgres sslmode=disable" -v env=dev -f BEs/qpanel-db-setup/sql/bootstrap.sql
-psql "host=postgres.gio.lan port=5432 dbname=postgres user=postgres sslmode=disable" -v env=test -f BEs/qpanel-db-setup/sql/bootstrap.sql
+psql "host=<postgres-host> port=5432 dbname=postgres user=postgres sslmode=disable" -v env=dev -f BEs/qpanel-db-setup/sql/bootstrap.sql
+psql "host=<postgres-host> port=5432 dbname=postgres user=postgres sslmode=disable" -v env=test -f BEs/qpanel-db-setup/sql/bootstrap.sql
 # once per environment: its ACL user on every Redis Cluster node (qpanel_dev here)
 BEs/qpanel-db-setup/redis/bootstrap-acl.sh dev <admin-user> <host:port> [<host:port> ...]
 (cd BEs/qpanel-db-setup && yarn install && yarn key:mint && yarn migrate:up)   # key:mint writes the master key file
@@ -136,15 +136,15 @@ choose the admin email and password.
 
 ## Package registry
 
-`@thedoctorweb_agency/qpanel-common` is a private npmjs package. Installs on the LAN go through the Verdaccio proxy
-`http://yarnproxy.gio.lan:4873`. A release is published straight to npmjs by pushing its tag `v<version>`:
+`@thedoctorweb_agency/qpanel-common` is a private npmjs package. Installs on the LAN go through a Verdaccio proxy
+(`http://<proxy-host>:4873`). A release is published straight to npmjs by pushing its tag `v<version>`:
 `release.yml` publishes with npm trusted publishing, no token and no one-time code
 ([ADR-027](./docs/adr/ADR-027-releases-by-trusted-publishing.md)). No registry URL or token is ever committed.
 
 | Where | What it holds |
 |---|---|
 | repo `.yarnrc.yml` | `nodeLinker: node-modules`, `enableScripts: false`, `enableTelemetry: false` — nothing else |
-| `~/.yarnrc.yml` (each machine) | `npmRegistryServer: "http://yarnproxy.gio.lan:4873"`, `unsafeHttpWhitelist: [yarnproxy.gio.lan]` |
+| `~/.yarnrc.yml` (each machine) | `npmRegistryServer: "http://<proxy-host>:4873"`, `unsafeHttpWhitelist: [<proxy-host>]` |
 | Verdaccio config | npmjs uplink with a read-only npm token, so the proxy can fetch the private package |
 
 No npm token is stored on GitHub. CI runs on self-hosted runners on the owner's servers, the publish job of a
@@ -181,8 +181,8 @@ The Redis names are fixed by `@axiumine/koa-utils`, whose session middleware ope
 | `REDIS_IS_CLUSTER`, `REDIS_DB1..3_HOST`, `REDIS_DB1..3_PORT`, `REDIS_USERNAME`, `REDIS_PASSWORD`, `REDIS_KEY` | shared | all services, db-setup (Redis Cluster, ACL user `qpanel_<env>`, prefix `qpanel_<env>:`) |
 | `KEYGRIP_KEK` | shared | public-authorization, admin-authenticated-authorization, logout, db-setup |
 | `QPANEL_MASTER_KEY_PATH` | shared | resource service, db-setup |
-| `DATABASE_URL`, `DATABASE_URL_TEST` | shared | public-authorization, resource service (role `qpanel_<env>_app`; `_TEST`: `qpanel_test_app`, this PC only) |
-| `DATABASE_MIGRATOR_URL`, `DATABASE_MIGRATOR_URL_TEST` | db-setup `.env` only | migrations (role `qpanel_<env>_migrator`; `_TEST`: `qpanel_test_migrator`, this PC only) |
+| `DATABASE_URL`, `DATABASE_URL_TEST` | shared | public-authorization, resource service (role `qpanel_<env>_app`; `_TEST`: `qpanel_test_app`, a developer's machine only) |
+| `DATABASE_MIGRATOR_URL`, `DATABASE_MIGRATOR_URL_TEST` | db-setup `.env` only | migrations (role `qpanel_<env>_migrator`; `_TEST`: `qpanel_test_migrator`, a developer's machine only) |
 | `DATABASE_BACKUP_URL` | the backup host's settings file only | [`ops/backup/backup.sh`](./ops/backup/README.md) (role `qpanel_<env>_backup`, read-only) |
 | `SOCKETLABS_SERVER_ID`, `SOCKETLABS_SERVER_APIKEY`, `EMAIL_FROM`, `PLATFORM_NAME`, `APP_DOMAIN` | resource `.env` | email change mail |
 | `PORT`, `NODE_ENV`, `DSN`, `QODANA_TOKEN` | each repo | port, mode, Sentry, Qodana |
