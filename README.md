@@ -115,10 +115,33 @@ qPanel stores production root passwords, so the bar is higher than for an ordina
 
 ## Getting started
 
+### Clone
+
+qPanel is this parent repo plus seven submodules (the table above), so clone it with `--recurse-submodules`:
+
 ```bash
-git clone --recurse-submodules git@github.com:Axiumine/qpanel.git qPanel
+git clone --recurse-submodules https://github.com/Axiumine/qpanel.git qPanel
 cd qPanel
-./scripts/bootstrap.sh                        # main in every submodule, git hooks armed in all 8 repos
+./scripts/bootstrap.sh    # puts every submodule on `main` and arms the git hooks in all 8 repos
+```
+
+Cloned without the flag, or after a pull that moved a submodule's pointer, fetch the pinned commits with:
+
+```bash
+git submodule update --init --recursive
+```
+
+- **The protocol follows the parent.** `.gitmodules` holds relative URLs (`../qpanel-common.git`), so every submodule is fetched
+  the way you cloned the parent: over HTTPS above, over SSH if you clone `git@github.com:Axiumine/qpanel.git`.
+- **A submodule starts on a detached HEAD**, at the commit the parent pins. `bootstrap.sh` switches it to `main`; do that
+  before you commit anything in a submodule, or the commit is reachable from nothing.
+- **`core.hooksPath` is local git config**, so a fresh clone has every gate off until `bootstrap.sh` has run.
+- **`yarn install` in a service or in `qpanel-admin`** needs the private package `@thedoctorweb_agency/qpanel-common`:
+  see [Package registry](#package-registry).
+
+### Set up
+
+```bash
 cp env.shared.example .env.shared             # your values: Redis password, KEYGRIP_KEK, master key path, DATABASE_URL(_TEST)
 cp envrc .envrc && direnv allow               # loads .env.shared into every shell under the root
 git submodule foreach 'cp -n env.example .env'   # then fill each repo's own keys
