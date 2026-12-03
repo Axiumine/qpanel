@@ -45,7 +45,8 @@ Vitest 5, Stryker 10, ESLint 10 + Prettier.
 - **No Docker for development or production**: qPanel uses the PostgreSQL and Redis servers already deployed. Exceptions: CI service
   containers and the Qodana gate's image.
 - **Migrations are immutable**: never edit an applied one, add a new one.
-- **CI runs only on the owner's self-hosted runners** (`runs-on: [self-hosted, Linux, X64]`); one exception, `publish` of `release.yml`.
+- **CI runs only on the owner's self-hosted runners** (`runs-on: [self-hosted, Linux, X64]`); two exceptions on `ubuntu-24.04`:
+  `publish` of `release.yml` (ADR-027) and `analysis` of `scorecard.yml` (ADR-046). Never give a self-hosted runner a GitHub label.
 - ⚠️ **Everything is English**: identifiers, columns, GraphQL fields, UI text, routes, comments, fixtures. Italian terms get an English
   name plus a comment (`pec`, `sdiCode`, `taxCode`, `vatNumber`); it is `registrar`.
 - ⚠️ **Exactly one admin, no `role` field anywhere.** The `admin` table is a singleton.

@@ -1,5 +1,7 @@
 # qPanel
 
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Axiumine/qpanel/badge)](https://scorecard.dev/viewer/?uri=github.com/Axiumine/qpanel)
+
 Back office for a web agency. One admin keeps, in one place:
 
 - the agency's **clients**: company data, certified email (PEC), billing data, contact person, notes;
@@ -171,7 +173,7 @@ choose the admin email and password.
 | Verdaccio config | npmjs uplink with a read-only npm token, so the proxy can fetch the private package |
 
 No npm token is stored on GitHub. CI runs on self-hosted runners on the owner's servers, the publish job of a
-release excepted. They do not use
+release and the OpenSSF Scorecard job excepted. They do not use
 the LAN: they install straight from npmjs with a read-only token kept on the runner host, and start their test
 PostgreSQL and Redis as Docker service containers. The same quality gates also run in the local git hooks.
 
@@ -212,7 +214,17 @@ The Redis names are fixed by `@axiumine/koa-utils`, whose session middleware ope
 | `SEED_DEMO` | db-setup `.env` | demo data |
 | `VITE_GRAPHQL_ENDPOINT_*`, `VITE_SENTRY_*` | SPA `.env` | SPA (public: compiled into the bundle) |
 
+## Contributing and support
+
+Questions, bug reports and enhancement requests go to the [issue tracker](https://github.com/Axiumine/qpanel/issues).
+How to propose a change, and what a change must meet, is in [`CONTRIBUTING.md`](./CONTRIBUTING.md).
+
+## Security
+
+Report a vulnerability in private, as [`SECURITY.md`](./SECURITY.md) says. How qPanel protects what it stores:
+[`docs/security.md`](./docs/security.md).
+
 ## License
 
-`qpanel-common` and `qpanel-db-setup` are AGPL-3.0-or-later ([ADR-018](./docs/adr/ADR-018-qpanel-common-licensed-agpl-3-or-later.md) for `qpanel-common`), as is
-`@axiumine/koa-utils`, which the services use. The other repositories declare no license; all of them are private.
+All eight repositories are AGPL-3.0-or-later ([ADR-047](./docs/adr/ADR-047-every-repository-is-agpl-3-or-later.md)), as is
+`@axiumine/koa-utils`, which the services use. The full text is in [`LICENSE`](./LICENSE).

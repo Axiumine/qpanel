@@ -50,3 +50,5 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [042](./ADR-042-a-form-saves-with-a-word-button.md) | A form saves with a button that says so, and closes with a cross at its head | — | accepted |
 | [043](./ADR-043-each-way-to-log-in-over-ssh-keeps-its-own-secrets.md) | Each way to log in over SSH keeps its own password, one-time secret and note | 14 | accepted |
 | [044](./ADR-044-the-eight-repositories-are-public.md) | The eight repositories are public, with LAN values replaced by placeholders | — | accepted |
+| [046](./ADR-046-scorecard-publishes-from-a-github-hosted-runner.md) | OpenSSF Scorecard publishes from a GitHub-hosted runner; `main` is protected; reports are private | — | accepted |
+| [047](./ADR-047-every-repository-is-agpl-3-or-later.md) | Every repository is licensed AGPL-3.0-or-later | — | accepted |

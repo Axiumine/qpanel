@@ -6,9 +6,12 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
 - ⚠️ **CI runs only on the owner's self-hosted runners, never on GitHub-hosted ones** (owner,
   2026-11-25). Every job declares `runs-on: [self-hosted, Linux, X64]` — never `ubuntu-latest` or any
   other GitHub-hosted image.
-  **One exception** (owner, 2026-11-28, ADR-027): the job `publish` of `release.yml` in `qpanel-common` and
-  `qpanel-db-setup` runs on `ubuntu-24.04`, because npm trusted publishing accepts no self-hosted runner. It checks out
-  nothing, installs nothing and holds no secret. Any other GitHub-hosted job needs a new decision.
+  **Two exceptions**, both on `ubuntu-24.04`. (1) Owner, 2026-11-28, ADR-027: the job `publish` of `release.yml` in
+  `qpanel-common` and `qpanel-db-setup`, because npm trusted publishing accepts no self-hosted runner. It checks out
+  nothing, installs nothing and holds no secret. (2) Owner, 2026-12-03, ADR-046: the job `analysis` of `scorecard.yml`
+  in all eight repositories, because `api.scorecard.dev` accepts no other runner. It reads public code, has no `run:`
+  step and no secret of the owner's. Any other GitHub-hosted job needs a new decision. ⚠️ Never give a self-hosted
+  runner a GitHub-hosted label: it would take these jobs.
 - **Runners never use the LAN** (owner, 2026-11-25): no proxy, no LAN database. They install straight
   from npmjs. The read-only npm token (granular, read-only, `@thedoctorweb_agency`) lives **on each
   runner host**, in the runner user's home Yarn config (`npmScopes.thedoctorweb_agency`) — not on GitHub.
@@ -41,6 +44,14 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
 - **CodeQL and OpenSSF Scorecard** (`codeql.yml`, `scorecard.yml`) skip every job while a repo is
   private (`if: !github.event.repository.private`). The org is on GitHub's free plan, which refuses code
   scanning on private repos. There is no Scorecard floor in pre-push (owner, 2026-11-27).
+- **Scorecard publishes** to `api.scorecard.dev` on every push to `main` and weekly (ADR-046), and a refused publish
+  fails the run. The API checks the shape of the workflow: no `env`, `defaults`, `container`, `services` or `run:` in
+  that job, and only the actions it approves. Its `Fuzzing` check sees fast-check only in `*.ts` / `*.tsx` files, so the
+  property tests of a package are `test/property/*.property.test.ts`, kept out of the mutation run.
+- **Repository settings** (ADR-046), on all eight: the ruleset `main-protection` (no deletion, no non-fast-forward
+  push, no bypass) and private vulnerability reporting.
+- **OpenSSF Best Practices** (`bestpractices.dev`): the project is registered on the root repository, and
+  `.bestpractices.json` there proposes its answers. Change an answer in that file when the fact behind it changes.
 - **Dependabot is on** (owner, 2026-11-27). It covers GitHub Actions and the public npm packages, the
   owner approves its pull requests, and every consumer ignores `@thedoctorweb_agency/qpanel-common`. Its jobs run on the
   self-hosted runners too:
