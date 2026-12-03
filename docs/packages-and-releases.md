@@ -21,3 +21,6 @@ How packages are installed and how `qpanel-common` and `qpanel-db-setup` are rel
   `npm publish` or `npm stage publish` by hand.
 - ⚠️ **No npm token on GitHub, ever** — no Actions secret, no Dependabot secret (owner, 2026-11-25).
 
+- **Patched tooling is forced with `resolutions` (2026-12-03)**: `tar` (under `node-gyp`), `qs` (under `typed-rest-client`) and
+  `minimatch` (under Stryker, and under `graphql-config` in `qpanel-admin`) are held on affected versions by their parents'
+  ranges. All are development tooling. Remove a resolution once the parent's own range admits a patched version.
