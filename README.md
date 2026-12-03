@@ -1,6 +1,7 @@
 # qPanel
 
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Axiumine/qpanel/badge)](https://scorecard.dev/viewer/?uri=github.com/Axiumine/qpanel)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17444/badge)](https://www.bestpractices.dev/projects/17444)
 
 Back office for a web agency. One admin keeps, in one place:
 
