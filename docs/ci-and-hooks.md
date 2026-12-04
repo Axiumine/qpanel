@@ -13,8 +13,9 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
   step and no secret of the owner's. Any other GitHub-hosted job needs a new decision. ⚠️ Never give a self-hosted
   runner a GitHub-hosted label: it would take these jobs.
 - **Runners never use the LAN** (owner, 2026-11-25): no proxy, no LAN database. They install straight
-  from npmjs. The read-only npm token (granular, read-only, `@thedoctorweb_agency`) lives **on each
-  runner host**, in the runner user's home Yarn config (`npmScopes.thedoctorweb_agency`) — not on GitHub.
+  from npmjs. The read-only npm token (granular, read-only, `@thedoctorweb_agency`, for the private
+  `qpanel-db-setup`) lives **on each runner host**, in the runner user's home Yarn config (`npmScopes.thedoctorweb_agency`) — not
+  on GitHub.
 - **Test databases in CI are Docker service containers** (`services:` with PostgreSQL and Redis images
   pinned by digest), started per job and thrown away. Redis runs there **as a cluster** too, so a missing
   hash tag fails in CI with `CROSSSLOT` instead of in production. CI runs `sql/bootstrap.sql` with
@@ -53,7 +54,7 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
 - **OpenSSF Best Practices** (`bestpractices.dev`): the project is registered on the root repository, and
   `.bestpractices.json` there proposes its answers. Change an answer in that file when the fact behind it changes.
 - **Dependabot is on** (owner, 2026-11-27). It covers GitHub Actions and the public npm packages, the
-  owner approves its pull requests, and every consumer ignores `@thedoctorweb_agency/qpanel-common`. Its jobs run on the
+  owner approves its pull requests, and every consumer ignores `@axiumine/qpanel-common` (its range moves by hand). Its jobs run on the
   self-hosted runners too:
   - Every runner carries the `dependabot` label.
   - Every repo's Dependabot runner setting is `labeled` / `dependabot` (2026-11-27). A new repo needs the

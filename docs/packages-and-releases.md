@@ -1,6 +1,6 @@
 # Packages, registry and releases
 
-How packages are installed and how `qpanel-common` and `qpanel-db-setup` are released. Moved from the root `CLAUDE.md`; read it before you install or bump a package, change a registry setting, or release a package. Why: ADR-013, ADR-022, ADR-027.
+How packages are installed and how `qpanel-common` and `qpanel-db-setup` are released. Moved from the root `CLAUDE.md`; read it before you install or bump a package, change a registry setting, or release a package. Why: ADR-013, ADR-022, ADR-027, ADR-045.
 
 
 - **Each repo commits a `.yarnrc.yml` with exactly three settings**: `nodeLinker: node-modules`,
@@ -12,7 +12,8 @@ How packages are installed and how `qpanel-common` and `qpanel-db-setup` are rel
   records no registry URL, so the proxy never reaches git.
 - **npm credentials live only in the owner's home rc files** (`~/.yarnrc.yml`, `~/.npmrc`; owner-managed —
   never read, print or create them) and in the proxy's own config — never in a repo, `env.example` template or `.env`:
-  - the **proxy** holds a read-only npm token for its npmjs uplink, so it can fetch `@thedoctorweb_agency/qpanel-*`;
+  - the **proxy** holds a read-only npm token for its npmjs uplink, so it can fetch `@thedoctorweb_agency/qpanel-db-setup`
+    (`@axiumine/qpanel-common` is public and needs no token, ADR-045);
   - no publish token is needed on any machine (releases: next bullet). **Yarn 4 never reads any
     `.npmrc`**, and no repo ever has one.
 - ⚠️ **Releases are published from a tag with npm trusted publishing (ADR-027, owner, 2026-11-28)**: bump, changelog,

@@ -31,7 +31,7 @@ Vitest 5, Stryker 10, ESLint 10 + Prettier.
   branch. No pull requests of our own; the owner approves Dependabot's and outside contributors'.
 - **One logical change = N+1 commits**: one per affected sub-repo, plus one in the parent bumping the pointers. Land dependencies
   first, say which repos you touched. ⚠️ `git submodule update` leaves a detached HEAD: `git submodule foreach 'git switch main'` first.
-- ⚠️ **`qpanel-common` reaches a consumer only by being published** (private npm package). Never `yarn link`, `file:`, `portal:`,
+- ⚠️ **`qpanel-common` reaches a consumer only by being published** (public npm package `@axiumine/qpanel-common`, ADR-045). Never `yarn link`, `file:`, `portal:`,
   `cp` or `rsync` a build into a consumer's `node_modules`. No npm token on GitHub, ever.
 - **Never lower a coverage or mutation threshold and never remove a gate.** Target: 100% coverage on all four metrics, mutation
   score 100. Never start `yarn test:mutation` or `stryker` by hand: `pre-push` and CI are its callers.

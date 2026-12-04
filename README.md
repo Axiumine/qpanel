@@ -139,8 +139,8 @@ git submodule update --init --recursive
 - **A submodule starts on a detached HEAD**, at the commit the parent pins. `bootstrap.sh` switches it to `main`; do that
   before you commit anything in a submodule, or the commit is reachable from nothing.
 - **`core.hooksPath` is local git config**, so a fresh clone has every gate off until `bootstrap.sh` has run.
-- **`yarn install` in a service or in `qpanel-admin`** needs the private package `@thedoctorweb_agency/qpanel-common`:
-  see [Package registry](#package-registry).
+- **`yarn install` in a service or in `qpanel-admin`** needs `@axiumine/qpanel-common` (public), and a service with
+  tests against the schema also the private `@thedoctorweb_agency/qpanel-db-setup`: see [Package registry](#package-registry).
 
 ### Set up
 
@@ -162,7 +162,8 @@ choose the admin email and password.
 
 ## Package registry
 
-`@thedoctorweb_agency/qpanel-common` is a private npmjs package. Installs on the LAN go through a Verdaccio proxy
+`@axiumine/qpanel-common` is a public npmjs package ([ADR-045](./docs/adr/ADR-045-qpanel-common-is-a-public-package.md));
+`@thedoctorweb_agency/qpanel-db-setup` is private. Installs on the LAN go through a Verdaccio proxy
 (`http://<proxy-host>:4873`). A release is published straight to npmjs by pushing its tag `v<version>`:
 `release.yml` publishes with npm trusted publishing, no token and no one-time code
 ([ADR-027](./docs/adr/ADR-027-releases-by-trusted-publishing.md)). No registry URL or token is ever committed.
@@ -171,7 +172,7 @@ choose the admin email and password.
 |---|---|
 | repo `.yarnrc.yml` | `nodeLinker: node-modules`, `enableScripts: false`, `enableTelemetry: false` — nothing else |
 | `~/.yarnrc.yml` (each machine) | `npmRegistryServer: "http://<proxy-host>:4873"`, `unsafeHttpWhitelist: [<proxy-host>]` |
-| Verdaccio config | npmjs uplink with a read-only npm token, so the proxy can fetch the private package |
+| Verdaccio config | npmjs uplink with a read-only npm token, so the proxy can fetch the private `qpanel-db-setup` |
 
 No npm token is stored on GitHub. CI runs on self-hosted runners on the owner's servers, the publish job of a
 release and the OpenSSF Scorecard job excepted. They do not use

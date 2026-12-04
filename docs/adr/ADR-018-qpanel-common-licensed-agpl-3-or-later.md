@@ -42,3 +42,7 @@ the repo has a `LICENSE` file with the unmodified text of the GNU Affero General
 `package.json` `license` is `AGPL-3.0-or-later`; `LICENSE` exists and starts with "GNU AFFERO GENERAL PUBLIC
 LICENSE Version 3"; the contract suite (`test/contract/exports.test.mts`) fails on either; `qodana.yaml`'s
 `licenseRules` keys on the same identifier, so its license audit judges the dependencies against it.
+
+## Notes
+
+- 2026-12-03: the package is public, as `@axiumine/qpanel-common` (ADR-045). The licence is unchanged.

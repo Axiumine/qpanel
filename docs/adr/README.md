@@ -18,7 +18,7 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [010](./ADR-010-connection-strings-built-in-the-browser.md) | Connection strings and create scripts built in the browser | D10 | accepted |
 | [011](./ADR-011-blueprint-quality-gates.md) | The blueprint's quality gates, in hooks and in CI | D11 | accepted; documentation-only changes: superseded by 032 |
 | [012](./ADR-012-a-service-is-a-name-and-an-optional-port.md) | A service is a name, an optional port and notes | D12 | accepted, billing fields added by 019, server and address by 038 |
-| [013](./ADR-013-qpanel-common-is-a-private-npm-package.md) | `qpanel-common` is a private npmjs package, published by staged approval | D13 | accepted; how a release is published: superseded by 027 |
+| [013](./ADR-013-qpanel-common-is-a-private-npm-package.md) | `qpanel-common` is a private npmjs package, published by staged approval | D13 | accepted; how a release is published: superseded by 027; name and visibility: by 045 |
 | [014](./ADR-014-ci-on-self-hosted-runners-only.md) | CI runs only on the owner's self-hosted runners | D14 | accepted; one publish job: superseded by 027 |
 | [015](./ADR-015-one-name-per-environment.md) | Every database, role and Redis user carries its environment | — | accepted |
 | [016](./ADR-016-no-tls-to-the-datastores.md) | No TLS between the services and the datastores | — | accepted |
@@ -50,5 +50,6 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [042](./ADR-042-a-form-saves-with-a-word-button.md) | A form saves with a button that says so, and closes with a cross at its head | — | accepted |
 | [043](./ADR-043-each-way-to-log-in-over-ssh-keeps-its-own-secrets.md) | Each way to log in over SSH keeps its own password, one-time secret and note | 14 | accepted |
 | [044](./ADR-044-the-eight-repositories-are-public.md) | The eight repositories are public, with LAN values replaced by placeholders | — | accepted |
+| [045](./ADR-045-qpanel-common-is-a-public-package.md) | `qpanel-common` is the public package `@axiumine/qpanel-common` | — | accepted |
 | [046](./ADR-046-scorecard-publishes-from-a-github-hosted-runner.md) | OpenSSF Scorecard publishes from a GitHub-hosted runner; `main` is protected; reports are private | — | accepted |
 | [047](./ADR-047-every-repository-is-agpl-3-or-later.md) | Every repository is licensed AGPL-3.0-or-later | — | accepted |

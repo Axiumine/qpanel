@@ -87,7 +87,7 @@ sudo install -d -o qpanel -g qpanel -m 700 /etc/qpanel/keys/prod /var/backups/qp
 | What | How |
 |---|---|
 | a `gh` login (the repos are public, so the token needs no scope to read them) | `sudo -u qpanel-deploy -H gh auth login --insecure-storage`. `preflight.sh` still wants its `hosts.yml`, and the login lifts GitHub's anonymous rate limit. Were the repos private again, the token would need read access to this repo and its submodules |
-| read access to the private npm packages | `/var/lib/qpanel-deploy/.yarnrc.yml`, owned by `qpanel-deploy`, mode 600: the **read-only** `@thedoctorweb_agency` token (and, if the host installs through the LAN proxy, its registry settings) |
+| read access to the private npm package `qpanel-db-setup` | `/var/lib/qpanel-deploy/.yarnrc.yml`, owned by `qpanel-deploy`, mode 600: the **read-only** `@thedoctorweb_agency` token (and, if the host installs through the LAN proxy, its registry settings) |
 
 Never the publish token. `preflight.sh` checks that both files exist and are private; nothing reads them but `gh` and Yarn.
 

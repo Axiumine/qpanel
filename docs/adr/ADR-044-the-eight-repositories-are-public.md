@@ -45,3 +45,4 @@ A new repository of the project gets the same setting the moment it becomes publ
 ## Notes
 
 - 2026-12-02: made public, in the order common, db-setup, the four services, the SPA, the root.
+- 2026-12-03: `qpanel-common`'s npm package is public too, as `@axiumine/qpanel-common` (ADR-045). `qpanel-db-setup`'s stays private.
