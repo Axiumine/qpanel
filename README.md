@@ -140,7 +140,7 @@ git submodule update --init --recursive
   before you commit anything in a submodule, or the commit is reachable from nothing.
 - **`core.hooksPath` is local git config**, so a fresh clone has every gate off until `bootstrap.sh` has run.
 - **`yarn install` in a service or in `qpanel-admin`** needs `@axiumine/qpanel-common` (public), and a service with
-  tests against the schema also the private `@thedoctorweb_agency/qpanel-db-setup`: see [Package registry](#package-registry).
+  tests against the schema also `@axiumine/qpanel-db-setup` (public too): see [Package registry](#package-registry).
 
 ### Set up
 
@@ -162,8 +162,8 @@ choose the admin email and password.
 
 ## Package registry
 
-`@axiumine/qpanel-common` is a public npmjs package ([ADR-045](./docs/adr/ADR-045-qpanel-common-is-a-public-package.md));
-`@thedoctorweb_agency/qpanel-db-setup` is private. Installs on the LAN go through a Verdaccio proxy
+`@axiumine/qpanel-common` and `@axiumine/qpanel-db-setup` are public npmjs packages
+([ADR-045](./docs/adr/ADR-045-qpanel-common-is-a-public-package.md), [ADR-048](./docs/adr/ADR-048-qpanel-db-setup-is-a-public-package.md)). Installs on the LAN go through a Verdaccio proxy
 (`http://<proxy-host>:4873`). A release is published straight to npmjs by pushing its tag `v<version>`:
 `release.yml` publishes with npm trusted publishing, no token and no one-time code
 ([ADR-027](./docs/adr/ADR-027-releases-by-trusted-publishing.md)). No registry URL or token is ever committed.
@@ -172,11 +172,11 @@ choose the admin email and password.
 |---|---|
 | repo `.yarnrc.yml` | `nodeLinker: node-modules`, `enableScripts: false`, `enableTelemetry: false` — nothing else |
 | `~/.yarnrc.yml` (each machine) | `npmRegistryServer: "http://<proxy-host>:4873"`, `unsafeHttpWhitelist: [<proxy-host>]` |
-| Verdaccio config | npmjs uplink with a read-only npm token, so the proxy can fetch the private `qpanel-db-setup` |
+| Verdaccio config | npmjs uplink, no token: both packages are public |
 
 No npm token is stored on GitHub. CI runs on self-hosted runners on the owner's servers, the publish job of a
 release and the OpenSSF Scorecard job excepted. They do not use
-the LAN: they install straight from npmjs with a read-only token kept on the runner host, and start their test
+the LAN: they install straight from npmjs, with no token, and start their test
 PostgreSQL and Redis as Docker service containers. The same quality gates also run in the local git hooks.
 
 A change to documentation only (a root `*.md` or a `docs/**/*.md`, added or edited) skips the slow gates in a

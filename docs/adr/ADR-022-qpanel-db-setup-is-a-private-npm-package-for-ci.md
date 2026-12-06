@@ -1,6 +1,6 @@
 # ADR-022 — `qpanel-db-setup` is a private npm package, so CI builds the real schema
 
-**Status:** accepted · **Date:** 2026-11-28 · **Deciders:** Claude, under the owner's standing instruction to decide defaults · **Plan:** D13, D14 · **Supersedes:** — · **Superseded by:** —
+**Status:** accepted · **Date:** 2026-11-28 · **Deciders:** Claude, under the owner's standing instruction to decide defaults · **Plan:** D13, D14 · **Supersedes:** — · **Superseded by:** ADR-048 (the package's name and visibility)
 
 ## Context
 

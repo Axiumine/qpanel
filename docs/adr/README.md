@@ -27,7 +27,7 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [019](./ADR-019-eur-only-and-billing-fields-on-domains-and-services.md) | EUR only, and a price, payment terms and invoice frequency on domains and services | — | accepted |
 | [020](./ADR-020-qpanel-runs-on-the-lan-only.md) | qPanel runs on the LAN only, never exposed to the internet | — | accepted |
 | [021](./ADR-021-releases-approved-by-a-release-bot.md) | Releases are staged and approved by a release bot | D13 | superseded by 027 |
-| [022](./ADR-022-qpanel-db-setup-is-a-private-npm-package-for-ci.md) | `qpanel-db-setup` is a private npm package, so CI builds the real schema | D13, D14 | accepted |
+| [022](./ADR-022-qpanel-db-setup-is-a-private-npm-package-for-ci.md) | `qpanel-db-setup` is a private npm package, so CI builds the real schema | D13, D14 | accepted; name and visibility: superseded by 048 |
 | [023](./ADR-023-nginx-edge.md) | The nginx edge: one origin, exact locations, a limit per endpoint, a strict CSP, the LAN only | — | accepted |
 | [024](./ADR-024-encrypted-backups-and-a-restore-drill.md) | Encrypted database dumps, a separate master-key backup, and a restore drill | — | accepted; the dump's role: superseded by 030 |
 | [025](./ADR-025-one-host-deploys-with-systemd.md) | One host per environment: tagged releases, systemd units, scripted deploys and key rotations | — | accepted |
@@ -53,3 +53,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [045](./ADR-045-qpanel-common-is-a-public-package.md) | `qpanel-common` is the public package `@axiumine/qpanel-common` | — | accepted |
 | [046](./ADR-046-scorecard-publishes-from-a-github-hosted-runner.md) | OpenSSF Scorecard publishes from a GitHub-hosted runner; `main` is protected; reports are private | — | accepted |
 | [047](./ADR-047-every-repository-is-agpl-3-or-later.md) | Every repository is licensed AGPL-3.0-or-later | — | accepted |
+| [048](./ADR-048-qpanel-db-setup-is-a-public-package.md) | `qpanel-db-setup` is the public package `@axiumine/qpanel-db-setup` | — | accepted |

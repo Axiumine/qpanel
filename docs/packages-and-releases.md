@@ -1,6 +1,6 @@
 # Packages, registry and releases
 
-How packages are installed and how `qpanel-common` and `qpanel-db-setup` are released. Moved from the root `CLAUDE.md`; read it before you install or bump a package, change a registry setting, or release a package. Why: ADR-013, ADR-022, ADR-027, ADR-045.
+How packages are installed and how `qpanel-common` and `qpanel-db-setup` are released. Moved from the root `CLAUDE.md`; read it before you install or bump a package, change a registry setting, or release a package. Why: ADR-013, ADR-022, ADR-027, ADR-045, ADR-048.
 
 
 - **Each repo commits a `.yarnrc.yml` with exactly three settings**: `nodeLinker: node-modules`,
@@ -12,14 +12,15 @@ How packages are installed and how `qpanel-common` and `qpanel-db-setup` are rel
   records no registry URL, so the proxy never reaches git.
 - **npm credentials live only in the owner's home rc files** (`~/.yarnrc.yml`, `~/.npmrc`; owner-managed —
   never read, print or create them) and in the proxy's own config — never in a repo, `env.example` template or `.env`:
-  - the **proxy** holds a read-only npm token for its npmjs uplink, so it can fetch `@thedoctorweb_agency/qpanel-db-setup`
-    (`@axiumine/qpanel-common` is public and needs no token, ADR-045);
+  - the **proxy** needs no token for its npmjs uplink: `@axiumine/qpanel-common` and `@axiumine/qpanel-db-setup` are public
+    (ADR-045, ADR-048); an old read-only `@thedoctorweb_agency` token can be dropped from it;
   - no publish token is needed on any machine (releases: next bullet). **Yarn 4 never reads any
     `.npmrc`**, and no repo ever has one.
 - ⚠️ **Releases are published from a tag with npm trusted publishing (ADR-027, owner, 2026-11-28)**: bump, changelog,
   merge, push `main`, then push the tag `v<version>`. `release.yml` in that repo runs the gates, packs on a self-hosted
   runner and publishes from one GitHub-hosted job with the workflow's identity: no token, no one-time code. Never
-  `npm publish` or `npm stage publish` by hand.
+  `npm publish` or `npm stage publish` by hand, except the one staged first publish of a new package name, which npm needs before it
+  takes a trusted publisher (ADR-045, ADR-048).
 - ⚠️ **No npm token on GitHub, ever** — no Actions secret, no Dependabot secret (owner, 2026-11-25).
 
 - **Patched tooling is forced with `resolutions` (2026-12-03)**: `tar` (under `node-gyp`), `qs` (under `typed-rest-client`) and

@@ -42,3 +42,7 @@ stay on npmjs and are not used.
 
 `package.json` of `qpanel-common` names `@axiumine/qpanel-common` with `"access": "public"`, and its contract suite fails otherwise.
 No `package.json` and no import of a source file names `@thedoctorweb_agency/qpanel-common`.
+
+## Notes
+
+- 2026-12-06: the "Revisit when" condition is met: ADR-048 makes `qpanel-db-setup` public too.

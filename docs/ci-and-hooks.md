@@ -13,9 +13,8 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
   step and no secret of the owner's. Any other GitHub-hosted job needs a new decision. ⚠️ Never give a self-hosted
   runner a GitHub-hosted label: it would take these jobs.
 - **Runners never use the LAN** (owner, 2026-11-25): no proxy, no LAN database. They install straight
-  from npmjs. The read-only npm token (granular, read-only, `@thedoctorweb_agency`, for the private
-  `qpanel-db-setup`) lives **on each runner host**, in the runner user's home Yarn config (`npmScopes.thedoctorweb_agency`) — not
-  on GitHub.
+  from npmjs, with no token: `@axiumine/qpanel-common` and `@axiumine/qpanel-db-setup` are public (ADR-045, ADR-048). A runner host
+  that still has a read-only `@thedoctorweb_agency` token in its home Yarn config can drop it.
 - **Test databases in CI are Docker service containers** (`services:` with PostgreSQL and Redis images
   pinned by digest), started per job and thrown away. Redis runs there **as a cluster** too, so a missing
   hash tag fails in CI with `CROSSSLOT` instead of in production. CI runs `sql/bootstrap.sql` with
