@@ -11,7 +11,7 @@ commit per sub-repo and nothing more. Layout, stack and rules are copied from th
 | Repo | Kind | Port | Concern |
 |---|---|---|---|
 | `BEs/qpanel-common` | npm lib | — | DB types, encryption, session and rate-limit helpers, connection-string builders |
-| `BEs/qpanel-db-setup` | migrations, private npm package | — | PostgreSQL schema, migrations, seed, maintenance CLIs |
+| `BEs/qpanel-db-setup` | migrations, public npm package | — | PostgreSQL schema, migrations, seed, maintenance CLIs |
 | `BEs/qpanel-public-authorization` | Koa + GraphQL | 4141 | first-run setup, login, email-change confirmation |
 | `BEs/qpanel-admin-authenticated-authorization` | Koa + GraphQL | 4142 | refresh token lifecycle only |
 | `BEs/qpanel-admin-authenticated-resource` | Koa + GraphQL | 4143 | every domain query and mutation, secret reveal, stats |
