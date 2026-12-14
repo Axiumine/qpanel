@@ -12,7 +12,7 @@
 | Master key (KEK) | file at `QPANEL_MASTER_KEY_PATH`, on the service host | file mode 0600; backed up apart from the database (ADR-024); never in git, env files or logs |
 | Database backups | the backup host, plus an offsite copy | `age` to public recipients; no private key on that host (ADR-024) |
 | Admin password | `admin.password_hash` | bcrypt, 14 rounds |
-| Sessions | Redis | opaque tokens, stored as digests; TTLs; logout deletes them |
+| Sessions | Redis | opaque tokens, stored as digests; TTLs; logout deletes them; every hash is sealed with an HMAC whose key (derived from `KEYGRIP_KEK`) is not in Redis (ADR-050) |
 | Cookie-signing keys | Redis, wrapped by `KEYGRIP_KEK` | the wrapping key lives in `.env.shared` |
 | Client data (names, addresses, VAT numbers, emails) | PostgreSQL, in clear | role separation, LAN only (ADR-016, ADR-020) |
 | Audit trail | `audit_event` | the app role cannot update or delete it |
@@ -44,7 +44,9 @@
 - One admin, no roles. First run needs the setup token printed at boot.
 - Master key rotation: `master-key add-version`, restart the services, `master-key rewrap` (audited as `master_key_rewrapped`),
   `master-key retire <old>` once no secret uses it (`qpanel-db-setup` README). `add-version` assumes one operator at a time.
-- Login rate-limited per IP (20 per 15 minutes) and per email (50 per hour), owner 2026-11-27; failed logins are audited.
+- Login rate-limited (ADR-049, which replaces the owner's 2026-11-27 numbers): 20 attempts per 15 minutes per client network
+  (an IPv6 address counts as its /64); 10 **failed** logins an hour per email and network together; 300 failed logins an hour
+  per email from every network. One host that knows the admin's email can lock out only itself. Failed logins are audited.
   Every limit lives in `RATE_LIMITS` (`qpanel-common/src/session/rateLimit.mts`).
 - Keygrip key rotation takes effect after every service restarts (owner, 2026-11-27); rotation without restarts is a todo.
 - Email change: current password, then a link to the new address (token stored as SHA-256, 24 h), then
@@ -93,6 +95,9 @@
 - Services to PostgreSQL and Redis: no TLS, on the owner's LAN. PostgreSQL authenticates with SCRAM, so no
   password crosses the wire; secrets cross it only as ciphertext. Client data and the Redis `AUTH` password
   cross it in clear. This is accepted only while every datastore and service stays on that LAN, which ADR-020 makes a rule.
+  Whoever takes the Redis password can delete qPanel's keys (an outage: the admin logs in again) but cannot write a session:
+  every session hash is sealed, and one made by hand is refused (ADR-050). The ADR-016 text that says "read or delete" is
+  corrected by it.
 
 ## Datastore isolation (ADR-015)
 

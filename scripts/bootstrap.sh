@@ -11,8 +11,10 @@
 # submodule — starts a fresh checkout with **every gate off and nothing saying so**: the secret
 # guard, the coverage and mutation thresholds, the whole apparatus.
 #
-# A package repo heals itself once it has a `package.json`: its `"postinstall"` script re-runs the
-# `git config` line on a fresh or changed `yarn install`. This parent workspace never will, by
+# A package repo that is not published heals itself once it has a `package.json`: its `"postinstall"` script re-runs the
+# `git config` line on a fresh or changed `yarn install`. The two published packages (`qpanel-common`, and `qpanel-db-setup`
+# once it follows) carry no install script, because a public package must not run anything when it is installed: this
+# script, or `yarn hooks:install`, arms them. This parent workspace never will, by
 # decision — it has no `package.json`, and a JavaScript toolchain invented to host one line of git
 # config would be the appearance of a gate — and until a package repo is scaffolded it has nothing
 # to install either. For those the line is typed by hand, which is what this script exists to stop

@@ -54,3 +54,5 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [046](./ADR-046-scorecard-publishes-from-a-github-hosted-runner.md) | OpenSSF Scorecard publishes from a GitHub-hosted runner; `main` is protected; reports are private | — | accepted |
 | [047](./ADR-047-every-repository-is-agpl-3-or-later.md) | Every repository is licensed AGPL-3.0-or-later | — | accepted |
 | [048](./ADR-048-qpanel-db-setup-is-a-public-package.md) | `qpanel-db-setup` is the public package `@axiumine/qpanel-db-setup` | — | accepted |
+| [049](./ADR-049-login-limits-count-failures-per-email-and-network.md) | Login limits count failures, per email and network, with a slow ceiling per email | — | accepted |
+| [050](./ADR-050-sessions-are-sealed-with-a-key-that-is-not-in-redis.md) | Sessions are sealed with a key that is not in Redis | — | accepted |
