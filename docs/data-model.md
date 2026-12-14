@@ -88,6 +88,11 @@ Audit actions so far (`audit_event.action`, free text; a new one is added here w
 | `email_change_requested` | `requestEmailChange` (admin-authenticated-resource), written before the token is issued and the mails sent | `admin` / `1` | `{ newEmail }` |
 | `email_change_refused` | `requestEmailChange` (admin-authenticated-resource), wrong current password | `admin` / `1` | `{ reason: 'wrong_password' }` |
 | `email_changed` | `confirmEmailChange` (public-authorization), in the transaction that updates the address; every session then ends | `admin` / `1` | `{ oldEmail, newEmail }` |
+| `password_confirm_refused` | `confirmPassword` (admin-authenticated-resource), a wrong password typed again for a reveal | `admin` / `1` | `{ reason: 'wrong_password' }` or `{ reason: 'password_changed_meanwhile' }` |
+| `secret_created` | a trigger of the database (`qpanel-db-setup` 0.10.0), after an insert into `secret`, whoever made it | `secret` / the secret's id | `{ purpose }`; no `ip` and no `user_agent`: the database does not know the caller |
+| `secret_replaced` | the same trigger family, after an update that changes the ciphertext, the IV or the tag (a re-wrap changes none of them) | `secret` / the secret's id | `{ purpose }` |
+| `secret_removed` | the same trigger family, after a delete of a `secret` row, also when its owner takes it along (an account, a key, a login, a cascade from an instance) | `secret` / the secret's id | `{ purpose }` |
+| `admin_password_reset` | `qpanel-db-setup` `admin reset-password` (Phase 21), the server-side way out of a forgotten password or a lock-out | `admin` / `1` | `{ endedSessions }` |
 
 Role catalogues per engine (MongoDB, PostgreSQL, MySQL, Redis) live in `qpanel-common` and are validated on
 write; free entries are allowed with a warning. The plan (§2) lists them.

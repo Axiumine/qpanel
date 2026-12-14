@@ -22,7 +22,10 @@
 - Encrypt: fresh 256-bit data key, random 96-bit IV, AES-256-GCM, AAD = row id + purpose; the data key is
   wrapped by the KEK and stored with `key_version`.
 - Decrypt only in `revealSecret(id)`: a mutation (never cached), rate-limited (about 30 per minute), and
-  each call writes an `audit_event` `secret_revealed`.
+  each call writes an `audit_event` `secret_revealed`. It also needs a password typed within the last ten minutes (a login counts):
+  otherwise it answers `PASSWORD_REQUIRED` and reveals and audits nothing, the SPA asks for the password (`confirmPassword`, 10 a
+  hour, a wrong one audited as `password_confirm_refused`) and asks again. A browser left unlocked, or a stolen access token, shows
+  names and hosts and not a stored password (Phase 21; no TOTP, owner 2026-12-14).
 - No list or detail query returns plaintext: they return `hasSecret` or a masked value.
 - Plaintext never goes to logs, Sentry, error messages, GraphQL errors or the urql cache. The SPA keeps a
   revealed value in component state, hides it after 30 seconds, and drops it on unmount.
