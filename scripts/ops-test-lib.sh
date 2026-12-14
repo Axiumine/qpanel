@@ -5,7 +5,7 @@
 #
 # ⚠️ Nothing here touches the host, a database, the network or a key of anyone. A fixture is a `mktemp -d` tree that
 # plays the host (opt/, srv/, etc/, home/) with a `bin/` of shims put first on PATH: git, yarn, node (which also plays
-# qpanel-db-setup), systemctl, systemd-run, runuser, curl, id, stat, nginx, gh, age and date. The shims find their
+# qpanel-db-setup), systemctl, systemd-run, runuser, curl, id, stat, nginx, ss, age and date. The shims find their
 # fixture from their own path (the scripts clear the environment before they change user), write what they saw to
 # $FIX/log and take their orders from files of $FIX/ctl. The "key ring" is a file of three words.
 
@@ -99,7 +99,7 @@ make_fixture() {
 	HOST="$FIX/host"
 	mkdir -p "$FIX/bin" "$FIX/ctl" "$FIX/log" "$FIX/ring-backups" "$HOST/opt/qpanel/releases" \
 		"$HOST/srv/qpanel-admin/releases" "$HOST/etc/qpanel/prod" "$HOST/etc/qpanel/keys/prod" "$HOST/units" "$HOST/certs" \
-		"$HOST/home/.config/gh" "$HOST/node/bin"
+		"$HOST/home" "$HOST/node/bin"
 	printf '%s\n' "$OPS_REAL" > "$FIX/ctl/ops-real"
 
 	export QPANEL_ROOT="$HOST/opt/qpanel" QPANEL_WEB_ROOT="$HOST/srv/qpanel-admin" QPANEL_ETC="$HOST/etc/qpanel" \
@@ -116,8 +116,8 @@ make_fixture() {
 
 	KEY_FILE="$HOST/etc/qpanel/keys/prod/master-key.json"
 	write_env_files
-	secret_file "$HOST/home/.config/gh/hosts.yml" "token $SECRET_SENTINEL"
-	secret_file "$HOST/home/.yarnrc.yml" "token $SECRET_SENTINEL"
+	# The deploy user holds no credential (S-09): a `.yarnrc.yml` may carry the registry and nothing else.
+	secret_file "$HOST/home/.yarnrc.yml" 'npmRegistryServer: "https://registry.example.test"'
 	secret_file "$HOST/etc/qpanel/keys/prod/master-key-backup.env" "MASTER_KEY_BACKUP_DIR=$FIX/ring-backups
 MASTER_KEY_AGE_RECIPIENTS=age1$(printf 'z%.0s' {1..58})
 BACKUP_AGE_RECIPIENTS=age1$(printf 'q%.0s' {1..58})"
@@ -323,8 +323,8 @@ write_shims() {
 			;;
 		rev-parse)
 			case "${args[-1]}" in
-			refs/tags/*) [ ! -e "$FIX/ctl/not-a-tag" ] || exit 1; echo 1111111 ;;
-			HEAD) echo 1111111 ;;
+			refs/tags/*) [ ! -e "$FIX/ctl/not-a-tag" ] || exit 1; cat "$FIX/ctl/tag-commit" 2> /dev/null || echo 1111111111111111111111111111111111111111 ;;
+			HEAD) cat "$FIX/ctl/tag-commit" 2> /dev/null || echo 1111111111111111111111111111111111111111 ;;
 			esac
 			;;
 		*) exit 1 ;;
@@ -488,7 +488,15 @@ write_shims() {
 		[ "$*" = -v ] || exit 99
 		echo "nginx version: nginx/$(cat "$FIX/ctl/nginx-version" 2> /dev/null || echo 1.26.3)" >&2
 	SHIM
-	shim gh <<-'SHIM'
+	# `ss -H -ltn "sport = :<port>"`: the listeners of `ctl/listeners` (`<address>:<port>` lines, `*` and `[::]` as ss writes them),
+	# none by default, and a failure when `ctl/ss-fails` exists.
+	shim ss <<-'SHIM'
+		[ ! -e "$FIX/ctl/ss-fails" ] || exit 1
+		port="${*: -1}"
+		port="${port#sport = :}"
+		while read -r listener; do
+			[ "${listener##*:}" = "$port" ] && printf 'LISTEN 0 511 %s 0.0.0.0:*\n' "$listener"
+		done < <(cat "$FIX/ctl/listeners" 2> /dev/null)
 		exit 0
 	SHIM
 	shim age <<-'SHIM'

@@ -10,7 +10,7 @@ The four services and the SPA on **one Linux host of the LAN** (ADR-020), withou
 | File | What it does |
 |---|---|
 | `preflight.sh <env>` | checks versions, users, folders, env and key files; changes nothing, prints no content |
-| `deploy.sh <env> <tag>` | builds a tagged release beside the running one, switches to it, rolls back if it is not healthy |
+| `deploy.sh <env> <tag> --commit <sha>` | builds a tagged release beside the running one (refusing a tag that names another commit than `<sha>`), switches to it, rolls back if it is not healthy |
 | `systemd/*@.service` | one unit per service; the instance name is the environment (`…@prod`) |
 | `lib.sh` | shared by these and by [`../rotate/`](../rotate/README.md) |
 
@@ -24,7 +24,7 @@ The four services and the SPA on **one Linux host of the LAN** (ADR-020), withou
 | `/opt/qpanel-node` | root | Node 26 and corepack |
 | `/opt/qpanel` | `qpanel-deploy` 755 | `releases/<UTC stamp>-<tag>/`, and `current`, a link to the running one |
 | `/srv/qpanel-admin` | `qpanel-deploy` 755 | `releases/<name>/`, and `dist`, the link nginx serves |
-| `/var/lib/qpanel-deploy` | `qpanel-deploy` 700 | its `gh` login and `.yarnrc.yml` |
+| `/var/lib/qpanel-deploy` | `qpanel-deploy` 700 | at most a `.yarnrc.yml` with registry settings; **no credential** (S-09) |
 | `/etc/qpanel/<env>` | root 700 | `shared.env`, one file per service, `migrator.env`; each root 600 |
 | `/etc/qpanel/keys/<env>` | `qpanel` 700 | `master-key.json` and `master-key-backup.env`, each `qpanel` 600 |
 | `/var/lib/qpanel-ops` | root | the lock, and what a rotation remembers between two steps |
@@ -58,13 +58,32 @@ which pins every submodule; create and push it before the first step.
 ### 1. Packages and Node
 
 ```bash
-sudo apt install git gh curl age nginx util-linux
+sudo apt install git curl age nginx util-linux gnupg iproute2
 curl -fsSLO https://nodejs.org/dist/v26.13.1/node-v26.13.1-linux-x64.tar.xz
 curl -fsSLO https://nodejs.org/dist/v26.13.1/SHASUMS256.txt
+curl -fsSLO https://nodejs.org/dist/v26.13.1/SHASUMS256.txt.sig
+```
+
+⚠️ **The checksum list comes from the origin of the tarball, so it proves nothing by itself** (S-32): whoever can replace one can replace
+the other. Verify the list's signature first, against Node's release keys taken from **another origin**: the `nodejs/release-keys`
+repository on GitHub (its `gpg-only-active-keys/` folder), whose fingerprints are also printed in the README of `nodejs/node`. Compare the
+fingerprint of the key that signed with that README before you trust it, then:
+
+```bash
+gpg --no-default-keyring --keyring ./node-release-keys.kbx --verify SHASUMS256.txt.sig SHASUMS256.txt   # "Good signature", a fingerprint you checked
 sha256sum -c --ignore-missing SHASUMS256.txt
 sudo install -d -m 755 /opt/qpanel-node
 sudo tar -xJf node-v26.13.1-linux-x64.tar.xz -C /opt/qpanel-node --strip-components=1 --no-same-owner --no-same-permissions
-sudo env PATH=/opt/qpanel-node/bin:/usr/bin:/bin npm install -g corepack
+```
+
+Node 26 ships no corepack. It is installed as root, so it is **pinned**, built without install scripts, and checked against the integrity
+npm published for that version (read it from your own PC with `npm view corepack@0.37.0 dist.integrity`; today it is
+`sha512-UUwGVbTx7z3torUdJiXulXyhbU5T1KCpXamE5ol0COoO17+brpf26jy5ehZvG0Lo4tj2KRI1/c7oQkhYGWrTiw==`). Raise the version on purpose, here and in
+this line, never with a floating tag:
+
+```bash
+sudo env PATH=/opt/qpanel-node/bin:/usr/bin:/bin npm view corepack@0.37.0 dist.integrity    # the line above, or stop
+sudo env PATH=/opt/qpanel-node/bin:/usr/bin:/bin npm install -g --ignore-scripts corepack@0.37.0
 sudo env PATH=/opt/qpanel-node/bin:/usr/bin:/bin corepack enable
 ```
 
@@ -86,19 +105,20 @@ sudo install -d -o qpanel -g qpanel -m 700 /etc/qpanel/keys/prod /var/backups/qp
 
 | What | How |
 |---|---|
-| a `gh` login (the repos are public, so the token needs no scope to read them) | `sudo -u qpanel-deploy -H gh auth login --insecure-storage`. `preflight.sh` still wants its `hosts.yml`, and the login lifts GitHub's anonymous rate limit. Were the repos private again, the token would need read access to this repo and its submodules |
-| nothing for npm: `@axiumine/qpanel-common` and `@axiumine/qpanel-db-setup` are public (ADR-045, ADR-048) | the deploy user's Yarn config file, owned by `qpanel-deploy`, mode 600, may still hold the old read-only `@thedoctorweb_agency` token (and, if the host installs through the LAN proxy, its registry settings); drop the token, and `preflight.sh`'s check of that file, when convenient |
+| nothing for GitHub: the repos are public, so the clone is anonymous (S-09) | no `gh` login, no token. `gh auth login --insecure-storage` leaves a read-write token in clear in the deploy user's home, and that user runs the dependency install scripts of every release |
+| nothing for npm: `@axiumine/qpanel-common` and `@axiumine/qpanel-db-setup` are public (ADR-045, ADR-048) | no `.npmrc`. The Yarn config file may exist, owned by `qpanel-deploy`, mode 600, with registry settings only (if the host installs through the LAN proxy) |
 
-Never the publish token. `preflight.sh` checks that both files exist and are private; nothing reads them but `gh` and Yarn.
+`preflight.sh` **refuses** a `~/.config/gh/hosts.yml` or an `.npmrc` in the deploy user's home, and an `npmAuthToken` or `npmAuthIdent` in its
+`.yarnrc.yml`; it names the setting and never prints a value. Remove an old login with `sudo -u qpanel-deploy rm -f ~qpanel-deploy/.config/gh/hosts.yml`.
+Were the repos private again, the deploy would need a read-only fine-grained token, and this table, the check and ADR-044 would change together.
 
 ### 4. The operations checkout
 
-Root clones it with a login of **root's own**: the deploy user runs build code, so nothing root runs passes through it.
-The repo is public, so the clone itself needs no login; the login is for the rate limit, and for the day the repo is private again.
+Root clones it, anonymously: the deploy user runs build code, so nothing root runs passes through it. The repo is public, and
+`--branch` takes a tag, so check the commit the tag names (below) before you run anything from the checkout.
 
 ```bash
-sudo -H gh auth login --insecure-storage
-sudo -H git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+sudo -H git -c credential.helper= \
 	clone --depth 1 --branch v1.0.0 https://github.com/Axiumine/qpanel.git /opt/qpanel-ops
 ```
 
@@ -138,6 +158,10 @@ They are systemd `EnvironmentFile=` files: `NAME=value` lines, `#` comments, no 
 | `qpanel-admin-authenticated-authorization.env` | `PORT=4142`, `TRUST_PROXY=1`, optional `DSN` |
 | `qpanel-admin-authenticated-resource.env` | `PORT=4143`, `TRUST_PROXY=1`, optional mail: `SOCKETLABS_SERVER_ID`, `SOCKETLABS_SERVER_APIKEY`, `EMAIL_FROM` (all three or none), `APP_DOMAIN`, `PLATFORM_NAME` |
 | `qpanel-authenticated-logout.env` | `PORT=4144` |
+
+Every service listens on `127.0.0.1` unless `HOST` says otherwise (S-07): leave it out. The preflight refuses a `HOST` that is not the loopback, and
+it reads the listening sockets (`ss`): a port of a service that something listens on at another address than the loopback is a failed check,
+because a LAN host that reached it would skip nginx's LAN rule, its rate limits and its TLS, and would choose the address written to the audit rows.
 | `migrator.env` | `DATABASE_MIGRATOR_URL` (role `qpanel_prod_migrator`); only a deploy with `--migrate` reads it |
 
 What each variable means is in the services' `README.md` and `env.example`. `NODE_ENV` is set by the units, and no
@@ -190,11 +214,11 @@ close 4141 to 4144 to the network.
 
 ```bash
 cd /opt/qpanel-ops
-sudo ops/deploy/deploy.sh prod v1.0.0 --prepare          # clone, install, build; switches nothing; prints the folder
+sudo ops/deploy/deploy.sh prod v1.0.0 --commit <sha> --prepare   # clone, install, build; switches nothing; prints the folder
 release=/opt/qpanel/releases/<the folder it printed>
 sudo QPANEL_RELEASE="$release" ops/rotate/master-key.sh prod mint     # creates the ring and backs it up
 sudo QPANEL_RELEASE="$release" ops/rotate/keygrip.sh prod seed        # creates the cookie keys in Redis
-sudo ops/deploy/deploy.sh prod v1.0.0 --migrate          # a second build, the schema, the switch
+sudo ops/deploy/deploy.sh prod v1.0.0 --commit <sha> --migrate   # a second build, the schema, the switch
 ```
 
 **Take the key ring backup to its two offline places now** ([`MASTER-KEY.md`](../backup/MASTER-KEY.md)). Losing the ring
@@ -215,10 +239,20 @@ Finally set up the nightly dumps ([`ops/backup/README.md`](../backup/README.md#n
 
 ```bash
 cd /opt/qpanel-ops
-sudo ops/deploy/deploy.sh prod v1.1.0                     # no new migration
-sudo ops/deploy/deploy.sh prod v1.1.0 --migrate           # apply the new migrations first
-sudo ops/deploy/deploy.sh prod v1.1.0 --skip-migrations   # a new migration file that is not to be applied now
+sudo ops/deploy/deploy.sh prod v1.1.0 --commit <sha>                     # no new migration
+sudo ops/deploy/deploy.sh prod v1.1.0 --commit <sha> --migrate           # apply the new migrations first
+sudo ops/deploy/deploy.sh prod v1.1.0 --commit <sha> --skip-migrations   # a new migration file that is not to be applied now
 ```
+
+**`--commit <sha>` is required** (S-31). A tag is a name, and a name can be moved, or the repo taken over. Read the commit the tag is meant to
+name **on another machine than the host**, ideally one you tagged from, and give it in full (40 lower-case hex digits):
+
+```bash
+git ls-remote https://github.com/Axiumine/qpanel.git 'refs/tags/v1.1.0^{}'     # the commit of the tag, from your own PC
+git -C ~/qpanel rev-parse v1.1.0^{commit}                                      # or the one you made it on
+```
+
+A tag that names anything else is refused after the clone and before anything is installed or run; the release folder is removed.
 
 | Step | On failure |
 |---|---|
@@ -245,7 +279,7 @@ sudo ops/deploy/deploy.sh prod v1.1.0 --skip-migrations   # a new migration file
 |---|---|
 | 0 | deployed, or prepared |
 | 1 | wrong arguments or a missing tool |
-| 2 | refused before anything was switched (preflight, not a tag, migrations not decided) |
+| 2 | refused before anything was switched (preflight, not a tag, a tag that names another commit than `--commit`, migrations not decided) |
 | 3 | checkout, install or build failed |
 | 4 | migration failed |
 | 5 | a service did not come back healthy, or the SPA could not be published; the previous state is back |
@@ -273,7 +307,7 @@ sudo VITE_SENTRY_DSN='https://<key>@<host>/<project id>' VITE_SENTRY_ENVIRONMENT
 A failed deploy rolls itself back. To go back to an earlier tag after a good one, deploy that tag:
 
 ```bash
-sudo ops/deploy/deploy.sh prod v1.0.0
+sudo ops/deploy/deploy.sh prod v1.0.0 --commit <sha>
 ```
 
 ⚠️ **Migrations are never reverted**, by a rollback or by anything here. The older code then runs on the newer schema,
@@ -301,7 +335,7 @@ says that `ops/` or a unit differs, read the change, then:
 
 ```bash
 cd /opt/qpanel-ops
-sudo -H git -c credential.helper= -c 'credential.helper=!gh auth git-credential' fetch --depth 1 origin tag v1.1.0
+sudo -H git -c credential.helper= fetch --depth 1 origin tag v1.1.0
 sudo git diff HEAD v1.1.0 -- ops
 sudo git checkout --detach v1.1.0
 sudo install -m 644 ops/deploy/systemd/*.service /etc/systemd/system/    # if a unit changed

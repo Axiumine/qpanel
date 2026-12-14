@@ -66,6 +66,22 @@ service_port() {
 	esac
 }
 
+# Whether an address, as `ss` writes it, is the host's own loopback: 127.0.0.1 (the whole 127/8) or ::1.
+is_loopback_address() {
+	case "$1" in
+	127.* | '[::1]') return 0 ;;
+	*) return 1 ;;
+	esac
+}
+
+# listening_addresses <port>: the local address of every TCP listener on the port, one per line, without the port. Fails
+# when `ss` does, so that "nothing listens" is never taken for "ss did not answer". Nothing it prints is a secret.
+listening_addresses() {
+	local out
+	out=$(ss -H -ltn "sport = :$1" 2> /dev/null) || return 1
+	awk -v port="$1" '{ address = $4; sub(":" port "$", "", address); print address }' <<< "$out"
+}
+
 say() {
 	printf '%s: %s\n' "$PROG" "$*"
 }

@@ -55,7 +55,7 @@ at_least() {
 }
 
 # --- tools and versions ----------------------------------------------------------------------------------------------
-for tool in git gh curl age systemctl systemd-run runuser flock nginx; do
+for tool in git curl age systemctl systemd-run runuser flock nginx ss; do
 	if command -v "$tool" > /dev/null 2>&1; then ok; else bad "required tool not found: $tool"; fi
 done
 
@@ -113,7 +113,8 @@ fi
 # --- these scripts ---------------------------------------------------------------------------------------------------
 # Root runs them: whoever can write to them is root.
 ops="$(dirname "$HERE")"
-for path in "$(dirname "$ops")" "$ops" "$ops"/deploy "$ops"/rotate "$ops"/backup "$ops"/deploy/*.sh "$ops"/rotate/*.sh "$ops"/backup/*.sh; do
+# Every file root runs or hands to Node: `key-ring-check.mjs` is one (S-40), so the list is by folder and not by extension.
+for path in "$(dirname "$ops")" "$ops" "$ops"/deploy "$ops"/rotate "$ops"/backup "$ops"/deploy/*.sh "$ops"/rotate/*.sh "$ops"/backup/*.sh "$ops"/backup/*.mjs; do
 	[ -e "$path" ] || continue
 	if root_only "$path"; then
 		ok
@@ -134,10 +135,23 @@ for link in "$QPANEL_ROOT/current" "$QPANEL_WEB_ROOT/dist"; do
 	fi
 done
 
-# --- the deploy user's own credentials: owner-managed, never read -----------------------------------------------------
-for file in "$QPANEL_DEPLOY_HOME/.config/gh/hosts.yml" "$QPANEL_DEPLOY_HOME/.yarnrc.yml"; do
-	if reason=$(file_problem "$file" "$QPANEL_DEPLOY_USER"); then ok; else bad "$file $reason"; fi
+# --- the deploy user holds no credential ---------------------------------------------------------------------------------
+# It runs the dependency install scripts of the release, so anything it can read is read by them (S-09). The repos and the
+# packages are public: the clone is anonymous and Yarn needs no token. A `gh` login, an `.npmrc` or an npm token in
+# `.yarnrc.yml` is therefore a defect, not a requirement; `.yarnrc.yml` may still carry registry settings. Only metadata is
+# looked at, and `grep -q` asks whether a setting is there: the report names it, never a value.
+for file in "$QPANEL_DEPLOY_HOME/.config/gh/hosts.yml" "$QPANEL_DEPLOY_HOME/.npmrc"; do
+	if [ -e "$file" ] || [ -L "$file" ]; then bad "$file exists: the deploy user needs no credential, remove it (ops/deploy/README.md)"; else ok; fi
 done
+yarnrc="$QPANEL_DEPLOY_HOME/.yarnrc.yml"
+if [ -e "$yarnrc" ] || [ -L "$yarnrc" ]; then
+	if reason=$(file_problem "$yarnrc" "$QPANEL_DEPLOY_USER"); then ok; else bad "$yarnrc $reason"; fi
+	if grep -qE '^[[:space:]]*(npmAuthToken|npmAuthIdent)[[:space:]]*:' "$yarnrc" 2> /dev/null; then
+		bad "$yarnrc sets an npm credential: the packages are public, remove it"
+	else
+		ok
+	fi
+fi
 
 # --- env files -------------------------------------------------------------------------------------------------------
 # env_defines <file> <name>: a line sets the name to something.
@@ -234,6 +248,16 @@ for service in "${SERVICES[@]}"; do
 	file="$(env_dir)/$service.env"
 	checked_env_file "$file" || continue
 	expect_value "$file" PORT "$(service_port "$service")"
+	# The services listen on loopback by default (`HOST`, S-07); nginx is the only way in. A setting is a way to undo that.
+	for host_setting in HOST; do
+		if env_defines "$file" "$host_setting"; then
+			if env_is "$file" "$host_setting" 127.0.0.1 || env_is "$file" "$host_setting" ::1 || env_is "$file" "$host_setting" localhost; then
+				ok
+			else
+				bad "$file sets $host_setting to something else than the loopback: a service reachable from the LAN skips nginx (S-07)"
+			fi
+		fi
+	done
 	# The logout service reads no client address; the three others must take it from nginx.
 	[ "$service" = qpanel-authenticated-logout ] || expect_value "$file" TRUST_PROXY 1
 	no_tool_urls "$file"
@@ -280,6 +304,21 @@ for service in "${SERVICES[@]}"; do
 	ok
 	cmp -s "$installed" "$HERE/systemd/$service@.service" \
 		|| warn "note: $installed differs from ops/deploy/systemd/$service@.service"
+done
+
+# --- what listens now (S-07) -----------------------------------------------------------------------------------------------
+# A service of the release that is running listens on the loopback and nowhere else; a LAN host that reached a port directly
+# would skip nginx's LAN rule, its rate limits and its TLS, and would choose the address written to the audit rows.
+for service in "${SERVICES[@]}"; do
+	port=$(service_port "$service")
+	if ! listeners=$(listening_addresses "$port"); then
+		bad "the listening sockets cannot be read (ss failed)"
+		break
+	fi
+	while IFS= read -r address; do
+		[ -n "$address" ] || continue
+		if is_loopback_address "$address"; then ok; else bad "something listens on $address:$port ($service): only 127.0.0.1 may, behind nginx"; fi
+	done <<< "$listeners"
 done
 
 if [ "$FAILED" -ne 0 ]; then

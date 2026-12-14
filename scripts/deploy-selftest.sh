@@ -18,11 +18,17 @@ V3='20260103T000003Z-v1.2.0'
 V4='20260104T000004Z-v1.3.0'
 V5='20260105T000005Z-v1.4.0'
 
-# deploy <release name> <args…>: a deploy whose release gets that name.
+COMMIT=1111111111111111111111111111111111111111
+
+# deploy <release name> <args…>: a deploy whose release gets that name. The commit the tag is expected to name is given unless
+# the test gives its own (`--commit`), because every deploy has to (S-31).
 deploy() {
 	local name="$1"
 	shift
-	QPANEL_RELEASE_STAMP="${name%%-*}" run deploy/deploy.sh "$@"
+	case " $* " in
+	*' --commit '*) QPANEL_RELEASE_STAMP="${name%%-*}" run deploy/deploy.sh "$@" ;;
+	*) QPANEL_RELEASE_STAMP="${name%%-*}" run deploy/deploy.sh "$@" --commit "$COMMIT" ;;
+	esac
 }
 
 first_deploy() {
@@ -105,8 +111,49 @@ preflight_fails 'scripts that others can write to' 'writable by root only' eval 
 preflight_fails 'scripts of another owner' 'owned by root' eval 'order "$OPS_REAL qpanel-deploy" owner'
 preflight_fails 'a releases folder of root' 'is owned by root' eval 'order "$QPANEL_ROOT/releases root" owner'
 preflight_fails 'a real folder where the SPA link goes' 'is not a symbolic link' eval 'mkdir "$QPANEL_WEB_ROOT/dist"'
-preflight_fails 'no gh login' 'hosts.yml is missing' eval 'rm "$HOST/home/.config/gh/hosts.yml"'
+# The deploy user holds no credential (S-09): a login, an .npmrc or an npm token there is the defect.
+preflight_fails 'a gh login left on the deploy user' 'hosts.yml exists' \
+	eval 'mkdir -p "$HOST/home/.config/gh"; secret_file "$HOST/home/.config/gh/hosts.yml" "token $SECRET_SENTINEL"'
+preflight_fails 'an .npmrc on the deploy user' '.npmrc exists' eval 'secret_file "$HOST/home/.npmrc" "//registry.example.test/:_authToken=$SECRET_SENTINEL"'
+preflight_fails 'an npm token in the yarn config' 'sets an npm credential' eval 'echo "npmAuthToken: $SECRET_SENTINEL" >> "$HOST/home/.yarnrc.yml"'
+preflight_fails 'an npm ident in the yarn config' 'sets an npm credential' eval 'echo "  npmAuthIdent: $SECRET_SENTINEL" >> "$HOST/home/.yarnrc.yml"'
 preflight_fails 'a yarn config others can read' '.yarnrc.yml grants permissions' eval 'chmod 644 "$HOST/home/.yarnrc.yml"'
+make_fixture
+rm "$HOST/home/.yarnrc.yml"
+run deploy/preflight.sh prod
+check 'no yarn config at all is fine: the packages are public' equals "$RC" 0
+make_fixture
+rm -rf "$HOST/home/.config"
+run deploy/preflight.sh prod
+check 'no gh login is fine: the clone is anonymous' equals "$RC" 0
+
+# What a service is allowed to listen on (S-07): the loopback, behind nginx, and nothing else.
+preflight_fails 'HOST set to every interface' 'sets HOST to something else than the loopback' eval 'echo HOST=0.0.0.0 >> "$(service_env $RESOURCE)"'
+preflight_fails 'HOST set to a LAN address' 'sets HOST to something else than the loopback' eval 'echo HOST=192.0.2.9 >> "$(service_env qpanel-public-authorization)"'
+for loopback in 127.0.0.1 ::1 localhost; do
+	make_fixture
+	echo "HOST=$loopback" >> "$(service_env "$RESOURCE")"
+	run deploy/preflight.sh prod
+	check "HOST=$loopback is accepted" equals "$RC" 0
+done
+preflight_fails 'a listener on 0.0.0.0' 'something listens on 0.0.0.0:4143' eval 'order 0.0.0.0:4143 listeners'
+preflight_fails 'a listener on the IPv4 wildcard of ss' 'something listens on *:4141' eval 'order "*:4141" listeners'
+preflight_fails 'a listener on the IPv6 wildcard' 'something listens on [::]:4142' eval 'order "[::]:4142" listeners'
+preflight_fails 'a listener on a LAN address' 'something listens on 192.0.2.9:4144' eval 'order 192.0.2.9:4144 listeners'
+preflight_fails 'one bad listener among good ones' 'something listens on 0.0.0.0:4142' \
+	eval 'order 127.0.0.1:4141 listeners; order 0.0.0.0:4142 listeners; order "[::1]:4143" listeners'
+preflight_fails 'a listing that cannot be read' 'listening sockets cannot be read' eval ': > "$FIX/ctl/ss-fails"'
+make_fixture
+order 127.0.0.1:4141 listeners
+order "[::1]:4142" listeners
+order 127.0.0.2:4143 listeners
+order 0.0.0.0:9999 listeners
+run deploy/preflight.sh prod
+check 'loopback listeners, and a listener on another port, are fine' equals "$RC" 0
+
+# The scripts root hands to Node are root's too (S-40).
+preflight_fails 'a Node script of the backup folder that others can write to' 'writable by root only' \
+	eval 'order "$OPS_REAL/backup/key-ring-check.mjs 775" mode'
 preflight_fails 'no certificate' 'qpanel.crt is missing' eval 'rm "$HOST/certs/qpanel.crt"'
 preflight_fails 'a TLS key others can read' 'qpanel.key grants permissions' eval 'chmod 644 "$HOST/certs/qpanel.key"'
 preflight_fails 'a unit that is not installed' 'is not installed' eval 'rm "$HOST/units/$RESOURCE@.service"'
@@ -169,6 +216,33 @@ check 'preflight knows staging and prod only' equals "$RC" 1
 # --- first deploy --------------------------------------------------------------------------------------------------------
 echo "$TEST_NAME: first deploy"
 
+# The commit the tag is expected to name (S-31): given, 40 digits, and the one the tag names, or nothing runs.
+make_fixture
+deploy "$V1" prod v1.0.0 --commit "$COMMIT"
+check 'the tag names the expected commit: the deploy gets as far as the migrations rule' equals "$RC" 2
+make_fixture
+run deploy/deploy.sh prod v1.0.0 --migrate
+check 'without --commit nothing is deployed' equals "$RC" 1
+check 'and the usage says why' output_has '--commit <sha> is required'
+refute 'no preflight ran, nothing was cloned' logged git clone
+for bad_commit in 1111111 "${COMMIT//1/A}" "${COMMIT}0" 'main' ''; do
+	make_fixture
+	run deploy/deploy.sh prod v1.0.0 --commit "$bad_commit" --migrate
+	check "--commit '$bad_commit' is refused as a usage error" equals "$RC" 1
+	refute "and nothing was cloned for it" logged git clone
+done
+make_fixture
+run deploy/deploy.sh prod v1.0.0 --migrate --commit
+check '--commit with no value is a usage error' equals "$RC" 1
+make_fixture
+printf '%s\n' 2222222222222222222222222222222222222222 > "$FIX/ctl/tag-commit"
+deploy "$V1" prod v1.0.0 --migrate
+check 'a tag that names another commit is refused' equals "$RC" 2
+check 'and the refusal says so' output_has 'names a commit other than the one given with --commit'
+refute 'nothing was installed' logged yarn install
+refute 'nothing was restarted' logged systemctl restart
+refute 'the release is not kept' test -e "$QPANEL_ROOT/releases/$V1"
+
 make_fixture
 deploy "$V1" prod v1.0.0
 check 'a release with migrations needs --migrate or --skip-migrations' equals "$RC" 2
@@ -209,7 +283,8 @@ check 'all six packages are installed immutably' equals "$(count_logged yarn ' i
 check 'two are built' equals "$(grep ' build' "$FIX/log/yarn.log" | tr '\n' ' ')" 'qpanel-public-authorization build qpanel-admin build '
 check 'the tag is cloned over HTTPS, submodules included' logged git \
 	'clone --quiet --depth 1 --branch v1.0.0 --recurse-submodules --shallow-submodules -- https://github.example.test/qpanel.git'
-check 'with gh as the credential helper' logged git '-c credential.helper= -c credential.helper=!gh auth git-credential'
+check 'with no credential helper: the clone is anonymous' logged git '-c credential.helper= clone --quiet'
+refute 'and gh is not the helper' logged git 'gh auth git-credential'
 refute 'GIT_DIR does not reach git' logged git "GIT_DIR=$FIX"
 check 'git runs with the deploy user home and no prompt' logged git \
 	"env: HOME=$QPANEL_DEPLOY_HOME GIT_DIR=unset GIT_TERMINAL_PROMPT=0 leaked=no"

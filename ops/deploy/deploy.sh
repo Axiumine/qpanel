@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# deploy.sh <staging|prod> <tag> [--migrate | --skip-migrations | --prepare] — one release of the root repo onto this
-# host (ADR-025). Read ops/deploy/README.md first.
+# deploy.sh <staging|prod> <tag> --commit <sha> [--migrate | --skip-migrations | --prepare] — one release of the root repo
+# onto this host (ADR-025). Read ops/deploy/README.md first.
 #
 #   1. preflight.sh; one deploy or rotation at a time
-#   2. a fresh clone of the tag over HTTPS, submodules included, into /opt/qpanel/releases/<UTC stamp>-<tag>
+#   2. a fresh, anonymous clone of the tag over HTTPS, submodules included, into /opt/qpanel/releases/<UTC stamp>-<tag>;
+#      the tag has to point at the commit given with --commit, or nothing is built (S-31)
 #   3. `yarn install --immutable` in the four services, qpanel-db-setup and the SPA, then the two builds
 #   4. with --migrate only: `migrate status` and `migrate up`, as the migrator, before anything is switched.
 #      Migration files skipped with --skip-migrations stay on record, and later deploys ask about them again
@@ -13,6 +14,9 @@
 # Anything that fails after step 5 starts puts the previous release back and restarts what was restarted. A rollback
 # never reverts a migration.
 #
+#   --commit <sha>      the full commit (40 hex digits) the tag is expected to name, read by the operator on another machine
+#                       (`git ls-remote <repo> 'refs/tags/<tag>^{}'`). A tag that was moved, or a repo that was taken over, is
+#                       then refused before anything is installed or run: a tag name alone is not a release
 #   --migrate           apply the pending migrations. Without it the migrator's env file is not opened.
 #   --skip-migrations   the release has migration files that are not applied, and this run is not to apply them
 #   --prepare           stop after step 3, switching nothing: the first deploy, before the keys exist
@@ -30,7 +34,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 . "$HERE/lib.sh"
 
 usage() {
-	die "$EX_USAGE" 'usage: deploy.sh <staging|prod> <tag v<major>.<minor>.<patch>> [--migrate | --skip-migrations | --prepare]'
+	die "$EX_USAGE" 'usage: deploy.sh <staging|prod> <tag v<major>.<minor>.<patch>> --commit <40-digit sha> [--migrate | --skip-migrations | --prepare]'
 }
 
 [ "$#" -ge 2 ] || usage
@@ -44,8 +48,14 @@ valid_env "$ENV_NAME" || die "$EX_USAGE" 'the environment must be staging or pro
 MIGRATE=0
 SKIP_MIGRATIONS=0
 PREPARE=0
+EXPECTED_COMMIT=''
 while [ "$#" -gt 0 ]; do
 	case "$1" in
+	--commit)
+		[ "$#" -ge 2 ] || usage
+		EXPECTED_COMMIT="$2"
+		shift
+		;;
 	--migrate) MIGRATE=1 ;;
 	--skip-migrations) SKIP_MIGRATIONS=1 ;;
 	--prepare) PREPARE=1 ;;
@@ -53,6 +63,7 @@ while [ "$#" -gt 0 ]; do
 	esac
 	shift
 done
+[[ "$EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ ]] || die "$EX_USAGE" '--commit <sha> is required: the full commit, 40 lower-case hex digits, that the tag names (see the header of this script)'
 [ $((MIGRATE + SKIP_MIGRATIONS + PREPARE)) -le 1 ] || die "$EX_USAGE" '--migrate, --skip-migrations and --prepare exclude each other'
 [[ "$QPANEL_REPO_URL" == https://* ]] || die "$EX_REFUSED" 'QPANEL_REPO_URL must be an https:// URL: GitHub is reached over HTTPS only'
 [[ "$QPANEL_KEEP_RELEASES" =~ ^[1-9][0-9]*$ ]] || die "$EX_USAGE" 'QPANEL_KEEP_RELEASES must be a positive number'
@@ -137,10 +148,11 @@ trap 'exit 130' INT TERM HUP
 
 # --- checkout --------------------------------------------------------------------------------------------------------
 say "cloning $TAG into $RELEASE"
-# gh is the credential helper, for this one command; submodules saved as git@github.com: are read over HTTPS too.
+# Anonymous: the repos are public, and the deploy user holds no credential (S-09). Submodules saved as git@github.com: are read
+# over HTTPS too, and no credential helper is asked.
 run_as_deploy "$RELEASES" git \
 	-c url.https://github.com/.insteadOf=git@github.com: \
-	-c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+	-c credential.helper= \
 	clone --quiet --depth 1 --branch "$TAG" --recurse-submodules --shallow-submodules -- "$QPANEL_REPO_URL" "$RELEASE" \
 	|| die "$EX_BUILD" 'git clone failed'
 
@@ -148,6 +160,8 @@ tag_commit=$(run_as_deploy "$RELEASE" git rev-parse --verify --quiet "refs/tags/
 head_commit=$(run_as_deploy "$RELEASE" git rev-parse --verify --quiet HEAD) || head_commit=''
 [ -n "$tag_commit" ] && [ "$tag_commit" = "$head_commit" ] \
 	|| die "$EX_REFUSED" "$TAG is not a tag of the repository, or the checkout is not at it"
+# S-31: the operator read the commit somewhere else; a tag that now names another one is refused before any code runs.
+[ "$tag_commit" = "$EXPECTED_COMMIT" ] || die "$EX_REFUSED" "$TAG names a commit other than the one given with --commit; nothing was installed or built"
 for package in "${PACKAGES[@]}"; do
 	[ -f "$RELEASE/$package/package.json" ] || die "$EX_BUILD" "$package has no package.json: was every submodule checked out?"
 done
