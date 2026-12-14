@@ -8,7 +8,7 @@ Amends ADR-014 (CI on the owner's self-hosted runners only) and records what ADR
 
 ADR-014 kept CI off GitHub-hosted machines because installing a private package needed an npm token that must not live on GitHub. That token is gone (ADR-045, ADR-048), and all eight repositories are public (ADR-044). The runners were never made to run a stranger's code (S-02, S-03):
 
-- `pcgio-org-ci` is a plain systemd unit on the owner's workstation, run by user `runner`, **a member of the `docker` group** (root on the host) and with no sandbox. From a job one can read the 111 world-readable `.env` and `.npmrc` files of other projects under `/media/nvme/Dev`, reach the loopback services of the host (PostgreSQL, Redis, Aximem, Axiworker) and the whole LAN.
+- The org runner is a plain systemd unit on the owner's workstation, run by user `runner`, **a member of the `docker` group** (root on the host) and with no sandbox. From a job one can read the 111 world-readable `.env` and `.npmrc` files of other projects under `/media/nvme/Dev`, reach the loopback services of the host (PostgreSQL, Redis, Aximem, Axiworker) and the whole LAN.
 - The org has one runner group, `Default`: every repository, public repositories included, no workflow restriction. A pull request that edits `runs-on` can pick any runner of the org, among them one with the labels `secure`, `cla-ci` and `android-build` that is not ephemeral and serves another public repository with a database secret.
 - Dependabot's pull requests run on those runners with no approval.
 
@@ -50,3 +50,4 @@ The third option, with the second row as the fallback if rootless Docker cannot 
 ## Notes
 
 - 2026-12-14: written with Phase 19 of the fix plan. The installer and the org changes need the owner's `sudo` and approval; until then the runners are as they were, and the exposure is the one S-02 and S-03 describe.
+- 2026-12-14: the installer is written and not yet run: `ops/runner/` (`install.sh`, `guard.sh`, `job-completed.sh`, `prove-isolation.sh`, `README.md`), tested without the real machine by `scripts/runner-selftest.sh`. The owner runs it with `sudo` (`--dry-run` first), then the runner group and `chmod` steps of its README; item 5's CI job is wired after that. Two points to check on the machine: whether the gates' Redis cluster (`docker run --network host`) works under rootless Docker, and that a job can still not reach what `/media` holds through the rootless daemon's namespaces (the file modes of item 4 are the real barrier).

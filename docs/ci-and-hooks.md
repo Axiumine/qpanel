@@ -15,6 +15,15 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
 - **Runners never use the LAN** (owner, 2026-11-25): no proxy, no LAN database. They install straight
   from npmjs, with no token: `@axiumine/qpanel-common` and `@axiumine/qpanel-db-setup` are public (ADR-045, ADR-048). A runner host
   that still has a read-only `@thedoctorweb_agency` token in its home Yarn config can drop it.
+- **Hardened runners** (owner, 2026-12-14, ADR-051): a job of a public repository must not read the owner's other projects, become root
+  or reach the LAN and the host's own services, and no dedicated CI machine is bought. `ops/runner/install.sh` (run by the owner with
+  `sudo`, once per runner host) hardens the existing runner in place: rootless Docker so that `runner` leaves the `docker` group, a
+  systemd drop-in (no new privilege, read-only file system, only `/home/runner` visible, `/media` and the other data of the host
+  inaccessible), an nftables egress guard keyed on the runner's uid (the Internet only: no LAN, none of the host's own services),
+  semgrep and trivy on the runner's `PATH`, and the work folder emptied after each job. The runner does not start without the guard.
+  Install, verify, roll back, the runner group `public-ci` and the open points: [`ops/runner/README.md`](../ops/runner/README.md). The check
+  from inside a job is `ops/runner/prove-isolation.sh`; the installer's self-test is `scripts/runner-selftest.sh`, one of the
+  `scripts/*-selftest.sh` the pre-push hook and `gates.yml` run. Until the owner has run the installer the runners are as they were.
 - **Test databases in CI are Docker service containers** (`services:` with PostgreSQL and Redis images
   pinned by digest), started per job and thrown away. Redis runs there **as a cluster** too, so a missing
   hash tag fails in CI with `CROSSSLOT` instead of in production. CI runs `sql/bootstrap.sql` with

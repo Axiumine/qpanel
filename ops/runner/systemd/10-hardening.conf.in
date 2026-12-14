@@ -1,0 +1,86 @@
+# qpanel-runner-managed (the installer replaces only files that carry this marker, ADR-051)
+#
+# 10-hardening.conf — drop-in of @UNIT@, written by ops/runner/install.sh from ops/runner/systemd/10-hardening.conf.in
+# (ADR-051, ops/runner/README.md). Do not edit the installed copy: change the template and run the installer again.
+# The vendor unit is not touched; `install.sh rollback` removes this file.
+#
+# What a job of a public repository gets: the runner user, no group that is root on the host, no new privilege, a file system
+# that is read-only apart from the runner's own home, none of the projects and data of the host, no LAN and none of the host's
+# own services. Its Docker is a rootless daemon the user's manager runs (qpanel-runner-docker.service), outside this unit.
+#
+# ⚠️ Written against systemd 257 and never run on the real machine by whoever wrote it: the first `systemctl restart` is the
+# test. If the runner does not start, `journalctl -u @UNIT@` names the line, and `install.sh rollback` puts everything back.
+[Unit]
+# Fail closed: no guard table, no runner. Requires= also stops the runner when the guard unit is stopped or restarted.
+Requires=qpanel-runner-guard.service
+After=qpanel-runner-guard.service
+# The runner user's manager holds the rootless Docker daemon (linger keeps it running with nobody logged in).
+Wants=user@@UID@.service
+After=user@@UID@.service
+
+[Service]
+# ---- who: the runner user, nothing more
+# ⚠️ An empty SupplementaryGroups= only resets the list of this unit: systemd still adds the groups the user has in /etc/group.
+# What keeps `docker` away is `gpasswd -d` (install.sh), and the ExecStartPre= below, which refuses to start the runner while
+# the user is in such a group.
+SupplementaryGroups=
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+LimitCORE=0
+ExecStartPre=+@LIBEXEC@/guard.sh preflight
+
+# ---- what a job sees of the host: its own home, a private /tmp, nothing of the owner's projects
+ProtectSystem=strict
+# /home becomes an empty read-only tmpfs and only the home of the runner is put back (systemd.exec: TemporaryFileSystem=
+# together with BindPaths=). ProtectHome= is not used: it would also blank /run/user, where the Docker socket is.
+TemporaryFileSystem=/home:ro
+BindPaths=@HOME@
+ReadWritePaths=@HOME@
+# Inside the home, what a job must not change because a later job, or the runner itself, would run it: the runner's programs
+# and credentials, and the tools of the gates (semgrep, trivy). Nothing there is written while a job runs. The runner updates
+# itself by replacing bin/ and externals/, which this stops: see "Updating the runner" in the README.
+ReadOnlyPaths=@READ_ONLY@
+# The data of the host's other projects and services. `-` ignores a path that does not exist. The last lines close the ways
+# out of the sandbox that the runner's own uid would otherwise have: the user's D-Bus and manager (a transient unit started
+# there runs OUTSIDE this one) and the sockets of a root Docker, in case a group were ever added back.
+InaccessiblePaths=@INACCESSIBLE@
+PrivateTmp=yes
+# Nothing a job needs is a device: the rootless daemon opens /dev/net/tun and /dev/fuse itself, outside this unit.
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+# Not set on purpose:
+#   ProcSubset=pid        would hide /proc/cpuinfo, /proc/stat and /proc/meminfo, which Node's os.cpus() and the test runners read.
+#   RestrictNamespaces=   a job's own tools may use user namespaces (a browser's sandbox, bwrap, unshare); nothing in this
+#                         unit needs them, so this is a candidate to close once the gates are known to pass without.
+#   MemoryDenyWriteExecute=, SystemCallFilter=   Node compiles to machine code and the toolchains are too varied to list.
+#   PrivatePIDs=          would hide the rootless daemon's processes from a job (see "What it does not stop" in the README),
+#                         but a bash `runsvc.sh` as PID 1 of a namespace has not been tried.
+
+# ---- environment: where the tools of the gates and Docker are
+# The runner may read its PATH from `.path` in its folder instead; install.sh puts the same directory first there too.
+Environment=PATH=@HOME@/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=DOCKER_HOST=unix:///run/user/@UID@/docker.sock
+Environment=ACTIONS_RUNNER_HOOK_JOB_COMPLETED=@LIBEXEC@/job-completed.sh
+Environment=QPANEL_RUNNER_DIR=@RUNNER_DIR@
+Environment=QPANEL_RUNNER_WORK=@WORK@
+
+# ---- network, second layer. The first is the nft table of qpanel-runner-guard.service, which also covers the containers
+# (their traffic leaves through slirp4netns, a process of the user's manager, not of this unit). The kernel here drops, for
+# every process of this unit, the ranges below, whatever happens to the table. An address of IPAddressAllow= beats
+# IPAddressDeny=, so the resolver stays reachable; loopback is open here and the table narrows it to the ports of the
+# runner's own Docker.
+IPAddressAllow=localhost
+IPAddressAllow=@DNS_ADDRS@
+IPAddressDeny=@IP_DENY@

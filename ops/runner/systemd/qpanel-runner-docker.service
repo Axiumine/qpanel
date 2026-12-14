@@ -1,0 +1,43 @@
+# qpanel-runner-managed (the installer replaces only files that carry this marker, ADR-051)
+#
+# qpanel-runner-docker.service — rootless Docker for the CI runner user (ADR-051). A USER unit: it lives in /etc/systemd/user,
+# root's and read-only for the runner, and install.sh enables it for that user only (`systemctl --user -M <user>@.host`);
+# `loginctl enable-linger` keeps the user's manager, and so this daemon, running with nobody logged in.
+#
+# Modelled on the unit that `dockerd-rootless-setuptool.sh install` writes, with the network settings made explicit:
+#   - slirp4netns carries the containers' traffic. Its sockets belong to the runner user, which is what the nft guard
+#     (qpanel-runner-guard.service) matches: a container reaches the Internet and nothing of the LAN or of the host;
+#   - the port driver is `builtin`: a published port (a service container's) listens in the host's network namespace, as a
+#     socket of the runner user, on the range the guard leaves open;
+#   - DISABLE_HOST_LOOPBACK=true: a container cannot reach the host's 127.0.0.1 through slirp4netns' 10.0.2.2.
+# This daemon runs OUTSIDE the sandbox of the runner unit (it is started by the user's manager, not by the runner): what the
+# daemon itself needs (/dev/net/tun, /dev/fuse, user namespaces, newuidmap) is its own, and the runner's drop-in need not
+# leave any of it open.
+[Unit]
+Description=Rootless Docker for the qPanel CI runner
+Documentation=https://docs.docker.com/go/rootless/ https://github.com/Axiumine/qpanel/blob/main/ops/runner/README.md
+Requires=dbus.socket
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Environment=PATH=/usr/bin:/usr/sbin:/bin:/sbin
+Environment=DOCKERD_ROOTLESS_ROOTLESSKIT_NET=slirp4netns
+Environment=DOCKERD_ROOTLESS_ROOTLESSKIT_PORT_DRIVER=builtin
+Environment=DOCKERD_ROOTLESS_ROOTLESSKIT_DISABLE_HOST_LOOPBACK=true
+ExecStart=/usr/bin/dockerd-rootless.sh
+ExecReload=/bin/kill -s HUP $MAINPID
+TimeoutSec=0
+RestartSec=2
+Restart=always
+LimitNOFILE=infinity
+LimitNPROC=infinity
+LimitCORE=infinity
+TasksMax=infinity
+Delegate=yes
+Type=notify
+NotifyAccess=all
+KillMode=mixed
+
+[Install]
+WantedBy=default.target
