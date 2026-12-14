@@ -55,7 +55,7 @@ write_hooks() {
 		printf "SECRET_PATH='(^|/)\\\\.env\$'\n"
 		printf "SECRET_PATH+='|(^|/)secrets/'\n"
 		printf "YARNRC_CREDENTIAL='^npmAuthToken:'\n"
-		printf "SKIP_PATH='(^|/)semgrep/vendor/'\n"
+		printf "SKIP_PATH='^semgrep/vendor/(refresh\\\\.sh|secrets\\\\.yml|typescript\\\\.yml)\$'\n"
 		printf "SECRET_VALUE='npm_[A-Za-z0-9]{36}'\n"
 		printf "SECRET_VALUE+='|-----BEGIN [A-Z ]*PRIVATE KEY-----'\n"
 		printf "PLACEHOLDER='^KEY=test'\n"

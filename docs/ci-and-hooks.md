@@ -66,5 +66,5 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
   which now takes effect: all eight repos are public (ADR-044). Check one with
   `gh api repos/Axiumine/<repo>/actions/permissions/fork-pr-contributor-approval`.
 - **Publishing never goes through the proxy**: `qpanel-common`'s `package.json` pins
-  `"publishConfig": { "access": "restricted", "registry": "https://registry.npmjs.org/" }`.
+  `"publishConfig": { "access": "public", "registry": "https://registry.npmjs.org/" }` (the package is public: ADR-045, ADR-048).
 

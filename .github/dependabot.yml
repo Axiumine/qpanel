@@ -23,6 +23,9 @@ updates:
       time: '03:30'
       timezone: 'Etc/UTC'
     open-pull-requests-limit: 5
+    # An action's new release waits a week before a pull request is opened (S-10); the SHA is checked by hand anyway.
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: 'ci'
       include: 'scope'

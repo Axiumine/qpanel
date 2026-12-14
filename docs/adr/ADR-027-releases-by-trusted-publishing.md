@@ -54,3 +54,4 @@ Every other job still declares `runs-on: [self-hosted, Linux, X64]`. The excepti
 ## Notes
 
 If npm starts accepting self-hosted runners, move the `publish` job back and supersede this.
+- 2026-12-14: ADR-052 moves the build of the tarball from the self-hosted `pack` job to a hosted `build` job (S-04); `publish` is unchanged but for its environment.

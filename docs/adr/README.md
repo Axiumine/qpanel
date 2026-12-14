@@ -56,3 +56,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [048](./ADR-048-qpanel-db-setup-is-a-public-package.md) | `qpanel-db-setup` is the public package `@axiumine/qpanel-db-setup` | — | accepted |
 | [049](./ADR-049-login-limits-count-failures-per-email-and-network.md) | Login limits count failures, per email and network, with a slow ceiling per email | — | accepted |
 | [050](./ADR-050-sessions-are-sealed-with-a-key-that-is-not-in-redis.md) | Sessions are sealed with a key that is not in Redis | — | accepted |
+| [052](./ADR-052-the-release-tarball-is-built-on-a-github-hosted-vm.md) | The release tarball is built on a GitHub-hosted VM | amends ADR-027 | accepted |

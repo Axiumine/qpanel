@@ -251,7 +251,15 @@ accepts_file 'an ordinary file with a non-ASCII name' 'città/perché.txt'
 accepts_file 'a placeholder template' 'env.example' 'DATABASE_URL=postgres://qpanel_dev_app:<password>@postgres.example:5432/qpanel_dev' \
 	'REDIS_PASSWORD='
 accepts_file 'a public age recipient' 'recipients.txt' "age1$(run_of q 58)"
-accepts_file 'a vendored ruleset' 'semgrep/vendor/rules.yml' "$NPM_VALUE"
+accepts_file 'the vendored semgrep secrets ruleset' 'semgrep/vendor/secrets.yml' "$NPM_VALUE"
+accepts_file 'the vendored semgrep typescript ruleset' 'semgrep/vendor/typescript.yml' "$NPM_VALUE"
+accepts_file 'the vendored semgrep refresh script' 'semgrep/vendor/refresh.sh' "$NPM_VALUE"
+# S-37: only those three files, at the root. A folder skipped whole would let anything put into it carry a token past the hook.
+refuses_file 'another file of the vendor folder' 'semgrep/vendor/rules.yml' "$NPM_VALUE"
+refuses_file 'a file of a gitleaks folder' 'gitleaks/token.txt' "$NPM_VALUE"
+refuses_file 'a file of a trufflehog folder' 'trufflehog/rules.yml' "$NPM_VALUE"
+refuses_file 'a vendor folder below the root' 'src/semgrep/vendor/secrets.yml' "$NPM_VALUE"
+refuses_file 'a vendored name with a suffix' 'semgrep/vendor/secrets.yml.bak' "$NPM_VALUE"
 accepts_file 'JSON with a numbered key and a short value' 'data.json' '{ "1": "one", "2": "dHdv" }'
 accepts_file 'a base64 digest under a named key' 'data.json' "{ \"integrity\": \"$KEY_VALUE\" }"
 accepts_file 'a source file about the master key' 'src/masterKeyRing.mts' 'export const MASTER_KEY_LENGTH = 32'

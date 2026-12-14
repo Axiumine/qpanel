@@ -17,8 +17,10 @@ How packages are installed and how `qpanel-common` and `qpanel-db-setup` are rel
   - no publish token is needed on any machine (releases: next bullet). **Yarn 4 never reads any
     `.npmrc`**, and no repo ever has one.
 - ⚠️ **Releases are published from a tag with npm trusted publishing (ADR-027, owner, 2026-11-28)**: bump, changelog,
-  merge, push `main`, then push the tag `v<version>`. `release.yml` in that repo runs the gates, packs on a self-hosted
-  runner and publishes from one GitHub-hosted job with the workflow's identity: no token, no one-time code. Never
+  merge, push `main`, then push the tag `v<version>`. `release.yml` in that repo runs the gates on a self-hosted runner, builds
+  the tarball on a fresh GitHub-hosted VM (ADR-052, so that no shared runner touches what is published) and publishes it from a
+  second hosted job with the workflow's identity: no token, no one-time code. The `build` job prints the tarball's SHA-256; a
+  rebuild from the tag (`yarn install --immutable && npm pack`) must give the same. Never
   `npm publish` or `npm stage publish` by hand, except the one staged first publish of a new package name, which npm needs before it
   takes a trusted publisher (ADR-045, ADR-048).
 - ⚠️ **No npm token on GitHub, ever** — no Actions secret, no Dependabot secret (owner, 2026-11-25).

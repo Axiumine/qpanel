@@ -4,8 +4,7 @@
 
 ## Context
 
-The blueprint's workflows use `ubuntu-latest`. The owner runs two org runners (`app1-gio-home-github-ci` on
-the home LAN, `Hetzner-github-ci`) and does not want code or tokens on GitHub-hosted machines. Installing
+The blueprint's workflows use `ubuntu-latest`. The owner runs org runners (one on the home LAN, one on a rented server) and does not want code or tokens on GitHub-hosted machines. Installing
 `qpanel-common` needs a read-only npm token, which must not be a GitHub secret (ADR-013).
 
 ## Options considered
@@ -36,3 +35,7 @@ the home LAN, `Hetzner-github-ci`) and does not want code or tokens on GitHub-ho
 ## Compliance
 
 `grep -r 'runs-on' .github/` shows only `[self-hosted, Linux, X64]`; no `secrets.` reference to an npm token.
+
+## Notes
+
+- 2026-12-14: the runners' host names are removed from this public file (S-41); what each runner reaches is Phase 19 of the fix plan (ADR-051).
