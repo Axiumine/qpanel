@@ -30,8 +30,9 @@ the SPA is checked out beside this folder.
 | `conf.d/05-logging.conf` | http | The `qpanel_access` format (a whitelist with no `Authorization`, cookie, body, referrer or query string) and which requests are refused so that no error log can hold a query. |
 | `conf.d/10-upstreams.conf` | http | The four services, one `upstream` each, with a keepalive pool. |
 | `conf.d/15-lan-only.conf` | http | **Who the LAN is** (`geo`). The one list to edit. |
+| `conf.d/17-client-network.conf` | http | `$qpanel_client_net`, the key of every zone: an IPv4 address as it is, an IPv6 address as its /64 (S-15). |
 | `conf.d/20-rate-limit.conf` | http | The `limit_req` / `limit_conn` zones, one per endpoint, and the 429 status. |
-| `conf.d/30-tls.conf` | http | Protocols, session cache, and the catch-all server that refuses any name or address that is not ours. |
+| `conf.d/30-tls.conf` | http | Protocols, the ECDHE AEAD cipher list (S-30), session cache, and the catch-all server that refuses any name or address that is not ours. |
 | `snippets/lan-only.conf` | server | `if ($qpanel_lan = 0) { return 403; }`, at the top of every server block. |
 | `snippets/tls-certificate.conf` | server | The certificate and key paths: the only host-specific TLS values. |
 | `snippets/proxy-backend.conf` | server | **The `Secure` rewrite** (`proxy_cookie_flags`), the forwarded-address headers, timeouts, no temp files for responses. |
@@ -123,12 +124,12 @@ on an ordinary day the service answers first, with its own sentence; this layer 
 
 | Endpoint | Zone | Sustained | Served at once | Service's own ceiling |
 |---|---|---|---|---|
-| `/public-authorization` | `qpanel_auth` | 6 a minute | 10 | login 20 per 15 min per address, 50 per hour per email; setup 10 per hour |
+| `/public-authorization` | `qpanel_auth` | 6 a minute | 10 | login 20 per 15 min per network, 10 failures per hour per email and network, 300 per email (ADR-049); setup 10 per hour |
 | `/admin-authenticated-authorization` | `qpanel_refresh` | 30 a minute | 20 | 20 a minute per token |
 | `/admin-authenticated-resource` | `qpanel_resource` | 120 a minute | 60 | `revealSecret` 30 a minute |
 | `/logout` | `qpanel_logout` | 30 a minute | 10 | none |
 | `/sentry-tunnel` (when on) | `qpanel_sentry` | 30 a minute | 10 | none: Sentry's own quota |
-| every connection | `qpanel_conn` | 32 concurrent per address | | |
+| every connection | `qpanel_conn` | 32 concurrent per network | | |
 
 An answer over the limit is a `429` (the SPA reads it as "too many attempts" whichever layer said it). Non-POST requests
 are answered `405` before they reach a zone, so they spend nothing.
@@ -303,7 +304,9 @@ certificate is a throwaway and every service is a stub.
   `deny all` does not stop a location that returns. That is why the LAN rule is a server-level `if` and `return 403`.
 - **`proxy_cookie_flags` is inherited only when a lower level declares none.** Include `proxy-backend.conf` once, at
   server level, never inside a location.
-- **A `limit_req_zone` name is the counter.** Two locations naming one zone share one budget per address.
+- **A `limit_req_zone` name is the counter.** Two locations naming one zone share one budget per client network.
+- **A zone is keyed on `$qpanel_client_net`, never on `$binary_remote_addr`.** An IPv6 host owns a whole /64; the full address would give it
+  as many counters as it likes. The suite checks that no zone uses the binary address and that every shape of an IPv6 address gets the key of its /64.
 - **`X-Forwarded-For` is set, never appended to.** `$proxy_add_x_forwarded_for` would forward a value the client wrote.
 - **A second `keepalive_timeout` at the same level** is `[emerg] directive is duplicate`; it lives in `nginx.conf` only.
 - **Never add `proxy_ignore_headers Set-Cookie`, a `proxy_cache`, or a `combined` access log.**

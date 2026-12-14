@@ -34,6 +34,7 @@ SRC=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 NGINX=${NGINX_BIN:-nginx}
 HTTP_PORT=${NGINX_TEST_HTTP_PORT:-28080}
 HTTPS_PORT=${NGINX_TEST_HTTPS_PORT:-28443}
+NET_PORT=${NGINX_TEST_NET_PORT:-28091}
 HOST=qpanel.example.internal
 
 T=$(mktemp -d)
@@ -133,6 +134,16 @@ uwsgi_temp_path       $T/tmp/uwsgi;
 scgi_temp_path        $T/tmp/scgi;
 gzip       on;
 gzip_types application/json text/plain;
+
+# The client-network key (conf.d/17-client-network.conf) is a function of \$remote_addr, and a test on a loopback cannot connect from
+# 2001:db8::1. So this listener, for the test only, takes the address from a header (`realip`, trusted from 127.0.0.1) and answers
+# the key the zones would use. Nothing of it exists in a real run.
+server {
+  listen 127.0.0.1:$NET_PORT;
+  set_real_ip_from 127.0.0.1;
+  real_ip_header X-Test-Addr;
+  location = /net { default_type text/plain; return 200 \$qpanel_client_net; }
+}
 EOF
 
 cat >"$CONF/mime.types" <<'EOF'
@@ -210,6 +221,10 @@ dump_lacks() {
 }
 
 dump_has 'TLS 1.2 and 1.3 only' 'ssl_protocols TLSv1.2 TLSv1.3;'
+dump_has 'only ECDHE AEAD suites' 'ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;'
+dump_lacks 'no zone is keyed on the full address' '$binary_remote_addr'
+dump_has 'the login zone is keyed on the client network' 'limit_req_zone $qpanel_client_net zone=qpanel_auth:1m rate=6r/m;'
+dump_has 'the connection zone is keyed on the client network' 'limit_conn_zone $qpanel_client_net zone=qpanel_conn:1m;'
 dump_has 'session tickets off' 'ssl_session_tickets off;'
 dump_has 'server_tokens off' 'server_tokens off;'
 dump_has 'the Secure rewrite is configured' 'proxy_cookie_flags ~ secure httponly samesite=strict;'
@@ -598,6 +613,89 @@ curl -sk --tlsv1.3 --resolve "$HOST:$HTTPS_PORT:127.0.0.1" -o /dev/null "https:/
 curl -sk --tlsv1.2 --tls-max 1.2 --resolve "$HOST:$HTTPS_PORT:127.0.0.1" -o /dev/null "https://$HOST:$HTTPS_PORT/" && pass 'TLS 1.2 is served' || fail 'TLS 1.2 is not served'
 version=$(curl -sk --http2 --resolve "$HOST:$HTTPS_PORT:127.0.0.1" -o /dev/null -w '%{http_version}' "https://$HOST:$HTTPS_PORT/")
 [ "$version" = 2 ] && pass 'HTTP/2 is negotiated' || fail "HTTP/2 is not negotiated (got $version)"
+
+# What a TLS 1.2 client is offered (S-30). The certificate of the suite is ECDSA, so a CBC or a SHA-1 suite of that family is what nginx's
+# default list (`HIGH:!aNULL:!MD5`) would have accepted. `@SECLEVEL=0` is only the client's: without it OpenSSL would refuse to ask.
+tls12_cipher() {
+	printf '' | openssl s_client -connect "127.0.0.1:$HTTPS_PORT" -servername "$HOST" -tls1_2 -cipher "$1" 2>/dev/null |
+		sed -n 's/^ *Cipher *: *//p; s/^New, .*Cipher is //p' | head -1
+}
+
+[ "$(tls12_cipher ECDHE-ECDSA-AES128-GCM-SHA256)" = ECDHE-ECDSA-AES128-GCM-SHA256 ] &&
+	pass 'TLS 1.2 serves ECDHE-ECDSA-AES128-GCM-SHA256' || fail 'TLS 1.2 does not serve ECDHE-ECDSA-AES128-GCM-SHA256'
+[ "$(tls12_cipher ECDHE-ECDSA-CHACHA20-POLY1305)" = ECDHE-ECDSA-CHACHA20-POLY1305 ] &&
+	pass 'TLS 1.2 serves ChaCha20-Poly1305' || fail 'TLS 1.2 does not serve ChaCha20-Poly1305'
+
+for refused in 'ECDHE-ECDSA-AES128-SHA' 'ECDHE-ECDSA-AES256-SHA384' 'ECDHE-ECDSA-AES128-SHA256'; do
+	got=$(tls12_cipher "$refused:@SECLEVEL=0")
+	if [ -z "$got" ] || [ "$got" = '(NONE)' ] || [ "$got" = '0000' ]; then pass "TLS 1.2 refuses $refused"; else fail "TLS 1.2 served $refused as $got"; fi
+done
+
+# --------------------------------------------------------------------------------------
+# 4b. The client network: what the zones are keyed on (S-15)
+# --------------------------------------------------------------------------------------
+echo
+echo '--- Client network'
+
+# The first four groups of an IPv6 address, each written without leading zeros, expanded here by arithmetic and not by the patterns
+# of conf.d/17-client-network.conf: the two have to agree.
+net64() {
+	local text=${1,,} head tail groups=() before=() after=() zeros i
+	case $text in
+	*::*)
+		head=${text%%::*}
+		tail=${text#*::}
+		;;
+	*)
+		head=$text
+		tail=
+		;;
+	esac
+	[ -z "$head" ] || IFS=: read -ra before <<<"$head"
+	[ -z "$tail" ] || IFS=: read -ra after <<<"$tail"
+	zeros=$((8 - ${#before[@]} - ${#after[@]}))
+	groups=("${before[@]}")
+	for ((i = 0; i < zeros; i++)); do groups+=(0); done
+	groups+=("${after[@]}")
+	printf '%x:%x:%x:%x' "$((16#${groups[0]}))" "$((16#${groups[1]}))" "$((16#${groups[2]}))" "$((16#${groups[3]}))"
+}
+
+client_net() {
+	curl -s -H "X-Test-Addr: $1" "http://127.0.0.1:$NET_PORT/net"
+}
+
+for a in 192.0.2.7 10.0.0.1 198.51.100.254 203.0.113.1; do
+	got=$(client_net "$a")
+	[ "$got" = "$a" ] && pass "the network of IPv4 $a is itself" || fail "the network of IPv4 $a is $got"
+done
+
+got=$(client_net ::ffff:192.0.2.7)
+[ "$got" = 192.0.2.7 ] && pass 'an IPv4-mapped address is its IPv4 address' || fail "an IPv4-mapped address is $got"
+
+# Every shape of an address nginx can print: a `::` after 0 to 7 groups with 0 to 7 groups after it, and the eight-group form.
+for a in \
+	2001:db8:1:2:3:4:5:6 2001:db8:1:2:0:0:0:1 2001:DB8:A:B:C:D:E:F fe80:0:0:1:2:3:4:5 \
+	2001:db8:1:2::5 2001:db8:1:2:: 2001:db8:1:2:3::6 2001:db8:1:2:3:4::7 1:2:3:4:5:6::8 a:b:c:d::1:2:3 \
+	:: ::1 ::5 ::5:6 ::5:6:7 ::5:6:7:8 ::5:6:7:8:9 ::5:6:7:8:9:a ::5:6:7:8:9:a:b \
+	1:: 1::5 1::5:6 1::5:6:7 1::5:6:7:8 1::5:6:7:8:9 1::5:6:7:8:9:a \
+	2001:db8::1 2001:db8:: 2001:db8::5:6 2001:db8::5:6:7 2001:db8::5:6:7:8 2001:db8::5:6:7:8:9 \
+	fe80::1 fe80::ffff:1:2:3:4 fe80::1:2:3:4:5 \
+	2001:db8:1::5 2001:db8:1:: 2001:db8:1::5:6 2001:db8:1::5:6:7 2001:db8:1::5:6:7:8 \
+	2001:db8:0:0:1:0:0:1 0:0:0:1:0:0:0:0 1:0:0:0:1:0:0:0 a:0:0:b:0:0:0:c 1:2:3:0:5:6:7:8 1:0:3:4:5:6:7:8 0:2:3:4:5:6:7:8 \
+	2a00:1450:4002:419::200e 2a00:1450:4002:419:0:0:0:200e; do
+	want=$(net64 "$a")
+	got=$(client_net "$a")
+	[ "$got" = "$want" ] && pass "the network of $a is $want" || fail "the network of $a is '$got', not $want"
+done
+
+# Hosts of one /64 share a key, hosts of two /64s do not: the point of the key.
+a=$(client_net 2001:db8:1:2:aaaa:bbbb:cccc:dddd)
+b=$(client_net 2001:db8:1:2::1)
+c=$(client_net 2001:db8:1:3::1)
+[ "$a" = "$b" ] && [ "$a" != "$c" ] && pass 'two hosts of one /64 share a key, and another /64 has its own' || fail "keys: $a $b $c"
+
+got=$(curl -s "http://127.0.0.1:$NET_PORT/net")
+[ "$got" = 127.0.0.1 ] && pass 'without the header the key is the socket address' || fail "the key of a plain connection is $got, not the socket address"
 
 # --------------------------------------------------------------------------------------
 # 5. The rate limits: a fresh nginx for each zone
