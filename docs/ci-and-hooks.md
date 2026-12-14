@@ -62,6 +62,18 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
 
   To merge one of its pull requests: fetch it, let the local hooks run, then `git merge --ff-only` and
   push `main`. If `main` has moved, comment `@dependabot rebase` first.
+- **Dependabot waits a week** (S-10): every update entry of the eight `dependabot.yml` has a `cooldown` (7 days, 21 for a major, 10 for a
+  minor, 7 for a patch of the npm packages), so a release that was published and pulled within days never becomes a pull request. A security
+  update is not delayed. **Look at a bot's branch without secrets before you run it**: its install scripts and its toolchain run on your
+  machine under your hooks, so check it out in a throwaway container with no mount of your home and no network to the LAN, for example
+  `docker run --rm -it -v "$PWD:/w" -w /w --network none node:26 sh -c 'yarn install --immutable --mode=skip-build && yarn test:unit'`, and only then
+  `git fetch` it into the repository the hooks run in.
+- **A pull request waits for an Axiumine developer** (owner, 2026-12-14, ADR-051): every `pull_request` run of the eight `gates.yml` starts
+  with the job `approval`, which sits in the environment `pr-approval`, and `gates` needs it, so no job reaches a runner before a reviewer of
+  that environment approves; Dependabot's runs wait there too. The reviewers are a setting of the repository, made by the owner
+  (`gh api -X PUT repos/Axiumine/<repo>/environments/pr-approval` with the reviewers' ids); until it is made the job passes at once. A push to
+  `main` and a tag skip the job. A new push to a pull request cancels the older run of the same pull request (`concurrency`); a push to `main` never
+  cancels another.
 - **Fork pull requests** (owner, 2026-11-27): the org requires approval for all external contributors,
   which now takes effect: all eight repos are public (ADR-044). Check one with
   `gh api repos/Axiumine/<repo>/actions/permissions/fork-pr-contributor-approval`.
