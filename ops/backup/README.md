@@ -23,6 +23,7 @@ recover, and they are kept apart: another recipient, another place.
 |---|---|---|---|
 | bash, coreutils | yes | yes | yes |
 | [`age`](https://age-encryption.org) 1.x (Debian package `age`) | yes | yes | yes |
+| `ssh-keygen` (OpenSSH 8.1 or later, for `-Y sign` and `-Y verify`) | yes | | yes |
 | `postgresql-client-18` or later (`pg_dump`, `pg_restore`, `psql`) | yes | | yes |
 | `flock` (util-linux) | yes | | |
 | Node 26 | | yes | yes |
@@ -59,6 +60,7 @@ File: `QPANEL_BACKUP_ENV_FILE`, default `~/.config/qpanel/backup-<env>.env`.
 |---|---|
 | `DATABASE_BACKUP_URL` | the `qpanel_<env>_backup` URL of `qpanel_<env>`; `sslmode` is the only query parameter accepted |
 | `BACKUP_DIR` | absolute path of the dumps' folder, on a disk or host other than the database's |
+| `BACKUP_SIGNING_KEY` | the OpenSSH private key that signs each dump ([Signing](#signing-the-dumps)); mode 600, no passphrase |
 | `BACKUP_AGE_RECIPIENTS` | the dumps' public recipients |
 | `BACKUP_AGE_RECIPIENTS_FILE` | a file of recipients, one per line, `#` comments; added to the list above |
 | `BACKUP_KEEP_DAILY` | days kept, default 14 |
@@ -96,6 +98,7 @@ File: `QPANEL_DRILL_ENV_FILE`, default `~/.config/qpanel/restore-drill.env`.
 | Key | Value |
 |---|---|
 | `DRILL_DATABASE_URL` | the scratch database, with the role that owns it |
+| `DRILL_ALLOWED_SIGNERS` | the `allowed_signers` file of the restoring side ([Signing](#signing-the-dumps)) |
 | `DRILL_IDENTITY_FILE` | the identity that opens the dumps (mode 600) |
 | `DRILL_KEY_RING_BACKUP` | the `qpanel_<env>-master-key-….json.age` file to prove |
 | `DRILL_KEY_IDENTITY_FILE` | the identity that opens it (mode 600) |
@@ -145,6 +148,37 @@ service).
 Messages name a setting, a rule or a file. They never hold a password, a URL, a key or a row. Messages forwarded from
 the tools have the password and the URL masked.
 
+## Signing the dumps
+
+`age` gives confidentiality and nothing else: whoever holds a **public** recipient (the host that dumps holds them all, and so would
+anyone who reads its settings) can write a dump of their own, and a restore would run it (S-08). So every dump is signed on the
+backup host (`<dump>.sig`, an OpenSSH signature made by `ssh-keygen -Y sign`), and the side that restores checks the signature against a
+list it keeps apart, **before it decrypts, lists or restores anything**.
+
+One key per backup host, made once, with no passphrase (the unit has nobody to type it), mode 600, readable by the backup user only:
+
+```bash
+ssh-keygen -t ed25519 -N '' -C 'qpanel backup <host>' -f ~/.config/qpanel/backup-signing.key
+```
+
+`BACKUP_SIGNING_KEY` names it. The **public** half goes to the restoring side, in a file the backup host cannot write, as one line per
+environment it signs for, principal and namespace both `qpanel-backup-<env>` (this is `DRILL_ALLOWED_SIGNERS`):
+
+```
+qpanel-backup-prod namespaces="qpanel-backup-prod" ssh-ed25519 AAAA…
+```
+
+- **What it proves:** the dump was written by a holder of that key, for that environment, and not changed since. A planted or modified
+  dump, or a staging dump passed off as prod, is refused with exit 2 and nothing is opened.
+- **What it does not:** a signer's key on a compromised backup host signs whatever that host dumps. The key is a *backup host's* key:
+  keep the list of signers where an attacker of that host cannot write (the custodian's machine), and re-key if the host is rebuilt.
+- **Key custody (the owner's):** the private key lives on the backup host only; the allowed-signers file lives with the identities that
+  open the dumps. Nothing here needs the dumps' private age key on the backup host.
+- The drill refuses, as a second line, a dump whose table of contents holds an entry no qPanel dump has (an event trigger, a rule, a policy,
+  a language, a server, a function, trigger or type outside the `qpanel` schema, an extension but `citext`…): `pg_restore --list` shows it.
+- `pg_restore` messages are forwarded as its own lines only: the `DETAIL`, `CONTEXT` and `Command was` lines quote the row, and the drill
+  never prints a row (S-33).
+
 ## Restore drill, every quarter
 
 A backup nobody has restored is not known to work. Once a quarter, and after a change of PostgreSQL major version, of
@@ -180,6 +214,9 @@ DROP ROLE qpanel_restore_drill;
 ⚠️ **Not the drill's command.** The drill restores without owners and privileges, so that any scratch role can run it.
 A recovery must keep them: they are what makes `audit_event` append-only.
 
+0. **Run the drill on this very dump first** ([Restore drill](#restore-drill-every-quarter)). It needs no superuser: it verifies the
+   signature, refuses a table of contents with foreign entries, restores into a scratch database as an ordinary role, and checks the rows
+   and the key ring. A dump the drill refuses is not recovered from. Only then does a superuser touch the shared server.
 1. Create the roles and the database: `sql/bootstrap.sql -v env=<env>`
    ([qpanel-db-setup, PostgreSQL guide](../../BEs/qpanel-db-setup/docs/postgres.md)). Restore into a database that
    holds nothing else. All three roles must exist: the dump grants privileges to the app role and the backup role.
@@ -191,7 +228,8 @@ A recovery must keep them: they are what makes `audit_event` append-only.
    DROP SCHEMA qpanel CASCADE;
    ```
 
-3. Restore as a superuser, with owners and privileges (here `<superuser connection>` is a libpq connection string
+3. Restore as a superuser, with owners and privileges, because only a superuser can give the objects back to their owners (the drill in step 0
+   is the unprivileged restore that has already read this very dump) (here `<superuser connection>` is a libpq connection string
    naming the new database; `age` and `pg_restore` ask for what they need on the terminal):
 
    ```bash
@@ -225,7 +263,8 @@ A recovery must keep them: they are what makes `audit_event` append-only.
 ## Tests
 
 `scripts/backup-selftest.sh` and `scripts/restore-drill-selftest.sh` run in the root repo's `pre-push` hook and in CI.
-They replace `pg_dump`, `pg_restore`, `psql` and `age` with stand-ins: no database, no network, no key of anyone. Where
+They replace `pg_dump`, `pg_restore`, `psql` and `age` with stand-ins: no database, no network, no key of anyone. `ssh-keygen` is the
+real one: a signature is made and checked, with a throwaway key per fixture. Where
 `age` and `age-keygen` are on `PATH`, the drill's self-test also encrypts and decrypts with them, under throwaway
 identities; elsewhere it prints that this part was skipped.
 

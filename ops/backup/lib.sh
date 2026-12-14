@@ -54,6 +54,61 @@ forward_messages() {
 	return 0
 }
 
+# Forwards what pg_restore said, and only its own lines (S-33). A failed COPY is followed by `DETAIL:` and `CONTEXT:` lines that quote
+# the row (`CONTEXT:  COPY secret, line 1: "…"`), and a failed statement by `Command was:` and the statement: the data of the dump,
+# client data in clear and secrets still encrypted, on a terminal and in a log. pg_restore's own lines name the table and the error.
+forward_restore_messages() {
+	[ -s "$1" ] || return 0
+	{ grep -E '^pg_restore: ' "$1" || true; } | scrub >&2
+	return 0
+}
+
+# --- the signature of a dump (S-08) --------------------------------------------------------------------------------------------
+# `age` gives confidentiality only: anyone who holds the public recipient can encrypt a crafted dump, and a restore would run it.
+# So each dump is signed on the backup host with an OpenSSH key (`ssh-keygen -Y sign`), and the restore side verifies the
+# signature against a list of signers it holds apart (`allowed_signers`) before it opens anything. The namespace binds a signature to
+# its environment: a signed staging dump is not a prod dump.
+signature_namespace() {
+	printf 'qpanel-backup-%s' "$1"
+}
+
+# sign_file <private key file> <environment> <file>: writes <file>.sig. ssh-keygen asks before it overwrites, so the caller removes
+# an old one first; its answer is closed on a terminal that is not there, and its messages are not forwarded (they may name the key).
+sign_file() {
+	ssh-keygen -Y sign -q -f "$1" -n "$(signature_namespace "$2")" "$3" < /dev/null > /dev/null 2>&1 && [ -s "$3.sig" ]
+}
+
+# verify_signature <allowed signers file> <environment> <file>: <file>.sig is a signature of the file, in the namespace of the
+# environment, by a key the file lists for that namespace under the principal of that namespace.
+verify_signature() {
+	local namespace
+	namespace=$(signature_namespace "$2")
+	ssh-keygen -Y verify -f "$1" -I "$namespace" -n "$namespace" -s "$3.sig" < "$3" > /dev/null 2>&1
+}
+
+# foreign_toc_kinds <file of `pg_restore --list`>: the kinds of entry that a qPanel dump never holds, one per line (S-08). A signed dump
+# is trusted for who made it; this is the second line, for a signer that was wrong: no event trigger, rule, policy, language, server,
+# publication, cast, operator or procedure runs on a scratch restore, and a function, trigger or type outside the `qpanel` schema, a
+# schema or an extension that is not ours is named. What it prints is a kind and a schema, never a row.
+foreign_toc_kinds() {
+	awk '
+		/^;/ || /^[[:space:]]*$/ { next }
+		{
+			if (!match($0, /^[0-9]+; [0-9]+ [0-9]+ /)) { print "unreadable entry"; next }
+			rest = substr($0, RLENGTH + 1)
+			if (rest ~ /^(ENCODING|STDSTRINGS|SEARCHPATH) /) next
+			if (rest ~ /^(TABLE DATA|TABLE|SEQUENCE OWNED BY|SEQUENCE SET|SEQUENCE|DEFAULT|CONSTRAINT|FK CONSTRAINT|CHECK CONSTRAINT|INDEX|ACL|COMMENT|DEFAULT ACL) /) next
+			if (rest ~ /^(FUNCTION|TRIGGER|TYPE) qpanel /) next
+			if (rest ~ /^SCHEMA - qpanel /) next
+			if (rest ~ /^EXTENSION - citext /) next
+			split(rest, word, " ")
+			kind = word[1]
+			if (word[1] == "FUNCTION" || word[1] == "TRIGGER" || word[1] == "TYPE") kind = word[1] " outside the qpanel schema"
+			print kind
+		}
+	' "$1" | LC_ALL=C sort -u
+}
+
 # Loads KEY=VALUE lines of a file into variables, without executing anything: only the keys listed after the path
 # are accepted, a value already exported wins (the workspace rule: a file never overrides the environment), and a
 # file readable by group or others is refused, because it holds a database URL.
@@ -240,7 +295,7 @@ prune_by_name() {
 	done
 	for file in "${files[@]}"; do
 		[ -n "${keep[$file]:-}" ] && continue
-		if rm -f -- "$file"; then
+		if rm -f -- "$file" "$file.sig"; then
 			say "pruned ${file##*/}"
 		else
 			failed=1

@@ -157,10 +157,13 @@ drill_fixture() {
 	chmod 600 "$FIX/dump.identity" "$FIX/key.identity"
 	DUMP="$FIX/$(backup_name prod 20261128 031500)"
 	fake_dump | encrypt "$RECIPIENT_A" "$DUMP"
+	sign_dump "$DUMP" prod
+	allowed_signers_file "$FIX/allowed_signers" prod
 	ring_json "$KEY_1" "$KEY_2" | encrypt "$RECIPIENT_KEYRING" "$FIX/keyring.age"
 	good_rows > "$FIX/db/secret-rows"
 	rm -f -- "$FIX/log"/*
 	export DRILL_DATABASE_URL="postgresql://drill:$PASSWORD_ENCODED@db.example.test:5432/qpanel_restore_drill?sslmode=disable"
+	export DRILL_ALLOWED_SIGNERS="$FIX/allowed_signers"
 	export DRILL_IDENTITY_FILE="$FIX/dump.identity" DRILL_KEY_RING_BACKUP="$FIX/keyring.age" DRILL_KEY_IDENTITY_FILE="$FIX/key.identity"
 }
 
@@ -210,6 +213,96 @@ check 'age is never given the database password or URL' equals "$(sort -u "$FIX/
 check 'the private work folder is removed' equals "$(find "$FIX/tmp" -mindepth 1 | wc -l)" 0
 check 'it says to drop the scratch database' output_has 'Drop the scratch database now'
 
+echo 'restore-drill.sh — who made the dump (S-08)'
+nothing_opened() {
+	[ ! -e "$FIX/log/age-env.log" ] && [ ! -e "$FIX/log/pg_restore.log" ] && [ ! -e "$FIX/log/psql.log" ]
+}
+drill_fixture
+rm -f -- "$DUMP.sig"
+expect 'a dump with no signature' 2 "$DUMP"
+check 'it says there is none' output_has 'has no signature beside it'
+check 'nothing was decrypted, read or restored' nothing_opened
+drill_fixture
+printf 'x' >> "$DUMP"
+expect 'a dump changed after it was signed' 2 "$DUMP"
+check 'it says no signer vouches for it' output_has 'no signer of DRILL_ALLOWED_SIGNERS signed this dump for prod'
+check 'nothing was decrypted, read or restored' nothing_opened
+drill_fixture
+sign_dump "$DUMP" prod "$FIX/stranger.key"
+expect 'a dump signed by a key the list does not hold' 2 "$DUMP"
+check 'nothing was decrypted, read or restored' nothing_opened
+drill_fixture
+sign_dump "$DUMP" staging
+expect 'a staging signature on a prod dump' 2 "$DUMP"
+check 'nothing was decrypted, read or restored' nothing_opened
+drill_fixture
+allowed_signers_file "$FIX/allowed_signers" staging
+expect 'a list that holds the signer for another environment only' 2 "$DUMP"
+check 'nothing was decrypted, read or restored' nothing_opened
+drill_fixture
+ln -s "$DUMP.sig" "$FIX/linked.sig"
+mv "$DUMP.sig" "$DUMP.real"
+ln -s "$DUMP.real" "$DUMP.sig"
+expect 'a signature that is a link' 2 "$DUMP"
+drill_fixture
+unset DRILL_ALLOWED_SIGNERS
+expect 'no list of signers' 1 "$DUMP"
+check 'it says which setting' output_has 'DRILL_ALLOWED_SIGNERS is not set'
+check 'nothing was decrypted, read or restored' nothing_opened
+drill_fixture
+DRILL_ALLOWED_SIGNERS="$FIX/nope" expect 'a list that is not there' 2 "$DUMP"
+drill_fixture
+mv "$DUMP" "$FIX/qpanel_prod-latest.dump.age"
+mv "$DUMP.sig" "$FIX/qpanel_prod-latest.dump.age.sig"
+expect 'a dump whose name does not say its environment and time' 2 "$FIX/qpanel_prod-latest.dump.age"
+check 'it says so' output_has 'is not named qpanel_<env>-<timestamp>.dump.age'
+
+echo 'restore-drill.sh — what a qPanel dump holds (S-08)'
+for ok_entry in \
+	'400; 1255 1 FUNCTION qpanel audit_secret_change() qpanel_prod_migrator' \
+	'401; 2620 1 TRIGGER qpanel secret secret_audit_created qpanel_prod_migrator' \
+	'402; 1247 1 TYPE qpanel environment qpanel_prod_migrator' \
+	'403; 2615 1 SCHEMA - qpanel qpanel_prod_migrator' \
+	'404; 3079 1 EXTENSION - citext ' \
+	'405; 0 0 COMMENT - EXTENSION citext ' \
+	'406; 0 0 ACL qpanel TABLE audit_event qpanel_prod_migrator' \
+	'407; 0 0 DEFAULT ACL - DEFAULT PRIVILEGES FOR TABLES qpanel_prod_migrator' \
+	'408; 0 0 ENCODING - ENCODING ' \
+	'409; 0 0 SEARCHPATH - SEARCHPATH ' \
+	'410; 2606 1 FK CONSTRAINT qpanel domain domain_client_fk qpanel_prod_migrator' \
+	'411; 1259 1 SEQUENCE OWNED BY qpanel audit_event_id_seq qpanel_prod_migrator' \
+	'412; 2606 1 INDEX qpanel domain_name_idx qpanel_prod_migrator'; do
+	drill_fixture
+	FAKE_TOC_EXTRA="$ok_entry" expect "an entry a qPanel dump holds (${ok_entry#*; * * })" 0 "$DUMP"
+done
+for foreign in \
+	'500; 0 0 EVENT TRIGGER - log_ddl postgres' \
+	'501; 1255 1 FUNCTION public run_anything() postgres' \
+	'502; 2620 1 TRIGGER public t x postgres' \
+	'503; 0 0 RULE qpanel secret r1 postgres' \
+	'504; 0 0 POLICY qpanel secret p1 postgres' \
+	'505; 0 0 SERVER - remote postgres' \
+	'506; 0 0 FOREIGN DATA WRAPPER - fdw postgres' \
+	'507; 0 0 PUBLICATION - pub postgres' \
+	'508; 0 0 SUBSCRIPTION - sub postgres' \
+	'509; 0 0 PROCEDURAL LANGUAGE - plperlu postgres' \
+	'510; 0 0 CAST pg_catalog CAST (a AS b) postgres' \
+	'511; 0 0 OPERATOR qpanel + postgres' \
+	'512; 0 0 AGGREGATE qpanel agg postgres' \
+	'513; 0 0 PROCEDURE qpanel proc() postgres' \
+	'514; 0 0 SCHEMA - evil postgres' \
+	'515; 0 0 EXTENSION - plpython3u postgres' \
+	'516; 0 0 TYPE public sneaky postgres' \
+	'not a toc line at all'; do
+	drill_fixture
+	FAKE_TOC_EXTRA="$foreign" expect "an entry no qPanel dump holds (${foreign:0:40})" 2 "$DUMP"
+	check 'it says the dump holds entries it never holds' output_has 'holds entries a qPanel dump never holds'
+	check 'nothing was restored' not_restored
+done
+drill_fixture
+FAKE_TOC_EXTRA=$'500; 0 0 EVENT TRIGGER - x postgres\n501; 0 0 SERVER - y postgres' expect 'two foreign entries' 2 "$DUMP"
+check 'both kinds are named, once each' output_has '(EVENT,SERVER)'
+
 echo 'restore-drill.sh — the settings file, and a pg_restore that stops reading early'
 drill_fixture
 mkdir -p "$HOME/.config/qpanel"
@@ -232,11 +325,23 @@ check 'it fails closed' output_has 'the rows of qpanel.client could not be count
 drill_fixture
 FAKE_RESTORE_FAIL=1 expect 'a restore that fails' 3 "$DUMP"
 check 'its message is forwarded with the password masked' output_has '(password ***)'
+
+# S-33: pg_restore quotes the failing row after its own line; the row is data of the dump and goes nowhere.
+drill_fixture
+FAKE_RESTORE_FAIL=copy expect 'a restore that fails on a COPY' 3 "$DUMP"
+check 'its own line is forwarded' output_has 'pg_restore: error: COPY failed for table "client"'
+refute 'the row quoted in CONTEXT is not' output_has 'ROW-DATA-MARKER'
+refute 'the name in that row is not' output_has 'Mario Rossi'
+refute 'the key in DETAIL is not' output_has 'already exists.'
+refute 'the statement after "Command was" is not forwarded' output_has 'INSERT INTO client'
+check 'the second line of pg_restore is' output_has 'pg_restore: error: could not execute query: ERROR:  invalid input'
 drill_fixture
 printf 'PGDMP-FAKE %s\n' "$PLAINTEXT_MARKER" | encrypt "$RECIPIENT_A" "$DUMP"
+sign_dump "$DUMP" prod
 expect 'a dump with no table data' 5 "$DUMP"
 drill_fixture
 printf 'PGDMP-FAKE x\nTABLE qpanel Odd 1\n' | encrypt "$RECIPIENT_A" "$DUMP"
+sign_dump "$DUMP" prod
 expect 'a table whose name is not a plain identifier' 5 "$DUMP"
 
 echo 'restore-drill.sh — the scratch database'
@@ -334,6 +439,9 @@ real_age_round_trip() {
 	refute 'the dumps identity does not open the key ring' opens "$FIX/dumps.identity" "$ring_backup"
 
 	good_rows > "$FIX/db/secret-rows"
+	# The signature backup.sh made, checked against the key it signed with: the whole chain with nothing pretended.
+	allowed_signers_file "$FIX/allowed_signers" dev
+	export DRILL_ALLOWED_SIGNERS="$FIX/allowed_signers"
 	export DRILL_DATABASE_URL="postgresql://drill:$PASSWORD_ENCODED@db.example.test/qpanel_restore_drill"
 	export DRILL_IDENTITY_FILE="$FIX/dumps.identity" DRILL_KEY_RING_BACKUP="$ring_backup"
 	export DRILL_KEY_IDENTITY_FILE="$FIX/keyring.identity"

@@ -2,8 +2,11 @@
 # restore-drill.sh [--allow-no-secrets] <qpanel_<env>-<timestamp>.dump.age> — proves that a backup can be restored.
 #
 # A backup nobody has restored is a hope. This restores one dump into a SCRATCH database and checks, in this order:
+#   0. the dump's signature (<dump>.sig, made by backup.sh) is by a signer you list for that environment (S-08): `age` only keeps
+#      a dump secret, anyone with the public recipient can make one, and nothing is decrypted or restored before this;
 #   1. the scratch database's name says it is a scratch (never one of the four qpanel_<env>), the dump opens with the
-#      identity you supply, and `pg_restore --list` reads its table of contents;
+#      identity you supply, `pg_restore --list` reads its table of contents, and that list holds only what a qPanel dump holds
+#      (no event trigger, rule, policy, language, server, function outside the qpanel schema…);
 #   2. the scratch database is empty;
 #   3. what each table must hold is counted from the dump's own data, not from the database it will be restored into;
 #   4. the whole dump restores (one transaction, stop at the first error);
@@ -19,13 +22,15 @@
 # Settings (environment, or the settings file read as KEY=VALUE lines, mode 600, never executed):
 #   DRILL_DATABASE_URL      postgresql://<role>:<password>@host:5432/qpanel_restore_drill?sslmode=disable
 #                           a role that owns that EMPTY database (it creates the schema and the citext extension)
+#   DRILL_ALLOWED_SIGNERS   an OpenSSH `allowed_signers` file: one line per backup host, principal and namespace
+#                           qpanel-backup-<env>, kept where the backup host cannot write it (README, "Signing")
 #   DRILL_IDENTITY_FILE     the age identity file that opens the dumps (the custodian's private key, supplied by you)
 #   DRILL_KEY_RING_BACKUP   the qpanel_<env>-master-key-<timestamp>.json.age file made by master-key-backup.sh
 #   DRILL_KEY_IDENTITY_FILE the age identity file that opens it (a different one)
 # The settings file is QPANEL_DRILL_ENV_FILE, default ~/.config/qpanel/restore-drill.env.
 # --allow-no-secrets: a dump with no `secret` row passes with the key ring checked for its shape only.
 #
-# Exit codes: 0 proven · 1 usage or a missing setting · 2 refused by a rule · 3 age, pg_restore or psql failed
+# Exit codes: 0 proven · 1 usage or a missing setting · 2 refused by a rule (no signature, a foreign entry) · 3 age, pg_restore or psql failed
 #             5 a check failed (rows differ, a secret did not decrypt)
 set -uo pipefail
 
@@ -42,15 +47,16 @@ fi
 [ "$#" -eq 1 ] || die "$EX_USAGE" 'usage: restore-drill.sh [--allow-no-secrets] <dump.dump.age>'
 DUMP="$1"
 
-need_tools age env pg_restore psql node awk cat sed grep stat mktemp head tr wc sort
+need_tools age ssh-keygen env pg_restore psql node awk cat sed grep stat mktemp head tr wc sort
 
 umask 077
 
 load_env_file "${QPANEL_DRILL_ENV_FILE:-${HOME:-/nonexistent}/.config/qpanel/restore-drill.env}" \
-	DRILL_DATABASE_URL DRILL_IDENTITY_FILE DRILL_KEY_RING_BACKUP DRILL_KEY_IDENTITY_FILE
+	DRILL_DATABASE_URL DRILL_ALLOWED_SIGNERS DRILL_IDENTITY_FILE DRILL_KEY_RING_BACKUP DRILL_KEY_IDENTITY_FILE
 
-: "${DRILL_DATABASE_URL:=}" "${DRILL_IDENTITY_FILE:=}" "${DRILL_KEY_RING_BACKUP:=}" "${DRILL_KEY_IDENTITY_FILE:=}"
+: "${DRILL_DATABASE_URL:=}" "${DRILL_ALLOWED_SIGNERS:=}" "${DRILL_IDENTITY_FILE:=}" "${DRILL_KEY_RING_BACKUP:=}" "${DRILL_KEY_IDENTITY_FILE:=}"
 [ -n "$DRILL_DATABASE_URL" ] || die "$EX_USAGE" 'DRILL_DATABASE_URL is not set'
+[ -n "$DRILL_ALLOWED_SIGNERS" ] || die "$EX_USAGE" 'DRILL_ALLOWED_SIGNERS is not set: a dump nobody vouches for is not restored'
 [ -n "$DRILL_IDENTITY_FILE" ] || die "$EX_USAGE" 'DRILL_IDENTITY_FILE is not set'
 [ -n "$DRILL_KEY_RING_BACKUP" ] || die "$EX_USAGE" 'DRILL_KEY_RING_BACKUP is not set'
 [ -n "$DRILL_KEY_IDENTITY_FILE" ] || die "$EX_USAGE" 'DRILL_KEY_IDENTITY_FILE is not set'
@@ -68,6 +74,17 @@ identity_file() {
 	[ $((8#$mode & 8#077)) -eq 0 ] || die "$EX_REFUSED" "$what grants permissions to its group or to others; chmod 600 it"
 }
 age_file "$DUMP" 'the dump'
+
+# 0. Who made it. Before anything is decrypted, parsed or restored: the environment comes from the name, the signature from the file
+# beside it, and the signers from a file the backup host does not control.
+dump_name="${DUMP##*/}"
+[[ "$dump_name" =~ ^qpanel_(dev|test|staging|prod)-[0-9]{8}T[0-9]{6}Z\.dump\.age$ ]] \
+	|| die "$EX_REFUSED" 'the dump is not named qpanel_<env>-<timestamp>.dump.age, so its environment is not known'
+DUMP_ENV="${BASH_REMATCH[1]}"
+[ -f "$DRILL_ALLOWED_SIGNERS" ] && [ ! -L "$DRILL_ALLOWED_SIGNERS" ] || die "$EX_REFUSED" 'DRILL_ALLOWED_SIGNERS is not a regular file, or is a link'
+[ -f "$DUMP.sig" ] && [ ! -L "$DUMP.sig" ] || die "$EX_REFUSED" 'the dump has no signature beside it (<dump>.sig); nothing was opened'
+verify_signature "$DRILL_ALLOWED_SIGNERS" "$DUMP_ENV" "$DUMP" \
+	|| die "$EX_REFUSED" "no signer of DRILL_ALLOWED_SIGNERS signed this dump for $DUMP_ENV, or it was changed since; nothing was opened"
 age_file "$DRILL_KEY_RING_BACKUP" 'DRILL_KEY_RING_BACKUP'
 identity_file "$DRILL_IDENTITY_FILE" 'DRILL_IDENTITY_FILE'
 identity_file "$DRILL_KEY_IDENTITY_FILE" 'DRILL_KEY_IDENTITY_FILE'
@@ -118,9 +135,13 @@ if [ "${status[0]}" -ne 0 ]; then
 	die "$EX_DUMP" 'the dump could not be decrypted with DRILL_IDENTITY_FILE'
 fi
 if [ "${status[1]}" -ne 0 ]; then
-	forward_messages "$WORK/pg_restore.err"
+	forward_restore_messages "$WORK/pg_restore.err"
 	die "$EX_DUMP" 'pg_restore could not read the dump'
 fi
+
+# S-08, the second line after the signature: a table of contents with an entry no qPanel dump has is not restored.
+foreign=$(foreign_toc_kinds "$WORK/toc.txt" | tr '\n' ',' | sed 's/,$//')
+[ -z "$foreign" ] || die "$EX_REFUSED" "the dump holds entries a qPanel dump never holds ($foreign); nothing was restored"
 
 data_entries=$(grep -c ' TABLE DATA ' "$WORK/toc.txt")
 sed -n -E 's/^[0-9]+; [0-9]+ [0-9]+ TABLE DATA ([a-z_][a-z0-9_]*) ([a-z_][a-z0-9_]*) [^ ]+$/\1 \2/p' "$WORK/toc.txt" | LC_ALL=C sort > "$WORK/tables.txt"
@@ -144,7 +165,7 @@ decrypt "$DRILL_IDENTITY_FILE" "$DUMP" \
 status=("${PIPESTATUS[@]}")
 if [ "${status[0]}" -ne 0 ] || [ "${status[1]}" -ne 0 ] || [ "${status[2]}" -ne 0 ]; then
 	forward_messages "$WORK/age.err"
-	forward_messages "$WORK/pg_restore.err"
+	forward_restore_messages "$WORK/pg_restore.err"
 	die "$EX_DUMP" 'the dump could not be read for its row counts'
 fi
 
@@ -154,7 +175,7 @@ decrypt "$DRILL_IDENTITY_FILE" "$DUMP" \
 status=("${PIPESTATUS[@]}")
 if [ "${status[0]}" -ne 0 ] || [ "${status[1]}" -ne 0 ]; then
 	forward_messages "$WORK/age.err"
-	forward_messages "$WORK/pg_restore.err"
+	forward_restore_messages "$WORK/pg_restore.err"
 	die "$EX_DUMP" 'the restore failed; the scratch database is left as it is, drop it'
 fi
 

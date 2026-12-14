@@ -4,7 +4,7 @@
 # (it is not named *-selftest.sh, so the pre-push hook does not run it either).
 #
 # ⚠️ Nothing here touches a database, a key of anyone or a real backup. A fixture is a `mktemp -d` tree with a `bin/`
-# of shims for pg_dump, pg_restore, psql and age put first on PATH, and a HOME, a TMPDIR and a backup folder of its
+# of shims for pg_dump, pg_restore, psql and age put first on PATH (ssh-keygen is the real one: a signature is checked, not pretended), and a HOME, a TMPDIR and a backup folder of its
 # own. The shims write what they saw to $FIX/log, and the tests read it:
 #
 #   pg_dump    its arguments, the PG* variables it was handed, whether its standard output is a pipe, its umask;
@@ -104,6 +104,12 @@ make_fixture() {
 	FIX="$(TMPDIR="$BASE_TMPDIR" mktemp -d)"
 	FIXTURES+=("$FIX")
 	mkdir -p "$FIX/bin" "$FIX/home" "$FIX/tmp" "$FIX/log" "$FIX/db"
+	# The signing key of this fixture's backup host, and a second one that no list holds: both made here, thrown away with it.
+	ssh-keygen -q -t ed25519 -N '' -C fixture -f "$FIX/signing.key" > /dev/null 2>&1 || {
+		echo "$TEST_NAME: ssh-keygen could not make a throwaway key" >&2
+		exit 1
+	}
+	ssh-keygen -q -t ed25519 -N '' -C stranger -f "$FIX/stranger.key" > /dev/null 2>&1
 	export FIX
 	export HOME="$FIX/home" TMPDIR="$FIX/tmp"
 	export SHIM_LOG_DIR="$FIX/log" FAKE_SANDBOX="$FIX" FAKE_DB="$FIX/db"
@@ -120,7 +126,8 @@ make_fixture() {
 		DRILL_IDENTITY_FILE DRILL_KEY_RING_BACKUP PGHOST PGHOSTADDR PGPORT PGUSER PGPASSWORD PGDATABASE PGSSLMODE PGSERVICE \
 		DRILL_KEY_IDENTITY_FILE FAKE_PG_DUMP_FAIL FAKE_PG_DUMP_LATE_FAIL FAKE_AGE_FAIL FAKE_AGE_SHORT FAKE_AGE_NO_HEADER \
 		PGSERVICEFILE PGPASSFILE PGOPTIONS PGCLUSTER FAKE_AGE_DROP_RECIPIENT FAKE_RESTORE_FAIL FAKE_RESTORE_DROP \
-		FAKE_DB_PREEXISTING FAKE_LIST_STOPS_EARLY FAKE_DATA_MISSING FAKE_PG_DUMP_SLEEP
+		FAKE_DB_PREEXISTING FAKE_LIST_STOPS_EARLY FAKE_DATA_MISSING FAKE_PG_DUMP_SLEEP FAKE_TOC_EXTRA BACKUP_SIGNING_KEY \
+		DRILL_ALLOWED_SIGNERS
 	trap remove_fixtures EXIT
 }
 
@@ -154,7 +161,27 @@ standard_settings() {
 	export DATABASE_BACKUP_URL
 	DATABASE_BACKUP_URL="$(backup_url "$env")"
 	export BACKUP_AGE_RECIPIENTS="$RECIPIENT_A $RECIPIENT_B"
+	export BACKUP_SIGNING_KEY="$FIX/signing.key"
 	export QPANEL_BACKUP_TIMESTAMP='20261128T031500Z'
+}
+
+# allowed_signers_file <file> <environment> [key]: the one line a restore host holds for that environment, from a public key (the
+# fixture's by default).
+allowed_signers_file() {
+	local key="${3:-$FIX/signing.key}"
+	printf 'qpanel-backup-%s namespaces="qpanel-backup-%s" %s\n' "$2" "$2" "$(cut -d' ' -f1,2 "$key.pub")" > "$1"
+}
+
+# verify_signature_of <allowed signers> <environment> <file>: `ssh-keygen -Y verify` as a test writes it, apart from the library's own.
+verify_signature_of() {
+	ssh-keygen -Y verify -f "$1" -I "qpanel-backup-$2" -n "qpanel-backup-$2" -s "$3.sig" < "$3" > /dev/null 2>&1
+}
+
+# sign_dump <file> <environment> [private key]: <file>.sig as backup.sh makes it.
+sign_dump() {
+	local key="${3:-$FIX/signing.key}"
+	rm -f -- "$1.sig"
+	ssh-keygen -Y sign -q -f "$key" -n "qpanel-backup-$2" "$1" < /dev/null > /dev/null 2>&1
 }
 
 write_shims() {
@@ -282,6 +309,8 @@ write_shims() {
 				n=$((n + 1))
 				echo "$n; 0 $n TABLE DATA $schema $table qpanel_dev_migrator"
 			done
+			# What a crafted dump adds: lines of the table of contents, as the test dictates them.
+			[ -z "${FAKE_TOC_EXTRA:-}" ] || printf '%s\n' "$FAKE_TOC_EXTRA"
 			;;
 		*" --data-only "*)
 			for t in "${tables[@]}"; do
@@ -294,6 +323,18 @@ write_shims() {
 			done
 			;;
 		*)
+			if [ "${FAKE_RESTORE_FAIL:-}" = copy ]; then
+				# What the real one prints for a failed COPY: its own line, then the row, which is data of the dump.
+				{
+					echo 'pg_restore: error: COPY failed for table "client": ERROR:  duplicate key value violates unique constraint "client_pkey"'
+					echo 'DETAIL:  Key (id)=(ROW-DATA-MARKER-4a7c) already exists.'
+					echo 'CONTEXT:  COPY client, line 3: "3	ROW-DATA-MARKER-4a7c	Mario Rossi	secret-ish"'
+					echo 'pg_restore: error: could not execute query: ERROR:  invalid input'
+					echo 'Command was: INSERT INTO client VALUES (3, '"'"'ROW-DATA-MARKER-4a7c'"'"');'
+					echo 'ROW-DATA-MARKER-4a7c on a line of its own'
+				} >&2
+				exit 1
+			fi
 			if [ -n "${FAKE_RESTORE_FAIL:-}" ]; then
 				echo "pg_restore: error: could not execute query (password ${PGPASSWORD:-})" >&2
 				exit 1

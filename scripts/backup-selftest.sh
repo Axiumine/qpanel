@@ -60,12 +60,23 @@ standard_settings dev
 run backup.sh dev
 DUMP="$BACKUP_DIR/$(backup_name dev 20261128 031500)"
 check "exit 0 (got $RC)" equals "$RC" 0
-check 'the file is named qpanel_<env>-<UTC timestamp>.dump.age, and is the only one' equals "$(dumps)" "$(backup_name dev 20261128 031500)"
+check 'the file is named qpanel_<env>-<UTC timestamp>.dump.age, and its signature is beside it' equals "$(dumps)" \
+	"$(printf '%s\n%s' "$(backup_name dev 20261128 031500)" "$(backup_name dev 20261128 031500).sig")"
+check 'the signature is mode 600' equals "$(mode_of "$DUMP.sig")" 600
+allowed_signers_file "$FIX/allowed" dev
+allowed_signers_file "$FIX/allowed-prod" prod
+cat "$FIX/allowed-prod" >> "$FIX/allowed"
+check 'the signature is by the fixture signer, for this environment' verify_signature_of "$FIX/allowed" dev "$DUMP"
+refute 'and not valid for another environment, though the signer is listed for it' verify_signature_of "$FIX/allowed" prod "$DUMP"
+allowed_signers_file "$FIX/stranger-allowed" dev "$FIX/stranger.key"
+refute 'and not valid for a signer the list does not hold' verify_signature_of "$FIX/stranger-allowed" dev "$DUMP"
+printf 'x' >> "$DUMP"
+refute 'and not valid once one byte is added to the dump' verify_signature_of "$FIX/allowed" dev "$DUMP"
 check 'the file is mode 600' equals "$(mode_of "$DUMP")" 600
 check 'the folder it created is mode 700' equals "$(mode_of "$BACKUP_DIR")" 700
 check 'it opens with the age header' equals "$(head -n 1 "$DUMP")" 'age-encryption.org/v1'
 check 'the report names the file and the recipients count' output_has "ok qpanel_dev-20261128T031500Z.dump.age"
-check 'the report counts two recipients' output_has '2 recipient(s)'
+check 'the report counts two recipients, and says it signed' output_has '2 recipient(s), signed'
 check 'no secret in the output' quiet_about_secrets
 check 'pg_dump gets the custom format, no --file and no password argument' \
 	log_has pg_dump.log 'argv: --format=custom --no-password --lock-wait-timeout=60s'
@@ -164,6 +175,23 @@ BACKUP_DIR='backups' expect_refusal 'a relative folder' 2 backup.sh dev
 mkdir "$FIX/real-dir"
 ln -s "$FIX/real-dir" "$FIX/linked-dir"
 BACKUP_DIR="$FIX/linked-dir" expect_refusal 'a folder that is a link' 2 backup.sh dev
+# The signing key (S-08): a dump nobody signed cannot be told from a planted one, so no key means no backup.
+unset BACKUP_SIGNING_KEY
+expect_refusal 'no signing key' 1 backup.sh dev
+check 'no signing key: it says so' output_has 'BACKUP_SIGNING_KEY is not set'
+check 'no signing key: pg_dump is never started' pg_dump_not_run
+export BACKUP_SIGNING_KEY="$FIX/missing.key"
+expect_refusal 'a signing key that is not there' 2 backup.sh dev
+ln -s "$FIX/signing.key" "$FIX/linked.key"
+export BACKUP_SIGNING_KEY="$FIX/linked.key"
+expect_refusal 'a signing key that is a link' 2 backup.sh dev
+cp "$FIX/signing.key" "$FIX/open.key"
+chmod 644 "$FIX/open.key"
+export BACKUP_SIGNING_KEY="$FIX/open.key"
+expect_refusal 'a signing key others can read' 2 backup.sh dev
+check 'a readable signing key: it says to chmod it' output_has 'chmod 600'
+check 'none of these started pg_dump' pg_dump_not_run
+export BACKUP_SIGNING_KEY="$FIX/signing.key"
 BACKUP_KEEP_DAILY=0 expect_refusal 'keeping no day' 2 backup.sh dev
 BACKUP_KEEP_WEEKLY=all expect_refusal 'a retention that is not a number' 2 backup.sh dev
 QPANEL_BACKUP_TIMESTAMP='../../etc' expect_refusal 'a timestamp of another shape' 1 backup.sh dev
@@ -175,8 +203,8 @@ export QPANEL_BACKUP_TIMESTAMP='20261128T031500Z'
 unset BACKUP_DIR
 mkdir -p "$HOME/.config/qpanel"
 SETTINGS="$HOME/.config/qpanel/backup-dev.env"
-printf '# settings\n\nDATABASE_BACKUP_URL="%s"\nBACKUP_AGE_RECIPIENTS=%s\n  BACKUP_DIR=%s\n' \
-	"$(backup_url dev)" "'$RECIPIENT_A $RECIPIENT_B'" "$FIX/from-file" > "$SETTINGS"
+printf '# settings\n\nDATABASE_BACKUP_URL="%s"\nBACKUP_AGE_RECIPIENTS=%s\n  BACKUP_DIR=%s\nBACKUP_SIGNING_KEY=%s\n' \
+	"$(backup_url dev)" "'$RECIPIENT_A $RECIPIENT_B'" "$FIX/from-file" "$FIX/signing.key" > "$SETTINGS"
 chmod 600 "$SETTINGS"
 run backup.sh dev
 check "the default file is read: exit 0 (got $RC)" equals "$RC" 0
@@ -255,7 +283,19 @@ exec 8>&-
 run backup.sh dev
 check "once the lock is free: exit 0 (got $RC)" equals "$RC" 0
 check "a dead run's partial file of this environment is removed, another environment's is not" equals "$(dumps)" \
-	"$(printf '%s\n%s' "$(backup_name dev 20261128 031500)" "$(backup_name prod 20261101 000000).partial")"
+	"$(printf '%s\n%s\n%s' "$(backup_name dev 20261128 031500)" "$(backup_name dev 20261128 031500).sig" "$(backup_name prod 20261101 000000).partial")"
+
+echo 'backup.sh — a signature that cannot be made'
+make_fixture
+standard_settings dev
+printf 'not a key\n' > "$FIX/garbage.key"
+chmod 600 "$FIX/garbage.key"
+export BACKUP_SIGNING_KEY="$FIX/garbage.key"
+run backup.sh dev
+check "a key that cannot sign: exit 5 (got $RC)" equals "$RC" 5
+check 'it says the dump could not be signed' output_has 'could not be signed'
+check 'nothing is kept: no dump, no partial, no signature' equals "$(dumps)" ''
+check 'no secret in the output' quiet_about_secrets
 
 echo 'backup.sh — retention, 14 days and 8 weeks, by name'
 make_fixture
@@ -273,6 +313,9 @@ OTHERS=(
 	"copy-of-$(backup_name dev 20200101 000000)"
 )
 for name in "${OTHERS[@]}"; do : > "$BACKUP_DIR/$name"; done
+# A pruned dump takes its signature with it; the signature of a dump that stays stays.
+: > "$BACKUP_DIR/$(backup_name dev 20261127 010000).sig"
+: > "$BACKUP_DIR/$(backup_name dev 20261120 031500).sig"
 echo 'target' > "$FIX/link-target"
 ln -s "$FIX/link-target" "$BACKUP_DIR/$(backup_name dev 20200102 000000)"
 run backup.sh dev
@@ -289,6 +332,8 @@ for name in "${OTHERS[@]}"; do
 done
 check 'a link with a backup name is neither followed nor removed' test -L "$BACKUP_DIR/$(backup_name dev 20200102 000000)"
 check 'what it pruned is reported' output_has "pruned $(backup_name dev 20261127 010000)"
+check 'a pruned dump leaves no signature behind' test ! -e "$BACKUP_DIR/$(backup_name dev 20261127 010000).sig"
+check 'the signature of a dump that is kept is kept' test -e "$BACKUP_DIR/$(backup_name dev 20261120 031500).sig"
 export QPANEL_BACKUP_TIMESTAMP='20261128T041500Z' BACKUP_KEEP_DAILY=1 BACKUP_KEEP_WEEKLY=1
 run backup.sh dev
 KEPT="$(find "$BACKUP_DIR" -maxdepth 1 -type f -name 'qpanel_dev-????????T??????Z.dump.age' -printf '%f\n')"
