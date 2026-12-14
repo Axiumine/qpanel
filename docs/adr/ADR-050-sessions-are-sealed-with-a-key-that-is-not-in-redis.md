@@ -1,6 +1,6 @@
 # ADR-050 — Sessions are sealed with a key that is not in Redis
 
-**Status:** accepted · **Date:** 2026-12-14 · **Deciders:** owner (no TLS to Redis, 2026-12-14); Claude for the mechanism, under the standing instruction to decide defaults · **Plan:** Phase 18 · **Supersedes:** — · **Superseded by:** —
+**Status:** superseded by ADR-053 · **Date:** 2026-12-14 · **Deciders:** owner (no TLS to Redis, 2026-12-14); Claude for the mechanism, under the standing instruction to decide defaults · **Plan:** Phase 18 · **Supersedes:** — · **Superseded by:** ADR-053
 
 ## Context
 

@@ -237,9 +237,11 @@ if checked_env_file "$shared"; then
 	expect_value "$shared" QPANEL_MASTER_KEY_PATH "$(key_file)"
 	expect_defined "$shared" REDIS_DB1_HOST REDIS_DB1_PORT REDIS_DB2_HOST REDIS_DB2_PORT REDIS_DB3_HOST REDIS_DB3_PORT
 	expect_infisical "$shared"
-	for name in REDIS_PASSWORD KEYGRIP_KEK; do
+	for name in REDIS_PASSWORD KEYGRIP_KEK SESSION_SIGNING_KEY; do
 		if held_here "$shared" "$name"; then expect_defined "$shared" "$name"; fi
 	done
+	# The public key is no secret and never comes from Infisical: the two services that only read a session cannot start without it.
+	expect_defined "$shared" SESSION_VERIFY_KEY
 	if held_here "$shared" DATABASE_URL; then expect_role "$shared" DATABASE_URL "qpanel_${ENV_NAME}_app"; fi
 	no_tool_urls "$shared"
 fi

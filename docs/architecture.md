@@ -79,7 +79,7 @@ Redis is not backed up (ephemeral state, ADR-002). Procedures: [`ops/backup/READ
 
 Phase 3 builds it; it is the blueprint's, with one admin.
 
-- Opaque tokens in Redis, each session hash sealed with an HMAC (ADR-050). Access token in SPA memory, `Authorization: Bearer access:<uuid>`, 30–90 minutes.
+- Opaque tokens in Redis, each session hash signed with Ed25519 (ADR-053). Access token in SPA memory, `Authorization: Bearer access:<uuid>`, 30–90 minutes.
 - Refresh token in a signed httpOnly `SameSite=Strict` cookie (Keygrip keys wrapped by `KEYGRIP_KEK`),
   one-shot rotation with a 10-second grace window; session cap 1 day, 30 with "remember me".
 - No CSRF tokens: `SameSite=Strict`, Apollo `csrfPrevention`, POST-only GraphQL.

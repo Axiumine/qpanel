@@ -45,4 +45,4 @@ Every `DATABASE_*URL` ends with `sslmode=disable` today; when this ADR is supers
 - 2026-11-27: ADR-020 makes the LAN-only condition a rule for the services and the edge too, so the revisit
   condition above has not occurred.
 - 2026-12-14: the impact above is understated: a host with the Redis password can also **write** a key, and a session written by hand
-  would have been taken for the admin's. ADR-050 seals every session with a key that is not in Redis. This ADR's decision (no TLS) stands.
+  would have been taken for the admin's. ADR-053 seals every session with a key that is not in Redis. This ADR's decision (no TLS) stands.

@@ -163,7 +163,8 @@ write_env_files() {
 			echo "REDIS_DB${n}_PORT=6379"
 		done
 		echo 'REDIS_USERNAME=qpanel_prod'
-		printf '%s=%s\n' REDIS_PASSWORD "$SECRET_SENTINEL" KEYGRIP_KEK "$SECRET_SENTINEL"
+		printf '%s=%s\n' REDIS_PASSWORD "$SECRET_SENTINEL" KEYGRIP_KEK "$SECRET_SENTINEL" SESSION_SIGNING_KEY "$SECRET_SENTINEL"
+		echo 'SESSION_VERIFY_KEY=a-public-key-of-no-importance'
 		echo 'REDIS_KEY=qpanel_prod:'
 		printf '%s=postgresql://%s:%s@db.example.test:5432/qpanel_prod\n' DATABASE_URL qpanel_prod_app "$SECRET_SENTINEL"
 		echo "QPANEL_MASTER_KEY_PATH=$KEY_FILE"

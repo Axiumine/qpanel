@@ -47,7 +47,8 @@ The four services and the SPA on **one Linux host of the LAN** (ADR-020), withou
   Care for that account and its tokens as for the key.
 - Env files are read by **systemd**, as root, and handed to the process. No script reads a value, and the units remove
   from each service what it does not read (`UnsetEnvironment=`): the master key path from all but the resource service,
-  `KEYGRIP_KEK` from the resource service, the database URL from logout, the migrator URL and the backup role's URL
+  `KEYGRIP_KEK` from the resource service, `SESSION_SIGNING_KEY` from the resource and logout services (the two that only read a session
+  and hold the public `SESSION_VERIFY_KEY`: ADR-053), the database URL from logout, the migrator URL and the backup role's URL
   (`DATABASE_BACKUP_URL`, ADR-030) from every one. The preflight refuses an env file of a service that sets either of the two.
 
 ## First deploy
@@ -153,7 +154,7 @@ They are systemd `EnvironmentFile=` files: `NAME=value` lines, `#` comments, no 
 
 | File | Names |
 |---|---|
-| `shared.env` | `REDIS_IS_CLUSTER=1`, `REDIS_DB1_HOST`, `REDIS_DB1_PORT`, `REDIS_DB2_*`, `REDIS_DB3_*`, `REDIS_USERNAME=qpanel_prod`, `REDIS_PASSWORD`, `REDIS_KEY=qpanel_prod:`, `KEYGRIP_KEK`, `DATABASE_URL` (role `qpanel_prod_app`), `QPANEL_MASTER_KEY_PATH=/etc/qpanel/keys/prod/master-key.json` |
+| `shared.env` | `REDIS_IS_CLUSTER=1`, `REDIS_DB1_HOST`, `REDIS_DB1_PORT`, `REDIS_DB2_*`, `REDIS_DB3_*`, `REDIS_USERNAME=qpanel_prod`, `REDIS_PASSWORD`, `REDIS_KEY=qpanel_prod:`, `KEYGRIP_KEK`, `SESSION_SIGNING_KEY` (`openssl rand -base64 32`), `SESSION_VERIFY_KEY` (`qpanel-db-setup session-key public`), `DATABASE_URL` (role `qpanel_prod_app`), `QPANEL_MASTER_KEY_PATH=/etc/qpanel/keys/prod/master-key.json` |
 | `qpanel-public-authorization.env` | `PORT=4141`, `TRUST_PROXY=1` |
 | `qpanel-admin-authenticated-authorization.env` | `PORT=4142`, `TRUST_PROXY=1`, optional `DSN` |
 | `qpanel-admin-authenticated-resource.env` | `PORT=4143`, `TRUST_PROXY=1`, optional mail: `SOCKETLABS_SERVER_ID`, `SOCKETLABS_SERVER_APIKEY`, `EMAIL_FROM` (all three or none), `APP_DOMAIN`, `PLATFORM_NAME` |

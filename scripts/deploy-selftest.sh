@@ -76,6 +76,8 @@ preflight_fails 'an env file others can read' 'grants permissions' eval 'chmod 6
 preflight_fails 'an env file of another owner' 'is owned by qpanel, not by root' eval 'order "$(shared) qpanel" owner'
 preflight_fails 'an env file that is a link' 'is a symbolic link' eval 'mv "$(shared)" "$(shared).real"; ln -s "$(shared).real" "$(shared)"'
 preflight_fails 'a missing variable' 'does not set KEYGRIP_KEK' eval 'edit "s/^KEYGRIP_KEK=.*/KEYGRIP_KEK=/" "$(shared)"'
+preflight_fails 'no signing key for the sessions' 'does not set SESSION_SIGNING_KEY' eval 'edit "s/^SESSION_SIGNING_KEY=.*/SESSION_SIGNING_KEY=/" "$(shared)"'
+preflight_fails 'no public key for the services that read the sessions' 'does not set SESSION_VERIFY_KEY' eval 'edit "s/^SESSION_VERIFY_KEY=.*/SESSION_VERIFY_KEY=/" "$(shared)"'
 preflight_fails 'the prefix of another environment' 'must set REDIS_KEY=qpanel_prod:' eval 'edit "s/^REDIS_KEY=.*/REDIS_KEY=qpanel_dev:/" "$(shared)"'
 preflight_fails 'a database role of another environment' 'a URL of the role qpanel_prod_app' eval 'edit "s/qpanel_prod_app/qpanel_dev_app/" "$(shared)"'
 preflight_fails 'a migrator in the shared file' 'no service may hold it' eval 'echo "DATABASE_MIGRATOR_URL=x$SECRET_SENTINEL" >> "$(shared)"'
@@ -667,6 +669,15 @@ for service in "${SERVICES[@]}"; do
 	check "$service: no value is written in the unit" equals "$(grep -c '^Environment=' "$unit")" 1
 	check "$service: the migrator URL never reaches it" grep -qE '^UnsetEnvironment=.*DATABASE_MIGRATOR_URL' "$unit"
 	check "$service: the backup role's URL never reaches it" grep -qE '^UnsetEnvironment=.*DATABASE_BACKUP_URL' "$unit"
+	# S-01, ADR-053: the key that signs a session reaches the two services that write one, and not the two that only read.
+	case "$service" in
+	"$RESOURCE" | qpanel-authenticated-logout)
+		check "$service: the signing key of the sessions never reaches it" grep -qE '^UnsetEnvironment=.*SESSION_SIGNING_KEY' "$unit"
+		;;
+	*)
+		refute "$service: the signing key of the sessions reaches it, it writes sessions" grep -qE '^UnsetEnvironment=.*SESSION_SIGNING_KEY' "$unit"
+		;;
+	esac
 	if [ "$service" = "$RESOURCE" ]; then
 		check "$service: sees the key and not the env files" has_line "$unit" 'InaccessiblePaths=-/etc/qpanel/%i'
 	else

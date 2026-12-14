@@ -12,7 +12,7 @@
 | Master key (KEK) | file at `QPANEL_MASTER_KEY_PATH`, on the service host | file mode 0600; backed up apart from the database (ADR-024); never in git, env files or logs |
 | Database backups | the backup host, plus an offsite copy | `age` to public recipients; no private key on that host (ADR-024) |
 | Admin password | `admin.password_hash` | bcrypt, 14 rounds |
-| Sessions | Redis | opaque tokens, stored as digests; TTLs; logout deletes them; every hash is sealed with an HMAC whose key (derived from `KEYGRIP_KEK`) is not in Redis (ADR-050) |
+| Sessions | Redis | opaque tokens, stored as digests; TTLs; logout deletes them; every hash is signed (Ed25519): the key that writes, `SESSION_SIGNING_KEY`, is held by the two services that create a session, the two that only read hold the public key `SESSION_VERIFY_KEY`, and Redis holds neither (ADR-053) |
 | Cookie-signing keys | Redis, wrapped by `KEYGRIP_KEK` | the wrapping key lives in `.env.shared` |
 | Client data (names, addresses, VAT numbers, emails) | PostgreSQL, in clear | role separation, LAN only (ADR-016, ADR-020) |
 | Audit trail | `audit_event` | the app role cannot update or delete it |
@@ -103,7 +103,7 @@
   password crosses the wire; secrets cross it only as ciphertext. Client data and the Redis `AUTH` password
   cross it in clear. This is accepted only while every datastore and service stays on that LAN, which ADR-020 makes a rule.
   Whoever takes the Redis password can delete qPanel's keys (an outage: the admin logs in again) but cannot write a session:
-  every session hash is sealed, and one made by hand is refused (ADR-050). The ADR-016 text that says "read or delete" is
+  every session hash is signed, and one made by hand is refused (ADR-053). The ADR-016 text that says "read or delete" is
   corrected by it.
 
 ## Datastore isolation (ADR-015)
@@ -127,12 +127,12 @@ What the design knowingly leaves, so that nobody reads a protection into it that
 
 | Risk | Why it stays |
 |---|---|
-| The Redis `AUTH` password and the client data cross the LAN in clear (ADR-016) | The owner refused TLS to the datastores (2026-12-14). A Redis writer can delete keys (an outage) but cannot write a session: they are sealed (ADR-050) |
-| A pending email change is a Redis record that is not sealed | A writer could change the admin's address and lock the admin out of the login (the password is still needed to get in); the CLI of Phase 21 recovers. Sealing it is a small second change |
+| The Redis `AUTH` password and the client data cross the LAN in clear (ADR-016) | The owner refused TLS to the datastores (2026-12-14). A Redis writer can delete keys (an outage) but cannot write a session: they are sealed (ADR-053) |
+| A pending email change is a Redis record that is not signed | A writer could change the admin's address and lock the admin out of the login (the password is still needed to get in); the CLI of Phase 21 recovers. Sealing it is a small second change |
 | A copied password stays on the clipboard until something replaces it | The SPA cannot empty a clipboard it does not own; clipboard history tools can read it (ADR-035) |
 | A browser's password manager may offer to save what the admin types, or a revealed value | The SPA marks its fields so that managers ignore them and draws a stored value as dots without a password input, but a manager that ignores the hints can still store it |
 | Secret changes were not audited before `qpanel-db-setup` 0.10.0 | Nothing was deployed before it |
-| Whoever holds `KEYGRIP_KEK` can read the Keygrip keys and seal a session | A service's env file is as sensitive as the master key file |
+| Whoever holds `SESSION_SIGNING_KEY` can sign a session; whoever holds `KEYGRIP_KEK` can read the Keygrip keys | The env files of the public and the refresh service are as sensitive as the master key file; the resource and logout services hold only the public `SESSION_VERIFY_KEY` (the logout service holds the KEK to read its cookie, and that does not let it sign a session) |
 
 ## Open items
 
