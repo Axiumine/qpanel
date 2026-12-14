@@ -34,4 +34,8 @@ Every other local tool runs as a native binary: semgrep and trivy included.
   fails with `CROSSSLOT` unless all its keys share a hash tag: keys that move together are written
   `<REDIS_KEY>{<group>}:<rest>` (e.g. `qpanel_prod:{family:<id>}:refresh`). Integration tests add `test:` to the
   prefix (`qpanel_dev:test:`). Guide: `BEs/qpanel-db-setup/docs/redis.md`.
+  **Session signing keys** (ADR-053), two more values of the environment's shared layer: `SESSION_SIGNING_KEY` (base64 of 32 random bytes,
+  `openssl rand -base64 32`, a secret) is held only by `qpanel-public-authorization` and `qpanel-admin-authenticated-authorization`, the two
+  services that write a session; `SESSION_VERIFY_KEY` (its public key, plain text, from `qpanel-db-setup session-key public`) is held by
+  the two that only read one, and by the `admin reset-password` command. The two are never reused across environments.
 
