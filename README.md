@@ -153,7 +153,7 @@ psql "host=<postgres-host> port=5432 dbname=postgres user=postgres sslmode=disab
 psql "host=<postgres-host> port=5432 dbname=postgres user=postgres sslmode=disable" -v env=test -f BEs/qpanel-db-setup/sql/bootstrap.sql
 # once per environment: its ACL user on every Redis Cluster node (qpanel_dev here)
 BEs/qpanel-db-setup/redis/bootstrap-acl.sh dev <admin-user> <host:port> [<host:port> ...]
-(cd BEs/qpanel-db-setup && yarn install && yarn key:mint && yarn migrate:up)   # key:mint writes the master key file
+(cd BEs/qpanel-db-setup && yarn install && yarn master-key mint --path <master key file> && yarn migrate:up)   # mint writes a new ring, version 1
 # each service and qpanel-admin: yarn install && yarn dev
 ```
 

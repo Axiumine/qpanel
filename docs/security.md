@@ -35,6 +35,10 @@
 - Each way to log in as an SSH user keeps a password and a one-time code secret of its own (ADR-043), a `secret` row
   each, deleted with the way. Moving them there rewrote no `secret` row: the purposes stay `ssh_user.password` and
   `ssh_user.otp`.
+- Every secret that is created, replaced or removed leaves an `audit_event` row (`secret_created`, `secret_replaced`, `secret_removed`: the
+  secret's id and its purpose, never a value), written by a trigger of the database (`qpanel-db-setup` 0.10.0, S-24), so a cascade that takes
+  a secret with its owner is audited too. The address and the user agent of the caller are not known to the database and stay empty;
+  `secret_revealed` (written by the service) carries them. **Before that release no change of a secret was audited.**
 - Rotation: a CLI re-wraps every data key under a new KEK and bumps `key_version`; the ciphertext is untouched.
 - Losing the master key destroys every secret. It is backed up apart from the database, for a recipient of its own,
   and a quarterly drill proves the backup ([Backups](#backups-adr-024)).
@@ -114,7 +118,20 @@
   credentials, `*.pem`, the master key). The secret guard in `pre-commit` and in CI refuses them.
 - No npm token on GitHub (ADR-013); CI runs only on the owner's runners (ADR-014).
 
+## Accepted risks
+
+What the design knowingly leaves, so that nobody reads a protection into it that is not there (S-42).
+
+| Risk | Why it stays |
+|---|---|
+| The Redis `AUTH` password and the client data cross the LAN in clear (ADR-016) | The owner refused TLS to the datastores (2026-12-14). A Redis writer can delete keys (an outage) but cannot write a session: they are sealed (ADR-050) |
+| A pending email change is a Redis record that is not sealed | A writer could change the admin's address and lock the admin out of the login (the password is still needed to get in); the CLI of Phase 21 recovers. Sealing it is a small second change |
+| A copied password stays on the clipboard until something replaces it | The SPA cannot empty a clipboard it does not own; clipboard history tools can read it (ADR-035) |
+| A browser's password manager may offer to save what the admin types, or a revealed value | The SPA marks its fields so that managers ignore them and draws a stored value as dots without a password input, but a manager that ignores the hints can still store it |
+| Secret changes were not audited before `qpanel-db-setup` 0.10.0 | Nothing was deployed before it |
+| Whoever holds `KEYGRIP_KEK` can read the Keygrip keys and seal a session | A service's env file is as sensitive as the master key file |
+
 ## Open items
 
-Tracked in the project todos: optional TOTP two-factor login, a server-side admin password reset CLI,
-re-asking the password before a reveal after a period of inactivity.
+No TOTP two-factor login (refused by the owner, 2026-12-14). A server-side admin password reset CLI and re-asking the password before a
+reveal after a period of inactivity are Phase 21 of the fix plan.
