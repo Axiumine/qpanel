@@ -53,6 +53,7 @@ It never touches another runner: it refuses `--unit`/`--runner-user` that look l
 | the host's own addresses and loopback, on the ports of the services (PostgreSQL 5432, Redis 6379-6381 and 16379-16381, Aximem 8020 and 8091, Axiworker 8090, the four qPanel services 4141-4144, the web app 3141, Ollama 11434, and every `--host-service-port`) | refused |
 | the host's own addresses, TCP, on the kernel's ephemeral range (32768-60999), where the runner's rootless Docker publishes a service container's random port | allowed |
 | any other port of the host's own addresses, except those of `--allow-host-port` | refused |
+| one TCP port of one address of `--allow-lan-endpoint` (ADR-054), nothing else of that address | allowed, though the address is in the LAN |
 | broadcast, multicast | dropped |
 
 The refusal says "No route to host", never "Connection refused", so that `prove-isolation.sh` can tell a guard from a service that is
@@ -88,6 +89,7 @@ Options worth knowing (all in the header of `install.sh`):
 |---|---|
 | `--lan-cidr CIDR` | required, repeatable: a network of your LAN that is not already a private range |
 | `--allow-host-port PORT` | repeatable, `A-B` too: a port of the host a job may reach. None by default. The CI Redis cluster (ports 12000-21999 of the gates) needs it if it runs on `--network host`, see "Check on the machine" |
+| `--allow-lan-endpoint ADDR:PORT` | repeatable, `[ADDR]:PORT` for IPv6: one TCP port of one LAN address a job may reach, nothing else of that address. None by default. See "A LAN endpoint for another repository's CI" |
 | `--host-service-port PORT` | repeatable: one more service of the host that no job may reach |
 | `--hide-path PATH` | repeatable: another folder the runner must not see (`/var/lib/qpanel` on a deploy host) |
 | `--unit`, `--runner-user` | default: the one `actions.runner.<org>.<name>.service` the host has (more than one is refused: pass the name), and `runner` |
@@ -99,14 +101,72 @@ Options worth knowing (all in the header of `install.sh`):
 The runner is restarted at the end, unless a job is running (then it says so and leaves the restart to you). A running job is
 never killed by the installer.
 
-Run it again after any change of option: it is idempotent, rewrites only what changed and backs up what it replaces.
+Run it again after any change of option: it is idempotent, rewrites only what changed and backs up what it replaces, and loads the
+new settings into the nft table at once (`guard.sh up`: one transaction, no unit restarted). Give it every option of the earlier run
+again: the settings are rewritten from the flags, and one that is missing is taken out.
+
+## A LAN endpoint for another repository's CI
+
+**Who asked:** the CLA repository's CI (label `cla-ci`, which the owner moved to the organisation runner on 2026-12-15). **Who
+decided:** the owner, 2026-12-15 (ADR-054). Its tests use the owner's PostgreSQL server on the LAN, and connect to `127.0.0.1:1` as
+"nothing listens", expecting "Connection refused". Its jobs use the runner's rootless Docker like every other job: nothing about
+Docker changes here.
+
+**What it opens, and nothing more:**
+
+| Flag | Setting of `guard.conf` | What a job gets |
+|---|---|---|
+| `--allow-lan-endpoint ADDR:PORT` | `ALLOW_LAN_ENDPOINTS` | TCP to that port of that address: an nft `accept` after the refusals of the host and of multicast and before the refusal of the LAN, and `IPAddressAllow=ADDR` in the drop-in |
+| `--allow-host-port 1` | `ALLOW_HOST_PORTS` | loopback port 1 answers "Connection refused" (nothing listens there) instead of "No route to host" |
+
+**Why it is narrow:**
+
+- One address and one TCP port per endpoint: never a range, never a network. Another port of the same address, any other LAN host and
+  the same port of another host are still refused with "No route to host".
+- An address of the host itself, loopback, `0.0.0.0` and a multicast address are refused when the settings are read: a service of the
+  host is `--allow-host-port`'s, and its list of services (PostgreSQL, Redis, ...) still wins over an endpoint.
+- systemd's `IPAddressAllow=` knows addresses, not ports, and the containers' traffic leaves outside the unit. The table is therefore
+  what keeps the endpoint to its one port, and the only layer that covers the containers; the drop-in only stops denying the address.
+  Both lists come from the same setting (`guard.sh allow-addrs`), so they cannot drift apart.
+- The address is the owner's: it lives in `/etc/qpanel-runner/guard.conf` and in the drop-in, given on the command line, and never in
+  this repository (the tests use `192.0.2.0/24` and `2001:db8::/32`).
+
+**What it does not do:** the allowance belongs to the runner's user, not to a repository. Every job that runs on this runner can open
+a connection to that port. PostgreSQL's own login (role, `pg_hba.conf`) is what stands between such a job and the data: give CLA's
+role only what its tests need.
+
+**Apply it** (repeat the options of the earlier run, here only `--lan-cidr`):
+
+```bash
+sudo ops/runner/install.sh install --lan-cidr <your LAN range> --allow-host-port 1 --allow-lan-endpoint <postgres address>:5432 --dry-run
+sudo ops/runner/install.sh install --lan-cidr <your LAN range> --allow-host-port 1 --allow-lan-endpoint <postgres address>:5432 --no-restart
+```
+
+The table has the new rule when the second command ends. The drop-in is read at the `daemon-reload` it runs. If the runner has not
+been restarted since the first install, **the restart is the moment the whole drop-in becomes effective**: from then on a job gets only
+the rootless Docker, `/media` and the other projects are hidden, and the file system is read-only. Restart when the runner is idle:
+
+```bash
+pgrep -u runner -f 'Runner\.Worker' || sudo systemctl restart actions.runner.<org>.<name>.service
+```
+
+**Check it:**
+
+```bash
+sudo /usr/local/libexec/qpanel-runner/guard.sh check                       # "open, LAN endpoints: <address>:5432 ..."
+sudo nft list chain inet qpanel_runner_guard output | grep 'LAN endpoint'   # one rule per endpoint, each with one tcp dport
+ops/runner/prove-isolation.sh --lan-host <a LAN host> --allow-lan-endpoint <postgres address>:5432   # from a job: the endpoint is open
+                                                                          # and the same address on 22 and 65000 is refused
+```
+
+**Take it away:** the installer again without the flag (the setting is rewritten empty and the table reloaded).
 
 ## What changes on the machine
 
 | Where | What | Undone by `rollback` |
 |---|---|---|
 | `/usr/local/libexec/qpanel-runner/` | `guard.sh`, `job-completed.sh` (root's, the runner cannot edit them) | removed |
-| `/etc/qpanel-runner/guard.conf` | the guard's settings: your LAN ranges, the resolvers, the ports | removed |
+| `/etc/qpanel-runner/guard.conf` | the guard's settings: your LAN ranges, the resolvers, the ports, the LAN endpoints | removed |
 | `/etc/systemd/system/qpanel-runner-guard.service` | loads the nft table, enabled | disabled, removed |
 | `/etc/systemd/system/<unit>.d/10-hardening.conf` | the drop-in | removed |
 | `/etc/systemd/user/qpanel-runner-docker.service` | rootless Docker, enabled for the runner user | disabled, removed |
@@ -246,7 +306,8 @@ ops/runner/prove-isolation.sh --selftest
 
 The self-test installs into a `mktemp -d` tree with `--root`, checks every file it writes (each hardening key of the drop-in, the
 settings, no address that was not given, no secret), that a second run changes nothing, that `rollback` restores, and that a foreign
-unit, a foreign file, a missing `--lan-cidr` or `--trivy-sha256`, and a wrong checksum are refused. It loads the guard's real rules
-into a throw-away network namespace and tries a pretend LAN, pretend host services and a pretend Internet as the runner's uid
-(blocked), its subuid range (blocked) and another uid (untouched). Every check has a negative control. It needs `unshare` with a
+unit, a foreign file, a missing `--lan-cidr` or `--trivy-sha256`, a bad `--allow-lan-endpoint` and a wrong checksum are refused. It
+loads the guard's real rules into a throw-away network namespace and tries a pretend LAN, pretend host services and a pretend
+Internet as the runner's uid (blocked), its subuid range (blocked) and another uid (untouched), and then a named LAN endpoint (open,
+and nothing else of it, over IPv4 and IPv6) and `--allow-host-port 1`. Every check has a negative control. It needs `unshare` with a
 subuid range, `nft`, `ip`, `setpriv` and `/usr/bin/python3` for the network part, and says so when it skips it.

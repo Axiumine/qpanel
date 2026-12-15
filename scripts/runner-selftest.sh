@@ -25,6 +25,8 @@ PROVE="$RUNNER_OPS/prove-isolation.sh"
 LAN4=192.0.2.0/24
 LAN6=2001:db8:1::/48
 DNS_IP=198.51.100.53
+ENDPOINT4=192.0.2.60
+ENDPOINT6=2001:db8:1::5
 TOKEN_SENTINEL='throwaway-RUNNER-TOKEN-5d2f90'
 TRIVY_VERSION=0.76.2
 RUNNER_UNIT=actions.runner.Axiumine.example-runner.service
@@ -34,6 +36,7 @@ RUNNER_UNIT=actions.runner.Axiumine.example-runner.service
 # Prints `NET ok|FAIL <label>` lines, which the outer half counts.
 net_inner() {
 	local host_ip=192.0.2.10 gateway=192.0.2.1 other=192.0.2.50 dns=192.0.2.53 public=203.0.113.7
+	local endpoint="$ENDPOINT4" endpoint6="$ENDPOINT6"
 	local runner_uid=1001 other_uid=1002 sub_uid=20050 work=/run/w python=/usr/bin/python3
 	# The listeners must not outlive this function: they would keep the pipe of the caller open and it would wait for ever.
 	trap 'kill $(jobs -p) 2> /dev/null' EXIT
@@ -49,9 +52,13 @@ net_inner() {
 	ip link set lan-h up
 	ip route add default via "$gateway"
 	local address
-	for address in "$gateway" "$other" "$dns" "$public"; do ip -n lan addr add "$address/32" dev lan-r; done
+	for address in "$gateway" "$other" "$dns" "$public" "$endpoint"; do ip -n lan addr add "$address/32" dev lan-r; done
 	ip -n lan link set lan-r up
 	ip -n lan route add 192.0.2.0/24 dev lan-r
+	# An IPv6 LAN too, for an IPv6 endpoint (no duplicate address detection: the address must work at once).
+	ip addr add 2001:db8:1::1/64 dev lan-h nodad
+	ip -n lan addr add "$endpoint6/128" dev lan-r nodad
+	ip -n lan route add 2001:db8:1::/64 dev lan-r
 
 	cat > "$work/listen.py" << 'PY'
 import socket, sys, threading, time
@@ -105,7 +112,8 @@ for target in sys.argv[1:]:
     name, address, port = target.split()
     print(name, once(address, own.getsockname()[1] if name == "own-server" else int(port)), flush=True)
 PY
-	ip netns exec lan "$python" -I "$work/listen.py" "$other:22" "$other:80" "$dns:53" "$dns:80" "$public:80" "$gateway:80" > /dev/null 2>&1 &
+	ip netns exec lan "$python" -I "$work/listen.py" "$other:22" "$other:80" "$other:5432" "$dns:53" "$dns:80" "$public:80" "$gateway:80" \
+		"$endpoint:5432" "$endpoint:5433" "$endpoint:22" "[$endpoint6]:5432" "[$endpoint6]:5433" > /dev/null 2>&1 &
 	"$python" -I "$work/listen.py" 127.0.0.1:5432 127.0.0.1:6379 127.0.0.1:8020 127.0.0.1:40100 127.0.0.1:40101 127.0.0.1:12000 \
 		"$host_ip:9100" "$host_ip:45000" '[::1]:5432' > /dev/null 2>&1 &
 	sleep 1
@@ -119,6 +127,7 @@ LAN_CIDRS=192.0.2.0/24 2001:db8:1::/48
 DNS_ADDRS=$dns
 HOST_SERVICE_PORTS=5432 6379-6381 8020 40100
 ALLOW_HOST_PORTS=
+ALLOW_LAN_ENDPOINTS=
 DOCKER_PORTS=32768-60999
 EOF
 	export QPANEL_GUARD_CONF="$work/guard.conf" QPANEL_GUARD_UID="$runner_uid" QPANEL_GUARD_SUBUID_FILE="$work/subuid" \
@@ -141,6 +150,13 @@ EOF
 		"host-lan-address-9100 $host_ip 9100"
 		"host-lan-address-45000 $host_ip 45000"
 		"loopback-v6-5432 ::1 5432"
+		"lan-host-5432 $other 5432"
+		"endpoint-5432 $endpoint 5432"
+		"endpoint-other-5433 $endpoint 5433"
+		"endpoint-other-22 $endpoint 22"
+		"endpoint-v6-5432 $endpoint6 5432"
+		"endpoint-v6-other-5433 $endpoint6 5433"
+		"nothing-listens-1 127.0.0.1 1"
 	)
 	probe() { setpriv --reuid="$1" --regid="$1" --clear-groups -- "$python" -I "$work/probe.py" "${targets[@]}" 2>&1; }
 
@@ -158,9 +174,11 @@ EOF
 
 	# Control: with no guard every probe a uid makes works, so a "blocked" below is the guard's doing.
 	answers="$(probe "$runner_uid")"
-	for name in own-server lan-host-22 gateway-80 dns-80 internet-80 service-5432 service-8020 ci-redis-port-12000 host-lan-address-9100 loopback-v6-5432; do
+	for name in own-server lan-host-22 gateway-80 dns-80 internet-80 service-5432 service-8020 ci-redis-port-12000 host-lan-address-9100 loopback-v6-5432 \
+		lan-host-5432 endpoint-5432 endpoint-other-5433 endpoint-other-22 endpoint-v6-5432 endpoint-v6-other-5433; do
 		netcheck "control, no guard: $name answers" "$name" reachable
 	done
+	netcheck 'control, no guard: loopback port 1 is refused by the kernel' nothing-listens-1 blocked:ECONNREFUSED
 
 	# The guard, from the real script.
 	if ! "$GUARD" up; then
@@ -191,6 +209,8 @@ EOF
 	netcheck 'IPv6 loopback services are blocked too' loopback-v6-5432 blocked
 	netcheck 'a blocked LAN host answers "no route", not "refused"' lan-host-22 blocked:EHOSTUNREACH
 	netcheck 'a blocked service on loopback answers "no route", not "refused"' service-5432 blocked:EHOSTUNREACH
+	netcheck 'a LAN endpoint is out of reach until it is named' endpoint-5432 blocked:EHOSTUNREACH
+	netcheck 'loopback port 1 answers "no route" until it is allowed (CLA'"'"'s "nothing listens" probe)' nothing-listens-1 blocked:EHOSTUNREACH
 
 	answers="$(probe "$other_uid")"
 	netcheck 'another user is not touched by the guard (LAN)' lan-host-22 reachable
@@ -199,9 +219,41 @@ EOF
 	netcheck 'the subuid range of the runner is guarded (LAN)' lan-host-22 blocked
 	netcheck 'the subuid range of the runner is guarded (PostgreSQL)' service-5432 blocked
 
+	# A LAN endpoint allowed on purpose (CLA's PostgreSQL) opens that TCP port of that address, for the runner and its subuid range,
+	# and nothing else: not another port of it, not another LAN host, not the same port of another LAN host. An address of the host
+	# itself named there is not opened (that is ALLOW_HOST_PORTS). ALLOW_HOST_PORTS=1 only turns "no route" into "refused" on port 1.
+	sed -i "s|^ALLOW_LAN_ENDPOINTS=.*|ALLOW_LAN_ENDPOINTS=$endpoint:5432 [$endpoint6]:5432 $host_ip:9100|; s|^ALLOW_HOST_PORTS=.*|ALLOW_HOST_PORTS=1|" "$work/guard.conf"
+	if ! "$GUARD" up; then
+		echo 'NET FAIL guard.sh up did not load the ruleset with a LAN endpoint'
+	fi
+	"$GUARD" check > "$work/check.out" 2>&1
+	grep -q "open, LAN endpoints: $endpoint:5432, \[$endpoint6\]:5432" "$work/check.out" && echo 'NET ok check lists the LAN endpoints' || echo 'NET FAIL check lists the LAN endpoints'
+	answers="$(probe "$runner_uid")"
+	netcheck 'the named LAN endpoint is open' endpoint-5432 reachable
+	netcheck 'the named IPv6 LAN endpoint is open' endpoint-v6-5432 reachable
+	netcheck 'another port of the endpoint address stays out of reach (5433)' endpoint-other-5433 blocked:EHOSTUNREACH
+	netcheck 'another port of the endpoint address stays out of reach (22)' endpoint-other-22 blocked:EHOSTUNREACH
+	netcheck 'another port of the IPv6 endpoint address stays out of reach (IPv6 answers "prohibited", not "no route")' endpoint-v6-other-5433 blocked:EACCES
+	netcheck 'the same port of another LAN host stays out of reach' lan-host-5432 blocked:EHOSTUNREACH
+	netcheck 'another LAN host stays out of reach' lan-host-22 blocked:EHOSTUNREACH
+	netcheck 'the LAN gateway stays out of reach' gateway-80 blocked:EHOSTUNREACH
+	netcheck 'an endpoint that is the host'"'"'s own address is not opened' host-lan-address-9100 blocked:EHOSTUNREACH
+	netcheck 'ALLOW_HOST_PORTS=1 makes loopback port 1 answer "refused"' nothing-listens-1 blocked:ECONNREFUSED
+	netcheck 'and leaves PostgreSQL of the host blocked' service-5432 blocked:EHOSTUNREACH
+	netcheck 'and Redis of the host blocked' service-6379 blocked:EHOSTUNREACH
+	netcheck 'the job'"'"'s own server still works' own-server reachable
+	netcheck 'the Internet still works' internet-80 reachable
+	answers="$(probe "$sub_uid")"
+	netcheck 'the subuid range of the runner reaches the endpoint too (the containers)' endpoint-5432 reachable
+	netcheck 'and not another port of it' endpoint-other-5433 blocked:EHOSTUNREACH
+	answers="$(probe "$other_uid")"
+	netcheck 'another user is not touched by the endpoint rules' endpoint-other-5433 reachable
+
 	# The settings are the only input: another table, a bad range and an empty resolver list are refused before nft is asked.
 	local bad
-	for bad in 'TABLE=aximem_ci_guard' 'LAN_CIDRS=not-a-network' 'HOST_SERVICE_PORTS=70000' 'DOCKER_PORTS=5-x' 'DNS_ADDRS=' 'LAN_CIDRS='; do
+	for bad in 'TABLE=aximem_ci_guard' 'LAN_CIDRS=not-a-network' 'HOST_SERVICE_PORTS=70000' 'DOCKER_PORTS=5-x' 'DNS_ADDRS=' 'LAN_CIDRS=' \
+		"ALLOW_LAN_ENDPOINTS=$endpoint" "ALLOW_LAN_ENDPOINTS=$endpoint:5432-5440" 'ALLOW_LAN_ENDPOINTS=127.0.0.1:5432' "ALLOW_LAN_ENDPOINTS=$endpoint6:5432" \
+		'HOST_SERVICE_PORTS=5432;x'; do
 		{ cat "$work/guard.conf"; echo "$bad"; } > "$work/bad.conf"
 		if QPANEL_GUARD_CONF="$work/bad.conf" "$GUARD" up > /dev/null 2>&1; then
 			echo "NET FAIL guard.sh up accepted '$bad'"
@@ -212,11 +264,12 @@ EOF
 	"$GUARD" check > /dev/null 2>&1 && echo 'NET ok a refused change left the table loaded' || echo 'NET FAIL a refused change removed the table'
 
 	# A host port allowed on purpose opens that port and no other.
-	sed -i 's/^ALLOW_HOST_PORTS=.*/ALLOW_HOST_PORTS=12000-21999/' "$work/guard.conf"
+	sed -i 's/^ALLOW_HOST_PORTS=.*/ALLOW_HOST_PORTS=12000-21999/; s/^ALLOW_LAN_ENDPOINTS=.*/ALLOW_LAN_ENDPOINTS=/' "$work/guard.conf"
 	"$GUARD" up
 	answers="$(probe "$runner_uid")"
 	netcheck 'ALLOW_HOST_PORTS opens the port it names' ci-redis-port-12000 reachable
 	netcheck 'ALLOW_HOST_PORTS leaves PostgreSQL blocked' service-5432 blocked
+	netcheck 'without the setting the endpoint is blocked again' endpoint-5432 blocked:EHOSTUNREACH
 
 	"$GUARD" down
 	"$GUARD" check > /dev/null 2>&1 && echo 'NET FAIL guard.sh down left the table' || echo 'NET ok guard.sh down removes the table, and check then fails'
@@ -373,7 +426,7 @@ drop_in_ok() {
 				{ echo "    drop-in lacks $item in $key" >&2; return 1; }
 		done < <(list_items "$key")
 	done
-	! grep -qE '@[A-Z_]+@' "$file" && ! grep -qE '^IPAddressDeny=.*127\.' "$file"
+	! grep -qE '@[A-Z_]+@' "$file" && ! grep -qE '^IPAddressDeny=.*127\.' "$file" && ! grep -qE '^IPAddressAllow=[[:space:]]*$' "$file"
 }
 
 # guard_conf_ok FILE: the settings the guard reads, and no address that was not given to the installer.
@@ -384,10 +437,12 @@ guard_conf_ok() {
 	grep -qx "LAN_CIDRS=$LAN4 $LAN6" "$file" || return 1
 	grep -qx "DNS_ADDRS=$DNS_IP" "$file" || return 1
 	grep -qx 'DOCKER_PORTS=32768-60999' "$file" || return 1
+	grep -q '^ALLOW_LAN_ENDPOINTS=' "$file" || return 1
 	grep -qE '^HOST_SERVICE_PORTS=.*\b5432\b.*\b6379-6381\b.*\b8020\b.*\b8090\b' "$file" || return 1
 	while read -r token; do
 		case "$token" in
 		"$LAN4" | "$DNS_IP" | "$LAN6") ;;
+		"$ENDPOINT4") [ "${ENDPOINTS_GIVEN:-0}" -eq 1 ] || { echo "    an endpoint nobody gave: $token" >&2; return 1; } ;;
 		*) echo "    unexpected address in the settings: $token" >&2; return 1 ;;
 		esac
 	done < <(grep -v '^#' "$file" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(/[0-9]+)?|[0-9a-f]{1,4}:[0-9a-f:]+/[0-9]+' | sort -u)
@@ -428,7 +483,7 @@ scan_addresses() {
 		case "$token" in
 		192.0.2.* | 198.51.100.* | 203.0.113.* | 0.0.0.0 | 0.0.0.0/0 | 0.0.0.0/8 | 10.0.0.0/8 | 100.64.0.0/10 | 169.254.0.0/16 | 172.16.0.0/12 | \
 			192.0.0.0/24 | 192.168.0.0/16 | 198.18.0.0/15 | 224.0.0.0/3 | 10.0.0.0 | 100.64.0.0 | 169.254.0.0 | 172.16.0.0 | 192.0.0.0 | 192.168.0.0 | \
-			198.18.0.0 | 224.0.0.0 | 300.1.1.1 | 999.1.1.1 | 999.1.1.1/24 | 127.0.0.* | 10.0.2.2 | 10.0.2.3) ;;
+			198.18.0.0 | 224.0.0.0 | 224.0.0.1 | 300.1.1.1 | 999.1.1.1 | 999.1.1.1/24 | 127.0.0.* | 10.0.2.2 | 10.0.2.3) ;;
 		*) echo "    $file: $token" >&2; return 1 ;;
 		esac
 	done < <(grep -oE '[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}(/[0-9]+)?' "$file" | sort -u)
@@ -477,6 +532,12 @@ run "$INSTALL_PATH_UNDER_TEST" install --root "$ROOT_DIR" --lan-cidr 0.0.0.0/0 -
 check 'a --lan-cidr that covers everything is refused' equals "$RC" 2
 run "$INSTALL_PATH_UNDER_TEST" install "${INSTALL_ARGS[@]}" --allow-host-port 70000
 check 'a port out of range is refused' equals "$RC" 2
+for bad in "$ENDPOINT4" "$ENDPOINT4:0" "$ENDPOINT4:70000" "$ENDPOINT4:5432-5440" "$ENDPOINT4:05432" "$ENDPOINT4:" ':5432' 'abc:5432' '127.0.0.1:5432' '0.0.0.0:80' \
+	'224.0.0.1:80' '999.1.1.1:80' '192.0.2.060:80' '[::1]:5432' '[ff02::1]:80' "$ENDPOINT6:5432" "[$ENDPOINT6/64]:5432" "$ENDPOINT4:5432;reboot" "$ENDPOINT4:5432 $ENDPOINT4:22"; do
+	run "$INSTALL_PATH_UNDER_TEST" install "${INSTALL_ARGS[@]}" --allow-lan-endpoint "$bad"
+	check "a --allow-lan-endpoint '$bad' is refused (status 2)" equals "$RC" 2
+done
+check 'and the message names the flag and says nothing was changed' output_has '--allow-lan-endpoint'
 run "$INSTALL_PATH_UNDER_TEST" install "${INSTALL_ARGS[@]}" --hide-path '/srv/../etc'
 check 'a --hide-path with .. is refused' equals "$RC" 2
 run "$INSTALL_PATH_UNDER_TEST" install "${INSTALL_ARGS[@]}" --trivy-sha256 nothex
@@ -527,6 +588,7 @@ inst --dry-run
 check 'a dry run succeeds' equals "$RC" 0
 check 'and says it would write the drop-in' output_has 'would write /etc/systemd/system/actions.runner.Axiumine.example-runner.service.d/10-hardening.conf'
 check 'and says it would run the system commands' output_has 'would run: systemctl enable --now qpanel-runner-guard.service'
+check 'and loads the settings of this run into the table (enable --now does nothing for an active unit)' output_has 'would run: /usr/local/libexec/qpanel-runner/guard.sh up'
 check 'and the rootless step' output_has 'would run: gpasswd -d runner docker'
 check 'and the tree is exactly as it was' equals "$(snapshot "$ROOT_DIR")" "$before"
 refute 'and no manifest or backup was made' test -e "$ROOT_DIR/var/backups"
@@ -678,6 +740,68 @@ new_host
 inst --trivy-sha256 "${TRIVY_SHA^^}"
 check 'an upper case checksum that matches is accepted' equals "$RC" 0
 
+# ---- 5b. a LAN endpoint allowed on purpose ---------------------------------------------------------------------------------------------------
+echo "$TEST_NAME: LAN endpoints"
+new_host
+before="$(snapshot "$ROOT_DIR")"
+inst --dry-run --allow-lan-endpoint "$ENDPOINT4:5432" --allow-lan-endpoint "[$ENDPOINT6]:5432" --allow-host-port 1
+check 'a dry run with endpoints succeeds' equals "$RC" 0
+check 'and says which endpoints it would open' output_has "LAN endpoints open: $ENDPOINT4:5432 [$ENDPOINT6]:5432"
+check 'and changes nothing' equals "$(snapshot "$ROOT_DIR")" "$before"
+inst --allow-lan-endpoint "$ENDPOINT4:5432" --allow-lan-endpoint "[$ENDPOINT6]:5432" --allow-host-port 1
+check 'the install with LAN endpoints and a host port succeeds' equals "$RC" 0
+DROPIN="$ROOT_DIR/etc/systemd/system/$RUNNER_UNIT.d/10-hardening.conf"
+CONF_EP="$ROOT_DIR/etc/qpanel-runner/guard.conf"
+check 'the settings name the endpoints, as given' grep -qx "ALLOW_LAN_ENDPOINTS=$ENDPOINT4:5432 \[$ENDPOINT6\]:5432" "$CONF_EP"
+check 'and the host port' grep -qx 'ALLOW_HOST_PORTS=1' "$CONF_EP"
+check 'the LAN ranges are still blocked in the settings' grep -qx "LAN_CIDRS=$LAN4 $LAN6" "$CONF_EP"
+endpoint_conf_ok() { ENDPOINTS_GIVEN=1 guard_conf_ok "$1"; }
+check 'the settings hold no address that was not given (the endpoint included)' endpoint_conf_ok "$CONF_EP"
+refute 'negative control: the same settings fail when no endpoint was given' quiet guard_conf_ok "$CONF_EP"
+check 'the drop-in allows the two addresses, and by address only (no port)' grep -qx "IPAddressAllow=$ENDPOINT4 $ENDPOINT6" "$DROPIN"
+check 'the drop-in has every hardening key, the LAN still denied, no empty IPAddressAllow=' drop_in_ok "$DROPIN"
+check 'the drop-in has the resolver and loopback allows and the endpoints: three lines' equals "$(grep -c '^IPAddressAllow=' "$DROPIN")" 3
+# allow_order_ok FILE: loopback, the resolver, the endpoints, then the deny list, in that order and one line each.
+allow_order_ok() {
+	local keys
+	keys="$(grep -E '^IPAddressAllow=|^IPAddressDeny=' "$1" | sed -E 's/^(IPAddress(Allow|Deny)=[^ ]*).*/\1/' | tr '\n' ' ')"
+	[ "$keys" = "IPAddressAllow=localhost IPAddressAllow=$DNS_IP IPAddressAllow=$ENDPOINT4 IPAddressDeny=0.0.0.0/8 " ]
+}
+check 'the endpoint line comes after loopback and the resolver and before the deny list' allow_order_ok "$DROPIN"
+sed "/^IPAddressAllow=$ENDPOINT4 /d" "$DROPIN" > "$FIX/broken.conf"
+refute 'negative control: a drop-in with no endpoint line fails the order check' quiet allow_order_ok "$FIX/broken.conf"
+check 'the LAN ranges are still in the drop-in deny list' grep -qE "^IPAddressDeny=.*$LAN4" "$DROPIN"
+sed "/^IPAddressAllow=$ENDPOINT4 /d" "$DROPIN" > "$FIX/broken.conf"
+refute 'negative control: the endpoint check sees a drop-in without the endpoint line' quiet grep -qx "IPAddressAllow=$ENDPOINT4 $ENDPOINT6" "$FIX/broken.conf"
+{ cat "$DROPIN"; echo 'IPAddressAllow='; } > "$FIX/broken.conf"
+refute 'negative control: an empty IPAddressAllow= (it resets the list) fails the drop-in check' quiet drop_in_ok "$FIX/broken.conf"
+# dropin_addresses_known FILE: the only addresses of the drop-in's settings are the given ones and the blocked ranges.
+dropin_addresses_known() {
+	local address
+	while read -r address; do
+		case "$address" in
+		"$ENDPOINT4" | "$DNS_IP" | 192.0.2.0 | 0.0.0.0 | 10.0.0.0 | 100.64.0.0 | 169.254.0.0 | 172.16.0.0 | 192.0.0.0 | 192.168.0.0 | 198.18.0.0 | 224.0.0.0) ;;
+		*) echo "    unexpected address in the drop-in: $address" >&2; return 1 ;;
+		esac
+	done < <(grep -v '^#' "$1" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' | sort -u)
+}
+check 'the drop-in holds no address but the ones given and the blocked ranges' dropin_addresses_known "$DROPIN"
+sed "s/^IPAddressAllow=$ENDPOINT4 /IPAddressAllow=203.0.113.99 /" "$DROPIN" > "$FIX/broken.conf"
+refute 'negative control: an address nobody gave fails that check' quiet dropin_addresses_known "$FIX/broken.conf"
+if command -v systemd-analyze > /dev/null 2>&1; then
+	check 'systemd-analyze accepts the drop-in with endpoints' equals "$(analyze_units)" ''
+fi
+after_endpoints="$(snapshot "$ROOT_DIR")"
+inst --allow-lan-endpoint "$ENDPOINT4:5432" --allow-lan-endpoint "[$ENDPOINT6]:5432" --allow-host-port 1
+check 'a second run with the same endpoints succeeds and changes nothing' equals "$RC:$(snapshot "$ROOT_DIR")" "0:$after_endpoints"
+inst --allow-host-port 1
+check 'a run without the endpoints closes them again (settings)' grep -qx 'ALLOW_LAN_ENDPOINTS=' "$CONF_EP"
+check 'and the drop-in is the one without an endpoint line' equals "$(grep -c '^IPAddressAllow=' "$DROPIN")" 2
+check 'and still passes the drop-in check' drop_in_ok "$DROPIN"
+# The second endpoint on the same address is one IPAddressAllow= item.
+inst --allow-lan-endpoint "$ENDPOINT4:5432" --allow-lan-endpoint "$ENDPOINT4:6000"
+check 'two endpoints on one address allow that address once' grep -qx "IPAddressAllow=$ENDPOINT4" "$DROPIN"
+
 # ---- 6. the guard script ----------------------------------------------------------------------------------------------------------------------
 echo "$TEST_NAME: guard.sh"
 new_host
@@ -691,6 +815,7 @@ LAN_CIDRS=$LAN4 $LAN6
 DNS_ADDRS=$DNS_IP
 HOST_SERVICE_PORTS=5432 6379-6381
 ALLOW_HOST_PORTS=
+ALLOW_LAN_ENDPOINTS=
 DOCKER_PORTS=32768-60999
 EOF
 printf 'runner:296608:65536\n' > "$G/subuid"
@@ -715,7 +840,7 @@ ID
 chmod 755 "$FIX/bin/id"
 echo runner > "$G/groups"
 guard() {
-	FIX_LOG="$G/nft.log" FIX_LOADED="$G/loaded" FIX_GROUPS="$G/groups" PATH="$FIX/bin:$PATH" QPANEL_GUARD_CONF="$G/guard.conf" \
+	FIX_LOG="$G/nft.log" FIX_LOADED="$G/loaded" FIX_GROUPS="$G/groups" PATH="$FIX/bin:$PATH" QPANEL_GUARD_CONF="${CONF_UNDER_TEST:-$G/guard.conf}" \
 		QPANEL_GUARD_UID=1003 QPANEL_GUARD_SUBUID_FILE="$G/subuid" QPANEL_GUARD_EXTRA_DENY='' QPANEL_GUARD_NFT="$FIX/bin/nft" "$GUARD" "$@" \
 		> "$FIX/out" 2>&1
 	RC=$?
@@ -740,9 +865,51 @@ render_addresses_known() {
 }
 check 'render holds no address that is not in the settings or a blocked range' render_addresses_known
 
+refute 'with no endpoint the rules name none' output_has 'LAN endpoint allowed on purpose'
+guard allow-addrs
+check 'allow-addrs with no endpoint prints nothing' equals "$RC:$(cat "$FIX/out")" '0:'
+
 guard deny-list
 check 'deny-list gives the static ranges and the LAN ranges for the unit' output_has "$LAN4"
 refute 'and not loopback' output_has '127.'
+
+sed "s|^ALLOW_LAN_ENDPOINTS=.*|ALLOW_LAN_ENDPOINTS=$ENDPOINT4:5432 [$ENDPOINT6]:5433 $ENDPOINT4:6000|" "$G/guard.conf" > "$G/ep.conf"
+CONF_UNDER_TEST="$G/ep.conf"
+guard render
+check 'render with endpoints works' equals "$RC" 0
+check 'it opens one TCP port of one IPv4 address' output_has "ip daddr $ENDPOINT4 tcp dport 5432 counter accept"
+check 'and another port of it, as a rule of its own' output_has "ip daddr $ENDPOINT4 tcp dport 6000 counter accept"
+check 'and one TCP port of one IPv6 address' output_has "ip6 daddr $ENDPOINT6 tcp dport 5433 counter accept"
+refute 'it never opens the address as a whole' output_has "ip daddr $ENDPOINT4 counter accept"
+endpoint_rule_order() {
+	local own endpoint deny4 deny6 multicast
+	own="$(grep -n 'this host and its loopback' "$FIX/out" | tail -n 1 | cut -d: -f1)"
+	multicast="$(grep -n 'broadcast and multicast' "$FIX/out" | cut -d: -f1)"
+	endpoint="$(grep -n 'LAN endpoint allowed on purpose' "$FIX/out" | cut -d: -f1 | paste -sd' ')"
+	deny4="$(grep -n '@deny4' "$FIX/out" | cut -d: -f1)"
+	deny6="$(grep -n '@deny6' "$FIX/out" | cut -d: -f1)"
+	local line
+	for line in $endpoint; do
+		[ "$line" -gt "$own" ] && [ "$line" -gt "$multicast" ] && [ "$line" -lt "$deny4" ] && [ "$line" -lt "$deny6" ] || return 1
+	done
+	[ -n "$endpoint" ]
+}
+check 'the endpoint rules come after the host and multicast refusals and before the LAN refusal' endpoint_rule_order
+sed '/LAN endpoint allowed on purpose/d' "$FIX/out" > "$FIX/out.broken"
+cp "$FIX/out" "$FIX/out.keep"
+cp "$FIX/out.broken" "$FIX/out"
+refute 'negative control: a ruleset with no endpoint rule fails the order check' quiet endpoint_rule_order
+cp "$FIX/out.keep" "$FIX/out"
+render_ep_addresses_known() { render_addresses_known; }
+check 'the rules hold no address that is not in the settings or a blocked range' render_ep_addresses_known
+guard allow-addrs
+check 'allow-addrs prints each address once, whatever the number of ports' equals "$(cat "$FIX/out")" "$ENDPOINT4
+$ENDPOINT6"
+: > "$G/loaded"
+guard check
+check 'check lists the endpoints as they were written' output_has "open, LAN endpoints: $ENDPOINT4:5432, [$ENDPOINT6]:5433, $ENDPOINT4:6000"
+rm -f -- "$G/loaded"
+unset CONF_UNDER_TEST
 
 guard up
 check 'up checks the ruleset, then loads it' equals "$(grep -c '^nft -c -f -' "$G/nft.log"):$(grep -c '^nft -f -' "$G/nft.log")" 1:1
@@ -778,7 +945,12 @@ guard preflight
 check 'preflight refuses a runner with no table' test "$RC" -ne 0
 : > "$G/nft.log"
 for bad in 'LAN_CIDRS=not-a-network' 'LAN_CIDRS=999.1.1.1/24' 'LAN_CIDRS=' 'HOST_SERVICE_PORTS=70000' 'HOST_SERVICE_PORTS=9-1' 'DOCKER_PORTS=abc' 'DNS_ADDRS=' \
-	'DNS_ADDRS=300.1.1.1' 'RUNNER_USER=Root;rm' 'LAN_CIDRS=192.0.2.0/24;reboot'; do
+	'DNS_ADDRS=300.1.1.1' 'RUNNER_USER=Root;rm' 'LAN_CIDRS=192.0.2.0/24;reboot' 'HOST_SERVICE_PORTS=5432;x' 'ALLOW_HOST_PORTS=1;x' 'DOCKER_PORTS=32768-60999;x' \
+	"ALLOW_LAN_ENDPOINTS=$ENDPOINT4" "ALLOW_LAN_ENDPOINTS=$ENDPOINT4:0" "ALLOW_LAN_ENDPOINTS=$ENDPOINT4:70000" "ALLOW_LAN_ENDPOINTS=$ENDPOINT4:5432-5440" \
+	"ALLOW_LAN_ENDPOINTS=$ENDPOINT4:05432" 'ALLOW_LAN_ENDPOINTS=127.0.0.1:5432' 'ALLOW_LAN_ENDPOINTS=0.0.0.0:80' 'ALLOW_LAN_ENDPOINTS=224.0.0.1:80' \
+	'ALLOW_LAN_ENDPOINTS=999.1.1.1:80' 'ALLOW_LAN_ENDPOINTS=192.0.2.060:80' 'ALLOW_LAN_ENDPOINTS=[::1]:5432' 'ALLOW_LAN_ENDPOINTS=[::]:5432' \
+	'ALLOW_LAN_ENDPOINTS=[ff02::1]:80' "ALLOW_LAN_ENDPOINTS=$ENDPOINT6:5432" "ALLOW_LAN_ENDPOINTS=[$ENDPOINT6/64]:5432" "ALLOW_LAN_ENDPOINTS=$ENDPOINT4:5432;reboot" \
+	'ALLOW_LAN_ENDPOINTS=abc:80'; do
 	{ cat "$G/guard.conf"; echo "$bad"; } > "$G/bad.conf"
 	FIX_LOG="$G/nft.log" QPANEL_GUARD_CONF="$G/bad.conf" QPANEL_GUARD_UID=1003 QPANEL_GUARD_NFT="$FIX/bin/nft" "$GUARD" render > "$FIX/out" 2>&1
 	check "render refuses the setting '$bad'" test "$?" -ne 0

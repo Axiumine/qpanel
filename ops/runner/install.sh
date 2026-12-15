@@ -21,6 +21,11 @@
 #   --runner-user USER        the user the runner runs as, default runner
 #   --unit NAME               the runner's systemd unit (actions.runner.<org>.<name>.service); default: the one such unit the host has
 #   --allow-host-port PORT    repeatable, PORT or A-B: a port of the host's own addresses a job may reach; default none
+#   --allow-lan-endpoint ADDR:PORT
+#                             repeatable: one TCP endpoint of the owner's LAN a job may reach, `IPV4:PORT` or `[IPV6]:PORT`, one
+#                             port each (never a range, never an address of this host). The guard opens that port of that address
+#                             and nothing else of it, and the drop-in's IPAddressAllow= names the address. Default none. Like
+#                             --lan-cidr it is the owner's address and never written in the repository (README, "A LAN endpoint")
 #   --host-service-port PORT  repeatable: a port that is never reachable on the host, added to the built-in list
 #   --hide-path PATH          repeatable: another folder the unit hides from the runner (an absolute path)
 #   --dns IP                  repeatable: the resolvers a job may use; default the nameservers of the host
@@ -61,6 +66,7 @@ RUNNER_USER=runner
 UNIT=''
 LAN_CIDRS=()
 ALLOW_PORTS=()
+ALLOW_ENDPOINTS=()
 EXTRA_SERVICE_PORTS=()
 HIDE_PATHS=()
 DNS_ADDRS=()
@@ -144,12 +150,13 @@ parse_arguments() {
 		--writable-runner) WRITABLE_RUNNER=1 ;;
 		--no-restart) RESTART=0 ;;
 		--all) ALL=1 ;;
-		--lan-cidr | --allow-host-port | --host-service-port | --hide-path | --dns | --root | --runner-user | --unit | \
+		--lan-cidr | --allow-host-port | --allow-lan-endpoint | --host-service-port | --hide-path | --dns | --root | --runner-user | --unit | \
 			--semgrep-version | --trivy-version | --trivy-sha256 | --trivy-tarball)
 			[ "$#" -ge 2 ] || die "$1 needs a value"
 			case "$1" in
 			--lan-cidr) LAN_CIDRS+=("$2") ;;
 			--allow-host-port) ALLOW_PORTS+=("$2") ;;
+			--allow-lan-endpoint) ALLOW_ENDPOINTS+=("$2") ;;
 			--host-service-port) EXTRA_SERVICE_PORTS+=("$2") ;;
 			--hide-path) HIDE_PATHS+=("$2") ;;
 			--dns) DNS_ADDRS+=("$2") ;;
@@ -176,6 +183,21 @@ parse_arguments() {
 	fi
 }
 
+# The --allow-lan-endpoint values, by the guard's own parser (one place says what an endpoint is): the plain characters here keep a
+# newline or a blank out of the settings file, the guard refuses the rest (a range, a loopback or multicast address, no port).
+validate_endpoints() {
+	local item conf
+	[ "${#ALLOW_ENDPOINTS[@]}" -gt 0 ] || return 0
+	for item in "${ALLOW_ENDPOINTS[@]}"; do
+		[[ "$item" =~ ^[][0-9A-Fa-f:.]+$ ]] || refuse "--allow-lan-endpoint '$item' is not an endpoint (IPV4:PORT or [IPV6]:PORT)"
+	done
+	conf="$(mktemp)"
+	TEMP_ITEMS+=("$conf")
+	printf 'ALLOW_LAN_ENDPOINTS=%s\n' "${ALLOW_ENDPOINTS[*]}" > "$conf"
+	[ -x "$HERE/guard.sh" ] || die "$HERE/guard.sh is missing or not executable"
+	QPANEL_GUARD_CONF="$conf" "$HERE/guard.sh" allow-addrs > /dev/null || refuse '--allow-lan-endpoint: the guard refuses it (see above): nothing was changed'
+}
+
 # What the arguments alone can say is wrong, before the host is looked at. A refusal, not a problem: nothing is checked yet.
 validate_arguments() {
 	local item first last
@@ -192,6 +214,7 @@ validate_arguments() {
 		last="${item#*-}"
 		{ [ "$first" -ge 1 ] && [ "$last" -le 65535 ] && [ "$first" -le "$last" ]; } || refuse "'$item' is not a valid port range"
 	done
+	validate_endpoints
 	for item in "${HIDE_PATHS[@]+"${HIDE_PATHS[@]}"}"; do
 		[[ "$item" =~ ^/[A-Za-z0-9._/-]*$ ]] && [[ "$item" != *..* ]] && [ "$item" != / ] || refuse "--hide-path '$item' is not a plain absolute path"
 	done
@@ -497,6 +520,7 @@ LAN_CIDRS=${LAN_CIDRS[*]}
 DNS_ADDRS=${DNS_ADDRS[*]}
 HOST_SERVICE_PORTS=$(service_ports)
 ALLOW_HOST_PORTS=${ALLOW_PORTS[*]-}
+ALLOW_LAN_ENDPOINTS=${ALLOW_ENDPOINTS[*]-}
 DOCKER_PORTS=$DOCKER_PORTS
 EOF
 }
@@ -528,9 +552,15 @@ ip_deny_list() {
 	QPANEL_GUARD_CONF="$file" QPANEL_GUARD_UID="$RUNNER_UID" "$HERE/guard.sh" deny-list | paste -sd' '
 }
 
+# The addresses of the LAN endpoints, on one line, for IPAddressAllow=: the guard's own list, like the deny list.
+endpoint_addrs() {
+	local file="$1"
+	QPANEL_GUARD_CONF="$file" QPANEL_GUARD_UID="$RUNNER_UID" "$HERE/guard.sh" allow-addrs | paste -sd' '
+}
+
 # render_dropin CONF: the drop-in, from its template; CONF is the settings file the guard will read.
 render_dropin() {
-	local text
+	local text addrs
 	text="$(< "$HERE/systemd/10-hardening.conf.in")"
 	text="${text//@UNIT@/$UNIT}"
 	text="${text//@UID@/$RUNNER_UID}"
@@ -542,6 +572,13 @@ render_dropin() {
 	text="${text//@INACCESSIBLE@/$(inaccessible_paths | sed 's/ $//')}"
 	text="${text//@DNS_ADDRS@/${DNS_ADDRS[*]}}"
 	text="${text//@IP_DENY@/$(ip_deny_list "$1")}"
+	# No endpoint, no line: an empty `IPAddressAllow=` would reset the list, localhost and the resolvers with it.
+	addrs="$(endpoint_addrs "$1")"
+	if [ -n "$addrs" ]; then
+		text="${text//@IP_ALLOW_ENDPOINTS@/IPAddressAllow=$addrs}"
+	else
+		text="${text//$'\n'@IP_ALLOW_ENDPOINTS@/}"
+	fi
 	printf '%s\n' "$text"
 }
 
@@ -549,10 +586,6 @@ render_dropin() {
 step_files() {
 	local conf_candidate dropin_candidate other
 	say 'files:'
-	make_dir "$LIBEXEC" 0755 root:root
-	make_dir "$CONF_DIR" 0755 root:root
-	write_file "$LIBEXEC/guard.sh" 0755 root:root < "$HERE/guard.sh"
-	write_file "$LIBEXEC/job-completed.sh" 0755 root:root < "$HERE/job-completed.sh"
 	# The settings are checked by the guard's own parser before anything is written: a bad range fails here, not at the boot.
 	conf_candidate="$(mktemp)"
 	TEMP_ITEMS+=("$conf_candidate")
@@ -560,6 +593,10 @@ step_files() {
 	if ! QPANEL_GUARD_CONF="$conf_candidate" QPANEL_GUARD_UID="${RUNNER_UID:-1003}" "$HERE/guard.sh" render > /dev/null; then
 		die 'the guard refuses these settings (see above): nothing was written'
 	fi
+	make_dir "$LIBEXEC" 0755 root:root
+	make_dir "$CONF_DIR" 0755 root:root
+	write_file "$LIBEXEC/guard.sh" 0755 root:root < "$HERE/guard.sh"
+	write_file "$LIBEXEC/job-completed.sh" 0755 root:root < "$HERE/job-completed.sh"
 	write_file "$CONF_DIR/guard.conf" 0644 root:root < "$conf_candidate"
 	write_file "$UNIT_DIR/$GUARD_UNIT" 0644 root:root < "$HERE/systemd/qpanel-runner-guard.service"
 	make_dir "$UNIT_DIR/$UNIT.d" 0755 root:root
@@ -767,6 +804,10 @@ step_units() {
 	say 'units:'
 	sys systemctl daemon-reload
 	sys systemctl enable --now "$GUARD_UNIT"
+	# `enable --now` starts a unit that is not active and does nothing for one that is (the guard unit is a oneshot that stays
+	# active): a changed setting would sit in guard.conf until the next boot. `up` swaps the table in one nft transaction and
+	# touches no unit, so the runner, and the job it may be running, are not restarted.
+	sys "$LIBEXEC/guard.sh" up
 	if real; then
 		"$LIBEXEC/guard.sh" check > /dev/null || die 'the guard table is not loaded after starting its unit'
 		record "enabled $GUARD_UNIT"
@@ -812,7 +853,7 @@ do_install() {
 	check_ownership
 	check_tools_inputs
 	say "hardening $UNIT (user $RUNNER_USER, uid $RUNNER_UID, runner folder $RUNNER_DIR, work folder $WORK)"
-	say "  LAN ranges blocked: ${LAN_CIDRS[*]}; resolvers kept: ${DNS_ADDRS[*]}; host ports open: ${ALLOW_PORTS[*]:-none}"
+	say "  LAN ranges blocked: ${LAN_CIDRS[*]}; resolvers kept: ${DNS_ADDRS[*]}; host ports open: ${ALLOW_PORTS[*]:-none}; LAN endpoints open: ${ALLOW_ENDPOINTS[*]:-none}"
 	[ "$DRY_RUN" -eq 0 ] || say '  DRY RUN: nothing below is done'
 	step_files
 	step_path_file

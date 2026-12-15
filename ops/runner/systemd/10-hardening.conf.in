@@ -80,7 +80,9 @@ Environment=QPANEL_RUNNER_WORK=@WORK@
 # (their traffic leaves through slirp4netns, a process of the user's manager, not of this unit). The kernel here drops, for
 # every process of this unit, the ranges below, whatever happens to the table. An address of IPAddressAllow= beats
 # IPAddressDeny=, so the resolver stays reachable; loopback is open here and the table narrows it to the ports of the
-# runner's own Docker.
+# runner's own Docker. The LAN endpoints of --allow-lan-endpoint, when there are any, are allowed here by address: systemd's
+# filter knows no ports, so the table keeps each one to its single TCP port (and it alone covers the containers).
 IPAddressAllow=localhost
 IPAddressAllow=@DNS_ADDRS@
+@IP_ALLOW_ENDPOINTS@
 IPAddressDeny=@IP_DENY@

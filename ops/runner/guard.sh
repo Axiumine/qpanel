@@ -7,6 +7,7 @@
 #
 #   guard.sh render      print the nft script (needs neither root nor nft)
 #   guard.sh deny-list   the networks the guard blocks that do not change (static ranges and LAN_CIDRS), one per line
+#   guard.sh allow-addrs the addresses of ALLOW_LAN_ENDPOINTS, one per line (install.sh copies them into IPAddressAllow=)
 #   guard.sh verify      render it and let `nft -c` check it, changing nothing
 #   guard.sh up          load it, replacing the table when it is already loaded
 #   guard.sh down        remove the table
@@ -24,9 +25,11 @@
 #   3. on the host's own addresses (loopback included): the ports of ALLOW_HOST_PORTS, then nothing on the ports of
 #      HOST_SERVICE_PORTS (PostgreSQL, Redis, Aximem, Axiworker, ...), then the TCP ports of DOCKER_PORTS (what the runner's own
 #      rootless Docker publishes: a service container's random port), then nothing at all;
-#   4. nothing in a private, link-local, shared, reserved or multicast range, in a LAN_CIDRS range, or in a network the host is
+#   4. the TCP endpoints of ALLOW_LAN_ENDPOINTS, each one address and one port, and nothing else of that address (an address of the
+#      host itself never gets here: rule 3 refuses it first);
+#   5. nothing in a private, link-local, shared, reserved or multicast range, in a LAN_CIDRS range, or in a network the host is
 #      attached to;
-#   5. everything else: the Internet.
+#   6. everything else: the Internet.
 # A refused connection ends at once with "No route to host" (ICMP administratively prohibited), which tells it from a service
 # that is merely not there ("Connection refused"). ops/runner/prove-isolation.sh relies on that difference.
 #
@@ -37,6 +40,9 @@
 #   DNS_ADDRS           the resolvers of the host
 #   HOST_SERVICE_PORTS  ports, or ranges of ports (`6379-6381`), that are never reachable on the host's own addresses
 #   ALLOW_HOST_PORTS    ports of the host a job may reach after all (--allow-host-port); default none
+#   ALLOW_LAN_ENDPOINTS TCP endpoints of the LAN a job may reach after all (--allow-lan-endpoint): `ipv4:port` or `[ipv6]:port`,
+#                       one port each, never a range and never an address of the host itself (that is ALLOW_HOST_PORTS); default
+#                       none. Like LAN_CIDRS they are the owner's addresses and never live in the repository
 #   DOCKER_PORTS        the range the rootless Docker publishes from (the kernel's ephemeral range)
 # For the tests: QPANEL_GUARD_CONF (another file), QPANEL_GUARD_UID (the uid, instead of looking the user up),
 # QPANEL_GUARD_SUBUID_FILE, QPANEL_GUARD_EXTRA_DENY (networks separated by spaces, instead of what `ip route` shows) and
@@ -62,8 +68,8 @@ die() {
 	exit 1
 }
 
-# The value of NAME in the settings file: the last `NAME=value` line. The characters allowed hold no shell and no nft syntax:
-# the file is root's, but a typo must not become a rule.
+# The value of NAME in the settings file: the last `NAME=value` line. The characters allowed hold no shell and no nft syntax
+# (the brackets only write an IPv6 endpoint): the file is root's, but a typo must not become a rule.
 conf_value() {
 	local name="$1" default="${2-}" line value
 	value="$default"
@@ -76,7 +82,7 @@ conf_value() {
 		done < "$CONF"
 	fi
 	case "$value" in
-	*[!A-Za-z0-9._:/\ -]*) die "$CONF: $name has a character that is not allowed" ;;
+	*[!A-Za-z0-9._:/\ \[\]-]*) die "$CONF: $name has a character that is not allowed" ;;
 	*) ;;
 	esac
 	printf '%s' "$value"
@@ -109,6 +115,57 @@ cidr4_ok() {
 
 cidr6_ok() {
 	[[ "$1" == */* ]] && ipv6_ok "$1"
+}
+
+# parse_endpoint SPEC: one `ipv4:port` or `[ipv6]:port` of ALLOW_LAN_ENDPOINTS. Sets ENDPOINT_FAMILY (4 or 6), ENDPOINT_ADDR and
+# ENDPOINT_PORT, or dies. The address must be a unicast address that is not loopback: the host's own services are not a LAN
+# endpoint (ALLOW_HOST_PORTS), and nft would drop a multicast one anyway, which would hide a typo. Leading zeros are refused
+# (an octal reading is a reading nobody meant).
+parse_endpoint() {
+	local spec="$1" address port first
+	case "$spec" in
+	\[*\]:*)
+		address="${spec#\[}"
+		address="${address%%\]*}"
+		port="${spec##*\]:}"
+		ipv6_ok "$address" && [[ "$address" != */* ]] || die "$CONF: ALLOW_LAN_ENDPOINTS: not an IPv6 address: $spec"
+		case "${address,,}" in
+		:: | ::1 | ff*) die "$CONF: ALLOW_LAN_ENDPOINTS: $spec is not a unicast LAN address (a service of this host is ALLOW_HOST_PORTS)" ;;
+		*) ;;
+		esac
+		ENDPOINT_FAMILY=6
+		;;
+	*:*:*) die "$CONF: ALLOW_LAN_ENDPOINTS: an IPv6 endpoint is written [ADDRESS]:PORT: $spec" ;;
+	*:*)
+		address="${spec%%:*}"
+		port="${spec##*:}"
+		ipv4_ok "$address" && [[ ! "$address" =~ (^|\.)0[0-9] ]] || die "$CONF: ALLOW_LAN_ENDPOINTS: not an IPv4 address: $spec"
+		first="${address%%.*}"
+		if [ "$first" -eq 0 ] || [ "$first" -eq 127 ] || [ "$first" -ge 224 ]; then
+			die "$CONF: ALLOW_LAN_ENDPOINTS: $spec is not a unicast LAN address (a service of this host is ALLOW_HOST_PORTS)"
+		fi
+		ENDPOINT_FAMILY=4
+		;;
+	*) die "$CONF: ALLOW_LAN_ENDPOINTS: not an endpoint (IPV4:PORT or [IPV6]:PORT): $spec" ;;
+	esac
+	[[ "$port" =~ ^[1-9][0-9]{0,4}$ ]] && [ "$port" -le 65535 ] || die "$CONF: ALLOW_LAN_ENDPOINTS: not one TCP port (1-65535, no range): $spec"
+	ENDPOINT_ADDR="$address"
+	ENDPOINT_PORT="$port"
+}
+
+# Fills the arrays ENDPOINTS4 and ENDPOINTS6 (each item `address port`) and ENDPOINT_SPECS (each endpoint as it is written) from
+# ALLOW_LAN_ENDPOINTS. The value is read on its own line: a `die` in a process substitution would not stop the script, and a
+# setting with a bad character must not read as empty.
+collect_endpoints() {
+	local raw item
+	ENDPOINTS4=() ENDPOINTS6=() ENDPOINT_SPECS=()
+	raw="$(conf_value ALLOW_LAN_ENDPOINTS)"
+	while IFS= read -r item; do
+		[ -n "$item" ] || continue
+		parse_endpoint "$item"
+		ENDPOINT_SPECS+=("$item")
+		if [ "$ENDPOINT_FAMILY" -eq 4 ]; then ENDPOINTS4+=("$ENDPOINT_ADDR $ENDPOINT_PORT"); else ENDPOINTS6+=("$ENDPOINT_ADDR $ENDPOINT_PORT"); fi
+	done < <(split_words "$raw")
 }
 
 # A port, or a range of ports: 5432, 6379-6381.
@@ -198,12 +255,16 @@ collect_networks() {
 
 # Ports from a settings name, checked: one `a, b-c` list for nft, empty when the setting is.
 port_list() {
-	local name="$1" default="${2-}" item list=()
+	local name="$1" default="${2-}" raw item list=()
+	# On its own line, and with the `exit`: a `die` inside the process substitution below would not stop the script, and port_list
+	# runs in a command substitution, where `set -e` does not reach. A setting with a character that is not allowed would read as an
+	# empty list (HOST_SERVICE_PORTS would then block nothing).
+	raw="$(conf_value "$name" "$default")" || exit 1
 	while IFS= read -r item; do
 		[ -n "$item" ] || continue
 		port_item_ok "$item" || die "$CONF: $name: not a port or a range of ports: $item"
 		list+=("$item")
-	done < <(split_words "$(conf_value "$name" "$default")")
+	done < <(split_words "$raw")
 	[ "${#list[@]}" -eq 0 ] || join_elements "${list[@]}"
 }
 
@@ -223,7 +284,7 @@ reject_rules() {
 }
 
 render() {
-	local table user uid uids host_ports allow_ports docker_ports
+	local table user uid uids host_ports allow_ports docker_ports item address port
 	table="$(conf_value TABLE "$TABLE")"
 	[ "$table" = "$TABLE" ] || die "$CONF: TABLE is '$table': this guard owns the table $TABLE and touches no other"
 	user="$(conf_value RUNNER_USER runner)"
@@ -235,6 +296,7 @@ render() {
 	allow_ports="$(port_list ALLOW_HOST_PORTS)"
 	docker_ports="$(port_list DOCKER_PORTS)"
 	collect_networks
+	collect_endpoints
 	[ "${#DNS4[@]}" -gt 0 ] || [ "${#DNS6[@]}" -gt 0 ] || die "$CONF: DNS_ADDRS names no resolver: a job could not resolve a name"
 	[ -n "$(conf_value LAN_CIDRS)" ] || die "$CONF: LAN_CIDRS is empty: the guard needs the owner's LAN ranges"
 
@@ -262,6 +324,15 @@ render() {
 	fi
 	reject_rules "fib daddr type local" "this host and its loopback"
 	printf '\t\tfib daddr type { broadcast, multicast, anycast } counter drop comment "broadcast and multicast"\n'
+	# Before the LAN is refused, after this host is: one address, one TCP port, whatever range the address is in.
+	for item in "${ENDPOINTS4[@]+"${ENDPOINTS4[@]}"}"; do
+		read -r address port <<< "$item"
+		printf '\t\tip daddr %s tcp dport %s counter accept comment "LAN endpoint allowed on purpose"\n' "$address" "$port"
+	done
+	for item in "${ENDPOINTS6[@]+"${ENDPOINTS6[@]}"}"; do
+		read -r address port <<< "$item"
+		printf '\t\tip6 daddr %s tcp dport %s counter accept comment "LAN endpoint allowed on purpose"\n' "$address" "$port"
+	done
 	printf '\t\tip daddr @deny4 meta nfproto ipv4 counter reject with icmp type admin-prohibited comment "LAN, private, link-local, reserved"\n'
 	printf '\t\tip6 daddr @deny6 meta nfproto ipv6 counter reject with icmpv6 type admin-prohibited comment "LAN, private, link-local"\n'
 	printf '\t\tcounter accept comment "the Internet"\n'
@@ -281,6 +352,9 @@ describe() {
 	printf '  open, host ports:    %s (the runner'"'"'s rootless Docker, TCP)\n' "$(port_list DOCKER_PORTS)"
 	item="$(port_list ALLOW_HOST_PORTS)"
 	printf '  open, on purpose:    %s\n' "${item:-none}"
+	collect_endpoints
+	item="$(join_elements "${ENDPOINT_SPECS[@]+"${ENDPOINT_SPECS[@]}"}")"
+	printf '  open, LAN endpoints: %s (TCP, that port of that address only)\n' "${item:-none}"
 	printf '  open, DNS:           %s (port 53)\n' "$(join_elements "${DNS4[@]+"${DNS4[@]}"}" "${DNS6[@]+"${DNS6[@]}"}")"
 	printf '  open:                the rest of the Internet\n'
 }
@@ -293,6 +367,17 @@ deny_list() {
 	collect_networks
 	if [ "$saved" = unset ]; then unset QPANEL_GUARD_EXTRA_DENY; else QPANEL_GUARD_EXTRA_DENY="$saved"; fi
 	printf '%s\n' "${DENY4[@]}" "${DENY6[@]}"
+}
+
+# The addresses of ALLOW_LAN_ENDPOINTS, one per line: install.sh puts them in IPAddressAllow= of the runner's drop-in, which beats
+# its IPAddressDeny= (an address, not a port: the port is the table's job).
+allow_addrs() {
+	local item address port
+	collect_endpoints
+	for item in "${ENDPOINTS4[@]+"${ENDPOINTS4[@]}"}" "${ENDPOINTS6[@]+"${ENDPOINTS6[@]}"}"; do
+		read -r address port <<< "$item"
+		printf '%s\n' "$address"
+	done | awk '!seen[$0]++'
 }
 
 table_loaded() {
@@ -322,6 +407,9 @@ render)
 deny-list)
 	deny_list
 	;;
+allow-addrs)
+	allow_addrs
+	;;
 verify)
 	render | "$NFT" -c -f -
 	;;
@@ -342,6 +430,6 @@ preflight)
 	check_groups
 	;;
 *)
-	die "usage: guard.sh render|deny-list|verify|up|down|check|preflight"
+	die "usage: guard.sh render|deny-list|allow-addrs|verify|up|down|check|preflight"
 	;;
 esac
