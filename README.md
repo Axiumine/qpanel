@@ -1,5 +1,9 @@
 # qPanel
 
+<p align="center">
+  <img src="docs/images/logo.svg" alt="qPanel logo" width="160" height="160">
+</p>
+
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Axiumine/qpanel/badge)](https://scorecard.dev/viewer/?uri=github.com/Axiumine/qpanel)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17444/badge)](https://www.bestpractices.dev/projects/17444)
 

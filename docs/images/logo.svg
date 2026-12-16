@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title">
+  <title id="title">qPanel</title>
+  <!-- A lowercase q that is also a key: the bowl is a panel and the bow, the stem is the blade, its two feet are the teeth. -->
+  <rect width="512" height="512" rx="112" fill="#2563eb"/>
+  <g fill="none" stroke="#ffffff" stroke-width="52">
+    <rect x="148" y="114" width="164" height="164" rx="52"/>
+    <path d="M312 196V424"/>
+  </g>
+  <path fill="#ffffff" d="M312 324h76v36h-76zM312 388h76v36h-76z"/>
+</svg>
