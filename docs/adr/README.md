@@ -46,7 +46,7 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [038](./ADR-038-servers-service-addresses-and-one-step-subdomains.md) | Datacenters hold servers, services name their address, and a subdomain is made in one step | — | accepted |
 | [039](./ADR-039-ssh-access-to-servers.md) | A server keeps how it is reached over SSH, with many users and their secrets | — | accepted; the secrets and notes of a user: superseded by 043 |
 | [040](./ADR-040-service-secrets-may-come-from-infisical.md) | A program may take its secrets from the owner's Infisical, read once, at boot | — | accepted; the tests staying on env files: superseded by 041 |
-| [041](./ADR-041-the-tests-and-gates-may-take-a-missing-setting-from-infisical.md) | The tests and the gates take a setting from Infisical when no file or shell holds it | — | accepted |
+| [041](./ADR-041-the-tests-and-gates-may-take-a-missing-setting-from-infisical.md) | The tests and the gates take a setting from Infisical when no file or shell holds it | — | accepted; the Qodana token and the client: superseded by ADR-055 |
 | [042](./ADR-042-a-form-saves-with-a-word-button.md) | A form saves with a button that says so, and closes with a cross at its head | — | accepted |
 | [043](./ADR-043-each-way-to-log-in-over-ssh-keeps-its-own-secrets.md) | Each way to log in over SSH keeps its own password, one-time secret and note | 14 | accepted |
 | [044](./ADR-044-the-eight-repositories-are-public.md) | The eight repositories are public, with LAN values replaced by placeholders | — | accepted |
@@ -60,3 +60,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [053](./ADR-053-sessions-are-signed-and-readers-hold-the-public-key.md) | Sessions are signed, and the services that only read hold the public key | supersedes 050 | accepted |
 | [052](./ADR-052-the-release-tarball-is-built-on-a-github-hosted-vm.md) | The release tarball is built on a GitHub-hosted VM | amends ADR-027 | accepted |
 | [054](./ADR-054-the-hardened-runner-opens-named-lan-endpoints.md) | The hardened runner opens named LAN endpoints, one address and one port each | amends ADR-051 | accepted |
+| [055](./ADR-055-the-qodana-token-comes-from-infisical-alone-read-with-the-sdk.md) | The Qodana token comes from Infisical alone, read with the official SDK | supersedes ADR-041 in part | accepted |
