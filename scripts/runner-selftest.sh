@@ -671,8 +671,16 @@ analyze_units() {
 		(cd "$dir" && mkdir -m 700 run && XDG_RUNTIME_DIR="$dir/run" LC_ALL=C systemd-analyze --user verify --man=no "$dir/qpanel-runner-docker.service" 2>&1)
 	} | grep -v -e 'is not executable' -e 'No such file' -e 'Permission denied' || true
 }
+# Says what systemd-analyze printed when it printed anything: a CI job cannot be asked afterwards.
+analyze_is_silent() {
+	local said
+	said="$(analyze_units)"
+	[ -z "$said" ] && return 0
+	printf '%s\n' "$said" | head -n 8 | sed 's/^/      systemd-analyze: /'
+	return 1
+}
 if command -v systemd-analyze > /dev/null 2>&1; then
-	check 'systemd-analyze accepts every key of the drop-in and of the three units' equals "$(analyze_units)" ''
+	check 'systemd-analyze accepts every key of the drop-in and of the three units' analyze_is_silent
 	check 'negative control: systemd-analyze names a key it does not know' grep -q 'Unknown key' <<< "$(analyze_units '[Service]
 NoNewPrivilegez=yes')"
 else
@@ -790,7 +798,7 @@ check 'the drop-in holds no address but the ones given and the blocked ranges' d
 sed "s/^IPAddressAllow=$ENDPOINT4 /IPAddressAllow=203.0.113.99 /" "$DROPIN" > "$FIX/broken.conf"
 refute 'negative control: an address nobody gave fails that check' quiet dropin_addresses_known "$FIX/broken.conf"
 if command -v systemd-analyze > /dev/null 2>&1; then
-	check 'systemd-analyze accepts the drop-in with endpoints' equals "$(analyze_units)" ''
+	check 'systemd-analyze accepts the drop-in with endpoints' analyze_is_silent
 fi
 after_endpoints="$(snapshot "$ROOT_DIR")"
 inst --allow-lan-endpoint "$ENDPOINT4:5432" --allow-lan-endpoint "[$ENDPOINT6]:5432" --allow-host-port 1
