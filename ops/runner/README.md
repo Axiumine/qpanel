@@ -141,6 +141,9 @@ role only what its tests need.
 sudo ops/runner/install.sh install --lan-cidr <your LAN range> --allow-host-port 1 --allow-lan-endpoint <postgres address>:5432 --dry-run
 sudo ops/runner/install.sh install --lan-cidr <your LAN range> --allow-host-port 1 --allow-lan-endpoint <postgres address>:5432 --no-restart
 ```
+With Patroni (or any cluster whose primary can move) give **one `--allow-lan-endpoint` per node**: the primary of tomorrow is another
+address, and a single one would stop the tests at the next failover. The client lists every node in its connection string and asks
+for the writable one (`target_session_attrs=read-write`).
 
 The table has the new rule when the second command ends. The drop-in is read at the `daemon-reload` it runs. If the runner has not
 been restarted since the first install, **the restart is the moment the whole drop-in becomes effective**: from then on a job gets only
