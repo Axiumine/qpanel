@@ -1,0 +1,71 @@
+# Throwaway probe (to be deleted): can a job of this repository log in to the owner's Infisical with its GitHub OIDC token and read
+# the folders the gates read? It prints status codes and secret NAMES only: never a token, a value or the Infisical address.
+# Runs only on the hardened runner (label `cla-ci`), by hand, and waits in the environment `pr-approval` for the owner's approval.
+name: Infisical OIDC probe
+on: workflow_dispatch
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  probe:
+    runs-on: [self-hosted, Linux, X64, cla-ci]
+    environment: pr-approval
+    timeout-minutes: 10
+    env:
+      INFISICAL_URL: ${{ secrets.INFISICAL_URL }}
+      INFISICAL_CA_CERTS: ${{ secrets.INFISICAL_CA_CERTS }}
+      INFISICAL_IDENTITY_ID: ${{ vars.INFISICAL_IDENTITY_ID }}
+      INFISICAL_PROJECT_ID: ${{ vars.INFISICAL_PROJECT_ID }}
+      INFISICAL_ENVIRONMENT: ${{ vars.INFISICAL_ENVIRONMENT }}
+    steps:
+      - name: Log in with the GitHub OIDC token, read the folders
+        run: |
+          python3 -I - <<'PY'
+          import base64, json, os, ssl, sys, urllib.error, urllib.parse, urllib.request
+
+          base = os.environ['INFISICAL_URL'].rstrip('/')
+          context = ssl.create_default_context(cadata=os.environ['INFISICAL_CA_CERTS'])
+
+          def call(url, data=None, headers=None, tls=None):
+              request = urllib.request.Request(url, data=data, headers=headers or {})
+              try:
+                  with urllib.request.urlopen(request, timeout=20, context=tls) as answer:
+                      return answer.status, json.load(answer)
+              except urllib.error.HTTPError as error:
+                  try:
+                      body = json.load(error)
+                  except ValueError:
+                      body = {}
+                  return error.code, body
+
+          # 1. the GitHub token, for the audience the trust names (the Infisical address)
+          request_url = os.environ['ACTIONS_ID_TOKEN_REQUEST_URL']
+          sep = '&' if '?' in request_url else '?'
+          status, minted = call(request_url + sep + urllib.parse.urlencode({'audience': base}),
+                                headers={'Authorization': 'bearer ' + os.environ['ACTIONS_ID_TOKEN_REQUEST_TOKEN']})
+          print('1. GitHub OIDC token:', status)
+          if status != 200:
+              sys.exit(1)
+          jwt = minted['value']
+          print('::add-mask::' + jwt)
+          claims = json.loads(base64.urlsafe_b64decode(jwt.split('.')[1] + '=='))
+          print('   subject:', claims.get('sub'), '| event:', claims.get('event_name'), '| ref:', claims.get('ref'))
+
+          # 2. the Infisical login with it
+          status, login = call(base + '/api/v1/auth/oidc-auth/login',
+                               data=json.dumps({'identityId': os.environ['INFISICAL_IDENTITY_ID'], 'jwt': jwt}).encode(),
+                               headers={'content-type': 'application/json'}, tls=context)
+          print('2. Infisical OIDC login:', status, '' if status == 200 else str(login.get('message', ''))[:200])
+          if status != 200:
+              sys.exit(1)
+          token = login['accessToken']
+          print('::add-mask::' + token)
+
+          # 3. the folders the gates read
+          for folder in ('/shared', '/qpanel-common'):
+              query = urllib.parse.urlencode({'projectId': os.environ['INFISICAL_PROJECT_ID'], 'environment': os.environ['INFISICAL_ENVIRONMENT'],
+                                              'secretPath': folder})
+              status, listed = call(base + '/api/v4/secrets?' + query, headers={'Authorization': 'Bearer ' + token}, tls=context)
+              names = sorted(item.get('secretKey', '') for item in listed.get('secrets', []))
+              print('3.', folder, status, 'names:', ', '.join(names) if status == 200 else str(listed.get('message', ''))[:200])
+          PY
