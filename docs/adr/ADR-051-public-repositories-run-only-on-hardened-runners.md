@@ -1,6 +1,6 @@
 # ADR-051 — Jobs of the public repositories run only on hardened runners
 
-**Status:** accepted · **Date:** 2026-12-14 · **Deciders:** owner (no dedicated CI machine, 2026-12-14); Claude for the mechanism, under the standing instruction to decide defaults · **Plan:** Phase 19 · **Supersedes:** — · **Superseded by:** —
+**Status:** accepted · **Date:** 2026-12-14 · **Deciders:** owner (no dedicated CI machine, 2026-12-14); Claude for the mechanism, under the standing instruction to decide defaults · **Plan:** Phase 19 · **Supersedes:** — · **Superseded by:** [ADR-056](./ADR-056-no-dedicated-runner-group.md) in part (item 2, the runner group)
 
 Amends ADR-014 (CI on the owner's self-hosted runners only) and records what ADR-044 (the repositories are public) left open.
 

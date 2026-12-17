@@ -219,31 +219,11 @@ It puts the docker group back, disables the guard, removes the drop-in, the unit
 runner. Semgrep, trivy and the rootless daemon's data stay. If the runner does not start after an install,
 `journalctl -u actions.runner.Axiumine.example-runner.service -n 50` names the line, and `rollback` is the way back.
 
-## The runner group (ADR-051 item 2): the owner approves and runs these
+## No runner group (ADR-056)
 
-Not run by the installer or by Claude. Order matters: first the hardened runner moves into the new group, then `Default` is closed
-to public repositories, or the public repositories are left with no runner.
-
-```bash
-# the group id of Default, and the runners with their ids
-gh api orgs/Axiumine/actions/runner-groups --jq '.runner_groups[] | {id, name, visibility, allows_public_repositories}'
-gh api orgs/Axiumine/actions/runners --jq '.runners[] | {id, name, labels: [.labels[].name]}'
-
-# the group of hardened runners, open to public repositories
-gh api -X POST orgs/Axiumine/actions/runner-groups -f name=public-ci -f visibility=all -F allows_public_repositories=true
-# move the hardened runner(s) into it (GROUP_ID from the line above, RUNNER_ID from the list)
-gh api -X PUT orgs/Axiumine/actions/runner-groups/<GROUP_ID>/runners/<RUNNER_ID>
-
-# a group of their own for the other public repositories that use today's runners (cla-gate, with its database secret),
-# before Default is closed
-gh api orgs/Axiumine/actions/runner-groups/<DEFAULT_ID>/repositories   # who uses it
-
-# close Default to public repositories
-gh api -X PATCH orgs/Axiumine/actions/runner-groups/<DEFAULT_ID> -F allows_public_repositories=false
-
-# the compliance check of ADR-051
-gh api orgs/Axiumine/actions/runner-groups --jq '.runner_groups[] | {name, allows_public_repositories}'
-```
+No special runner group is created: the runners stay in the organisation's `Default` group, which keeps serving public
+repositories. What keeps a stranger's job off a runner is the approval of pull requests; what contains it is this installer, so
+run it on every runner host.
 
 ## The env files under `/media/nvme/Dev` (S-02 follow-up): the owner decides and runs this
 

@@ -21,7 +21,7 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
   systemd drop-in (no new privilege, read-only file system, only `/home/runner` visible, `/media` and the other data of the host
   inaccessible), an nftables egress guard keyed on the runner's uid (the Internet only: no LAN, none of the host's own services),
   semgrep and trivy on the runner's `PATH`, and the work folder emptied after each job. The runner does not start without the guard.
-  Install, verify, roll back, the runner group `public-ci` and the open points: [`ops/runner/README.md`](../ops/runner/README.md). The check
+  Install, verify, roll back and the open points: [`ops/runner/README.md`](../ops/runner/README.md). The check
   from inside a job is `ops/runner/prove-isolation.sh`; the installer's self-test is `scripts/runner-selftest.sh`, one of the
   `scripts/*-selftest.sh` the pre-push hook and `gates.yml` run. One LAN endpoint, address and port, can be opened on purpose with
   `--allow-lan-endpoint` (the CLA repository's PostgreSQL, owner 2026-12-15, ADR-054); the address is never committed. Until the owner has run the installer the runners are as they were.

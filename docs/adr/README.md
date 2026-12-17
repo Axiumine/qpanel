@@ -61,3 +61,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [052](./ADR-052-the-release-tarball-is-built-on-a-github-hosted-vm.md) | The release tarball is built on a GitHub-hosted VM | amends ADR-027 | accepted |
 | [054](./ADR-054-the-hardened-runner-opens-named-lan-endpoints.md) | The hardened runner opens named LAN endpoints, one address and one port each | amends ADR-051 | accepted |
 | [055](./ADR-055-the-qodana-token-comes-from-infisical-alone-read-with-the-sdk.md) | The Qodana token comes from Infisical alone, read with the official SDK | supersedes ADR-041 in part | accepted |
+| [056](./ADR-056-no-dedicated-runner-group.md) | No dedicated runner group: public repositories' jobs run on the Default group | supersedes ADR-051 in part | accepted |

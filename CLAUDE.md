@@ -35,8 +35,10 @@ Vitest 5, Stryker 10, ESLint 10 + Prettier.
   `cp` or `rsync` a build into a consumer's `node_modules`. No npm token on GitHub, ever.
 - **Never lower a coverage or mutation threshold and never remove a gate.** Target: 100% coverage on all four metrics, mutation
   score 100. Never start `yarn test:mutation` or `stryker` by hand: `pre-push` and CI are its callers.
-- **Never read, echo or commit a secret-bearing file** (`.env`, `.env.shared`, `.npmrc`, `.yarnrc.yml`, `*.pem`, the master key file).
-  Templates: `env.example` (per repo), `env.shared.example`, `envrc`. Print key names only: `grep -oE '^[A-Za-z_0-9]+' .env`.
+- **Never echo or commit a secret-bearing file** (`.env`, `.env.shared`, `.npmrc`, `.yarnrc.yml`, `*.pem`, the master key file).
+  You may read and edit them to set this machine up (owner, 2026-12-17); no value goes into output, a log, a commit or an outside
+  service. Templates: `env.example` (per repo), `env.shared.example`, `envrc`. To show what is set, print key names only:
+  `grep -oE '^[A-Za-z_0-9]+' .env`.
 - ⚠️ **Every stored password, API key or connection secret lives in the `secret` table.** No query returns plaintext except
   `revealSecret(id)` (rate-limited, audited). Plaintext never reaches a log, Sentry, an error message, a GraphQL error or the urql
   cache; the SPA keeps a revealed value in component state only.
