@@ -52,7 +52,7 @@ InaccessiblePaths=@INACCESSIBLE@
 PrivateTmp=yes
 # Nothing a job needs is a device: the rootless daemon opens /dev/net/tun and /dev/fuse itself, outside this unit.
 PrivateDevices=yes
-ProtectProc=invisible
+ProtectProc=default
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
@@ -61,6 +61,8 @@ ProtectClock=yes
 ProtectHostname=yes
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 # Not set on purpose:
+#   ProtectProc=invisible  would hide /proc/1, and the runner reads /proc/1/cgroup before it starts a `services:` container, so
+#                         every job with one failed at "Initialize containers" (2026-12-16). Hence `default` above.
 #   ProcSubset=pid        would hide /proc/cpuinfo, /proc/stat and /proc/meminfo, which Node's os.cpus() and the test runners read.
 #   RestrictNamespaces=   a job's own tools may use user namespaces (a browser's sandbox, bwrap, unshare); nothing in this
 #                         unit needs them, so this is a candidate to close once the gates are known to pass without.

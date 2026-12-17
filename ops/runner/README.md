@@ -269,6 +269,7 @@ green self-test.
 | `PrivateTmp=yes` | A job's `/tmp` is not the daemon's: `docker run -v /tmp/x:/x` mounts the daemon's `/tmp`, not the job's. `$RUNNER_TEMP` is inside the work folder and is fine |
 | `NoNewPrivileges` | A job that uses `sudo`, or any setuid program, stops working. None of the gates should |
 | Caches persist between jobs | `~/.cache`, `~/.yarn`, `~/.npm`, the trivy database: a job can poison the next one's cache, as on any shared runner. Only the work folder is emptied |
+| A job sees every process of the host and its command line | `ProtectProc=default`: hiding them broke `services:` containers. Never put a secret on a command line on a runner host |
 | A job can read the runner's own credentials | It is the same user; hardening in place cannot change that. Ephemeral runners would |
 | `nft flush ruleset` | Removes the guard until `qpanel-runner-guard.service` is restarted (a restart of `nftables.service` re-loads it, `PartOf=`) |
 | IPv6 and the ranges of a `--lan-cidr` of yours | The guard blocks the IPv6 ranges it names and the networks `ip route` shows; the public IPv6 address of your own LAN prefix must be given as `--lan-cidr` |
