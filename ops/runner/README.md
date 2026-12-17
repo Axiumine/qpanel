@@ -31,7 +31,10 @@ guard's rules on a pretend network and the hook; nothing in it starts systemd, r
    it while the user is in a group that is root on the host.
 3. **An nft egress guard** keyed on the runner's uid (`meta skuid`, subuid range included), loaded by
    `qpanel-runner-guard.service`. It covers the job, its containers (their traffic leaves through slirp4netns, a process of the same
-   user) and anything it forks. The policy is the next table.
+   user) and anything it forks. The policy is the next table. Only a packet that carries the runner's uid is sent to the rules
+   (`meta skuid { … } jump runner_egress`); every other one, the kernel's own (neighbour discovery, echo replies, resets) included,
+   is accepted by the chain's policy. The first version excluded the others (`meta skuid != { … } accept`), which never matches a
+   packet without an owner: those met "multicast: drop" and "LAN: reject", and the host lost IPv6 neighbour discovery (2026-12-17).
 4. **The tools the gates need, on the runner's PATH** (the Release runs fail at "Gate 1 - SAST" with exit 127 today): `semgrep`
    pinned (`pipx install semgrep==1.187.0`) and `trivy` pinned (0.76.2, from the official release, SHA-256 checked) in
    `/home/runner/.local/bin`, which the drop-in's `PATH` and the runner's `.path` file put first.

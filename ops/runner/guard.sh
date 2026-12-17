@@ -307,9 +307,15 @@ render() {
 	set_text deny6 ipv6_addr "${DENY6[@]}"
 	set_text dns4 ipv4_addr "${DNS4[@]+"${DNS4[@]}"}"
 	set_text dns6 ipv6_addr "${DNS6[@]+"${DNS6[@]}"}"
+	# Only a packet that carries the runner's uid enters the rules; every other one falls to the chain's `accept`. That includes the
+	# packets of the kernel itself (neighbour discovery, echo replies, resets), which have no owner. A first rule that read "whoever is
+	# not the runner: accept" never matched an ownerless packet, which then met "multicast: drop" and "LAN: reject": the machine lost
+	# IPv6 neighbour discovery and with it every IPv6 address of the LAN (2026-12-17).
 	printf '\tchain output {\n'
 	printf '\t\ttype filter hook output priority 0; policy accept;\n'
-	printf '\t\tmeta skuid != { %s } accept comment "everyone else is not the runner"\n' "$uids"
+	printf '\t\tmeta skuid { %s } jump runner_egress comment "only the runner is held to the rules of runner_egress"\n' "$uids"
+	printf '\t}\n'
+	printf '\tchain runner_egress {\n'
 	printf '\t\tct state established,related accept comment "replies on open connections"\n'
 	printf '\t\tip daddr @dns4 meta l4proto { tcp, udp } th dport 53 counter accept comment "DNS"\n'
 	printf '\t\tip6 daddr @dns6 meta l4proto { tcp, udp } th dport 53 counter accept comment "DNS"\n'

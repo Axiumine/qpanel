@@ -190,6 +190,21 @@ EOF
 	"$GUARD" check > "$work/check.out" 2>&1 && echo 'NET ok guard.sh check says it is loaded' || echo 'NET FAIL guard.sh check'
 	grep -q 'blocked, networks:.*192.0.2.0/24' "$work/check.out" && echo 'NET ok check lists the LAN range as blocked' || echo 'NET FAIL check lists the LAN range'
 
+	# The kernel's own packets (neighbour discovery, echo replies, resets) have no owner. The guard must let them through whatever
+	# they are: a rule that does not match them once met them with "multicast: drop" and "LAN: reject", and the machine lost IPv6.
+	ip -n lan neigh flush all
+	if ip netns exec lan ping -c1 -W3 -I "$other" "$host_ip" > /dev/null 2>&1; then
+		echo 'NET ok the host answers a ping from a LAN address (an ownerless echo reply)'
+	else
+		echo 'NET FAIL the host does not answer a ping from a LAN address (an ownerless echo reply is blocked)'
+	fi
+	ip -n lan neigh flush all
+	if ip netns exec lan ping -6 -c1 -W3 -I "$endpoint6" 2001:db8:1::1 > /dev/null 2>&1; then
+		echo 'NET ok IPv6 neighbour discovery with the LAN works (ownerless solicitations and advertisements)'
+	else
+		echo 'NET FAIL IPv6 neighbour discovery with the LAN is blocked (ownerless solicitations and advertisements)'
+	fi
+
 	answers="$(probe "$runner_uid")"
 	netcheck 'the job'"'"'s own server (a published port) works' own-server reachable
 	netcheck 'a LAN host is out of reach (22)' lan-host-22 blocked
@@ -856,7 +871,7 @@ guard() {
 }
 guard render
 check 'render works with neither root nor nft' equals "$RC" 0
-check 'it keys every rule on the uid of the runner and its subuid range' output_has 'meta skuid != { 1003, 296608-362143 } accept'
+check 'it keys every rule on the uid of the runner and its subuid range' output_has 'meta skuid { 1003, 296608-362143 } jump runner_egress'
 check 'it names the LAN range' output_has "$LAN4"
 check 'and the IPv6 one' output_has "$LAN6"
 check 'it answers "administratively prohibited"' output_has 'reject with icmp type admin-prohibited'
