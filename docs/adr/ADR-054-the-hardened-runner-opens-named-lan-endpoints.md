@@ -6,7 +6,7 @@ Amends ADR-051, whose guard blocks the whole LAN and the host's own services for
 
 ## Context
 
-- The organisation runner `pcgio-org-ci` was hardened on 2026-12-15 by `ops/runner/install.sh` (ADR-051): an nft egress guard keyed on the runner's uid refuses every LAN range and every service of the host, and the drop-in's `IPAddressDeny=` repeats the same ranges.
+- The organisation runner was hardened on 2026-12-15 by `ops/runner/install.sh` (ADR-051): an nft egress guard keyed on the runner's uid refuses every LAN range and every service of the host, and the drop-in's `IPAddressDeny=` repeats the same ranges.
 - The owner moved the label `cla-ci`, the CLA repository's CI, to that runner and decided to keep it there. The CLA jobs adapt themselves to the runner's rootless Docker. Two things of the guard stop them:
   1. Their tests connect to the owner's PostgreSQL server on the LAN, TCP port 5432: the LAN is refused with "No route to host".
   2. Their tests connect to `127.0.0.1:1` as "nothing listens" and expect "Connection refused"; the guard answers "No route to host" there too.

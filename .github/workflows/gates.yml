@@ -4,8 +4,8 @@
 # This repository ships no package: every application is a sub-repo with gates of its
 # own. What it does own are the cross-repo checks under scripts/, and their self-tests
 # are hermetic: each builds a tree under `mktemp -d`, so no submodule is checked out here.
-# That is also why this job cannot check the submodules out at all: they are private, and
-# the default token cannot read a sibling private repository.
+# That is also why this job checks out no submodule: what it checks is this repository's
+# own, and each package repository runs its own gates.
 #
 # ⚠️ Every job of every workflow runs on the owner's self-hosted runners and never on a
 # GitHub-hosted image: `runs-on: [self-hosted, Linux, X64]`. This file references no secret.
