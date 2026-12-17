@@ -667,7 +667,8 @@ analyze_units() {
 	cp "$ROOT_DIR/etc/systemd/user/qpanel-runner-docker.service" "$dir/"
 	{
 		(cd "$dir" && LC_ALL=C systemd-analyze verify --man=no "$dir/$unit" "$dir/qpanel-runner-guard.service" 2>&1)
-		(cd "$dir" && LC_ALL=C systemd-analyze --user verify --man=no "$dir/qpanel-runner-docker.service" 2>&1)
+		# The user manager needs a runtime directory. A CI job has no login session, so it gets a private one of its own.
+		(cd "$dir" && mkdir -m 700 run && XDG_RUNTIME_DIR="$dir/run" LC_ALL=C systemd-analyze --user verify --man=no "$dir/qpanel-runner-docker.service" 2>&1)
 	} | grep -v -e 'is not executable' -e 'No such file' -e 'Permission denied' || true
 }
 if command -v systemd-analyze > /dev/null 2>&1; then
