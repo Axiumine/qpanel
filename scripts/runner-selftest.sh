@@ -684,7 +684,12 @@ analyze_units() {
 		(cd "$dir" && LC_ALL=C systemd-analyze verify --man=no "$dir/$unit" "$dir/qpanel-runner-guard.service" 2>&1)
 		# The user manager needs a runtime directory. A CI job has no login session, so it gets a private one of its own.
 		(cd "$dir" && mkdir -m 700 run && XDG_RUNTIME_DIR="$dir/run" LC_ALL=C systemd-analyze --user verify --man=no "$dir/qpanel-runner-docker.service" 2>&1)
-	} | grep -v -e 'is not executable' -e 'No such file' -e 'Permission denied' || true
+	} | drop_host_noise || true
+}
+# What systemd-analyze says about the units of the machine it runs on (a CI host has its own, and their keys age with its systemd),
+# a warning about a file of ours has our directory in front of it and stays.
+drop_host_noise() {
+	grep -v -e 'is not executable' -e 'No such file' -e 'Permission denied' -e '^/usr/lib/systemd/' -e '^/lib/systemd/' -e '^/etc/systemd/'
 }
 # Says what systemd-analyze printed when it printed anything: a CI job cannot be asked afterwards.
 analyze_is_silent() {
@@ -694,6 +699,10 @@ analyze_is_silent() {
 	printf '%s\n' "$said" | head -n 8 | sed 's/^/      systemd-analyze: /'
 	return 1
 }
+check 'a warning about a unit of the host is not ours, one about a file of ours is' equals \
+	"$(printf '%s\n' '/usr/lib/systemd/system/xfs_scrub_all.service:26: Support for option CPUAccounting= has been removed' \
+		'/etc/systemd/system/other.service:3: Unknown key' "$FIX/analyze/x.conf:4: Unknown key 'Nope' in section 'Service'" | drop_host_noise)" \
+	"$FIX/analyze/x.conf:4: Unknown key 'Nope' in section 'Service'"
 if command -v systemd-analyze > /dev/null 2>&1; then
 	check 'systemd-analyze accepts every key of the drop-in and of the three units' analyze_is_silent
 	check 'negative control: systemd-analyze names a key it does not know' grep -q 'Unknown key' <<< "$(analyze_units '[Service]
