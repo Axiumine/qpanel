@@ -1,6 +1,6 @@
 # ADR-055 — The Qodana token comes from Infisical alone, read with the official SDK
 
-**Status:** accepted · **Date:** 2026-12-16 · **Deciders:** owner · **Plan:** — · **Supersedes:** [ADR-041](./ADR-041-the-tests-and-gates-may-take-a-missing-setting-from-infisical.md) in part (the token, and the client the gates read with) · **Superseded by:** —
+**Status:** accepted · **Date:** 2026-12-16 · **Deciders:** owner · **Plan:** — · **Supersedes:** [ADR-041](./ADR-041-the-tests-and-gates-may-take-a-missing-setting-from-infisical.md) in part (the token, and the client the gates read with) · **Superseded by:** [ADR-057](./ADR-057-qodana-runs-once-per-release-in-ci-and-never-on-the-workstation.md)
 
 ## Context
 

@@ -1,6 +1,6 @@
 # ADR-041 — The tests and the gates take a setting from Infisical when no file or shell holds it
 
-**Status:** accepted · **Date:** 2026-12-01 · **Deciders:** owner · **Plan:** — · **Supersedes:** [ADR-040](./ADR-040-service-secrets-may-come-from-infisical.md) in part (the tests and `*_TEST` names stay on env files) · **Superseded by:** [ADR-055](./ADR-055-the-qodana-token-comes-from-infisical-alone-read-with-the-sdk.md) in part (the Qodana token, the gates' client)
+**Status:** accepted · **Date:** 2026-12-01 · **Deciders:** owner · **Plan:** — · **Supersedes:** [ADR-040](./ADR-040-service-secrets-may-come-from-infisical.md) in part (the tests and `*_TEST` names stay on env files) · **Superseded by:** [ADR-055](./ADR-055-the-qodana-token-comes-from-infisical-alone-read-with-the-sdk.md) in part (the Qodana token, the gates' client), and in full by [ADR-057](./ADR-057-qodana-runs-once-per-release-in-ci-and-never-on-the-workstation.md)
 
 ## Context
 

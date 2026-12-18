@@ -65,8 +65,8 @@ write_hooks() {
 	chmod +x "$dir/.githooks/"*
 	printf '#!/usr/bin/env bash\n# env-file stand-in\n' > "$dir/.githooks/env-file.sh"
 	printf '#!/usr/bin/env bash\n# docs-only stand-in\n' > "$dir/.githooks/docs-only.sh"
-	printf '// gate-env stand-in\n' > "$dir/.githooks/gate-env.mjs"
-	printf '// gate-env types stand-in\n' > "$dir/.githooks/gate-env.d.mts"
+	mkdir -p "$dir/.github/tools"
+	printf '# secret reader stand-in\n' > "$dir/.github/tools/read-infisical-secret.py"
 }
 
 # $1 = "unindexed" leaves the hooks out of the git index; anything else `git add`s them.
@@ -239,29 +239,29 @@ build
 rm -f "$FIXTURES/.githooks/docs-only.sh"
 expect 2 'the root has no .githooks/docs-only.sh' 'a root with no documentation-only rule exits 2'
 
-# 25. gate-env, edited in one package repo: that repo would take its gates' settings by another rule.
+# 25. The Infisical secret reader, edited in one package repo: that release job would read its token by another rule.
 build
-printf '// drift\n' >> "$FIXTURES/qpanel-admin/.githooks/gate-env.mjs"
-expect 1 'qpanel-admin — .githooks/gate-env.mjs differs from BEs/qpanel-common' 'a gate-env that is not qpanel-common'"'"'s fails'
+printf '# drift\n' >> "$FIXTURES/qpanel-admin/.github/tools/read-infisical-secret.py"
+expect 1 'qpanel-admin — .github/tools/read-infisical-secret.py differs from BEs/qpanel-common' 'a secret reader that is not qpanel-common'"'"'s fails'
 
-# 26. Its types, missing from a repo.
+# 26. Missing from a repo.
 build
-rm -f "$FIXTURES/BEs/qpanel-db-setup/.githooks/gate-env.d.mts"
-expect 1 'BEs/qpanel-db-setup — .githooks/gate-env.d.mts is missing' 'a package repo without the gate-env types fails'
+rm -f "$FIXTURES/BEs/qpanel-db-setup/.github/tools/read-infisical-secret.py"
+expect 1 'BEs/qpanel-db-setup — .github/tools/read-infisical-secret.py is missing' 'a package repo without the secret reader fails'
 
 # 27. Missing from qpanel-common itself, the reference.
 build
-rm -f "$FIXTURES/BEs/qpanel-common/.githooks/gate-env.mjs"
-expect 1 'BEs/qpanel-common — .githooks/gate-env.mjs is missing' 'a qpanel-common without gate-env fails'
+rm -f "$FIXTURES/BEs/qpanel-common/.github/tools/read-infisical-secret.py"
+expect 1 'BEs/qpanel-common — .github/tools/read-infisical-secret.py is missing' 'a qpanel-common without the secret reader fails'
 
 # 28. The root is no package: it needs no copy.
 build
-rm -f "$FIXTURES/.githooks/gate-env.mjs" "$FIXTURES/.githooks/gate-env.d.mts"
-expect 0 'no drift' 'a root with no gate-env is not drift'
+rm -f "$FIXTURES/.github/tools/read-infisical-secret.py"
+expect 0 'no drift' 'a root with no secret reader is not drift'
 
 printf '\n'
 if [ "$FAILED" -eq 0 ]; then
-	printf '%d cases, all green: the check fires on a drifted commit-msg, env-file, documentation-only rule or gate-env, on the five\n' "$PASSED"
+	printf '%d cases, all green: the check fires on a drifted commit-msg, env-file, documentation-only rule or Infisical secret reader, on the five\n' "$PASSED"
 	printf 'rule lines, on a service that leaves the template, on a hook that is not executable, and refuses to call a tree it\n'
 	printf 'cannot measure agreement.\n\n'
 	exit 0

@@ -197,14 +197,12 @@ Names only. Values live in gitignored files, never in git. Two layers:
 - `.env` in each repo, from that repo's committed `env.example`. It holds the repo's own keys and lists
   the shared ones commented out, for processes direnv does not reach (systemd, IDE).
 
-A linked git worktree needs no copy of a repo's `.env`: when it has none, the hooks, `qodana.sh` and the tests
+A linked git worktree needs no copy of a repo's `.env`: when it has none, the hooks and the tests
 read the one of that repo's main working tree ([ADR-029](./docs/adr/ADR-029-a-worktree-reads-the-main-trees-env-file.md)).
 
-A test setting may live in the owner's Infisical instead: with the five `INFISICAL_*` settings of `env.shared.example`, the
-tests ask for whatever neither the shell nor a file holds, from the folders `/shared` and `/<repo name>`
-([ADR-041](./docs/adr/ADR-041-the-tests-and-gates-may-take-a-missing-setting-from-infisical.md)). `QODANA_TOKEN` lives there
-only: `qodana.sh` and the hooks take it from Infisical whatever the shell or a file holds, with the official SDK
-([ADR-055](./docs/adr/ADR-055-the-qodana-token-comes-from-infisical-alone-read-with-the-sdk.md)).
+A service may read its variables from the owner's Infisical at boot (ADR-040); the tests and the hooks do not. Qodana runs
+once per release, in CI, and `QODANA_TOKEN` lives in Infisical only, read by that job with its GitHub OIDC token
+([ADR-057](./docs/adr/ADR-057-qodana-runs-once-per-release-in-ci-and-never-on-the-workstation.md)).
 
 The Redis names are fixed by `@axiumine/koa-utils`, whose session middleware opens its own client.
 
@@ -218,7 +216,7 @@ The Redis names are fixed by `@axiumine/koa-utils`, whose session middleware ope
 | `DATABASE_BACKUP_URL` | the backup host's settings file only | [`ops/backup/backup.sh`](./ops/backup/README.md) (role `qpanel_<env>_backup`, read-only) |
 | `SOCKETLABS_SERVER_ID`, `SOCKETLABS_SERVER_APIKEY`, `EMAIL_FROM`, `PLATFORM_NAME`, `APP_DOMAIN` | resource `.env` | email change mail |
 | `PORT`, `NODE_ENV`, `DSN` | each repo | port, mode, Sentry |
-| `QODANA_TOKEN` | Infisical only, folder `/<repo name>` | Qodana (ADR-055) |
+| `QODANA_TOKEN` | Infisical only, folder `/<repo name>` | the release's Qodana job (ADR-057) |
 | `SEED_DEMO` | db-setup `.env` | demo data |
 | `VITE_GRAPHQL_ENDPOINT_*`, `VITE_SENTRY_*` | SPA `.env` | SPA (public: compiled into the bundle) |
 

@@ -37,7 +37,7 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
   - Until a repo has a `package.json`, its hooks and `gates.yml` run only the secret guard and skip the
     package gates with a notice. The day `package.json` lands, every gate it declares is mandatory.
   - **A linked worktree needs no env file of its own** (ADR-029, owner 2026-11-28): when it has none, the
-    hooks, `qodana.sh` and the tests read the one of that repo's **main** working tree. The rule is
+    hooks and the tests read the one of that repo's **main** working tree. The rule is
     `.githooks/env-file.sh`, identical in all 8 repos; it works out a path, and nothing is copied, linked or
     printed. A file in the worktree wins. A service, the db-setup CLI or Vite run by hand are not covered.
   - `qpanel-db-setup`'s `gates.yml` proves `sql/bootstrap.sql`, twice, against PostgreSQL 18.7 (the servers'

@@ -45,7 +45,7 @@ Vitest 5, Stryker 10, ESLint 10 + Prettier.
 - **Services connect to PostgreSQL as the `_app` role only**, never as a migrator or a superuser. Redis is a cluster: one command,
   one key, keys from the keyspace helpers.
 - **No Docker for development or production**: qPanel uses the PostgreSQL and Redis servers already deployed. Exceptions: CI service
-  containers and the Qodana gate's image.
+  containers, and Qodana's image in the release job (ADR-057).
 - **Migrations are immutable**: never edit an applied one, add a new one.
 - **CI runs only on the owner's self-hosted runners** (`runs-on: [self-hosted, Linux, X64]`); two exceptions on `ubuntu-24.04`:
   `publish` of `release.yml` (ADR-027) and `analysis` of `scorecard.yml` (ADR-046). Never give a self-hosted runner a GitHub label.

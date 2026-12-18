@@ -25,9 +25,8 @@
 #      to the root's. The hooks source it, so it needs no executable bit.
 #   7. `.githooks/docs-only.sh` (which changes are documentation only, so skip the slow gates, ADR-032) exists and is
 #      byte-identical to the root's. The package hooks source it and their gates.yml runs it.
-#   8. `.githooks/gate-env.mjs` and `gate-env.d.mts` (the settings the gates take from Infisical, ADR-041) exist in
-#      every package repo and are byte-identical to qpanel-common's, whose tests cover them. The root has no package
-#      and no copy.
+#   8. `.github/tools/read-infisical-secret.py` (the reader of the Qodana job of a release, ADR-057) exists in
+#      every package repo and is byte-identical to qpanel-common's, the reference. The root has no package and no copy.
 #
 # A submodule listed in `.gitmodules` that is not checked out is skipped with a note: there is nothing to
 # compare, and `./scripts/bootstrap.sh` is what checks it out.
@@ -196,7 +195,7 @@ for hook in pre-commit pre-push; do
 done
 
 # ---------------------------------------------------------------------------------------------------
-# 8. the package repos share one gate-env, and qpanel-common's is the one its tests cover
+# 8. the package repos share one Infisical secret reader, and qpanel-common's is the reference
 # ---------------------------------------------------------------------------------------------------
 PACKAGES=()
 [ -e "$ROOT/BEs/qpanel-common/.git" ] && PACKAGES+=(BEs/qpanel-common)
@@ -207,7 +206,7 @@ for repo in "${REPOS[@]}"; do
 	esac
 done
 
-for file in .githooks/gate-env.mjs .githooks/gate-env.d.mts; do
+for file in .github/tools/read-infisical-secret.py; do
 	reference=''
 	for repo in "${PACKAGES[@]}"; do
 		if [ ! -f "$ROOT/$repo/$file" ]; then
@@ -259,7 +258,7 @@ if [ "$FAILED" -eq 0 ]; then
 else
 	echo 'hooks-drift-check: DRIFT — the hooks above no longer agree with the root. Copy the root'"'"'s text back over' >&2
 	echo '                   the repo that differs (or, when the root is the stale one, update the root first' >&2
-	echo '                   and then every repo), never edit one repo'"'"'s guard on its own. For gate-env the text to' >&2
+	echo '                   and then every repo), never edit one repo'"'"'s guard on its own. For the secret reader the text to' >&2
 	echo '                   copy is qpanel-common'"'"'s.' >&2
 fi
 

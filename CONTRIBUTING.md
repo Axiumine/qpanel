@@ -41,4 +41,4 @@ By contributing you agree that your contribution is licensed AGPL-3.0-or-later, 
 
 Follow [Getting started](./README.md#getting-started). `./scripts/bootstrap.sh` arms the git hooks, which run the same gates
 as CI; [`docs/ci-and-hooks.md`](./docs/ci-and-hooks.md) describes them. Some gates need a PostgreSQL server and a Redis
-cluster of your own, or a Qodana token: say in the pull request which ones you could not run.
+cluster of your own: say in the pull request which ones you could not run.
