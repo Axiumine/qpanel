@@ -1,6 +1,6 @@
 # ADR-017 — Branch, fast-forward merge, push: no pull requests of our own
 
-**Status:** accepted · **Date:** 2026-11-25 · **Deciders:** owner · **Plan:** — · **Supersedes:** — · **Superseded by:** —
+**Status:** accepted · **Date:** 2026-11-25 · **Deciders:** owner · **Plan:** — · **Supersedes:** — · **Superseded by:** [ADR-058](./ADR-058-main-changes-only-through-a-merged-pull-request.md)
 
 ## Context
 

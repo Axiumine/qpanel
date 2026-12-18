@@ -70,8 +70,8 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
     same, through `gh api -X PUT repos/Axiumine/<repo>/dependabot/runner-settings` with
     `{"runner_type":"labeled","runner_labels":["dependabot"]}`.
 
-  To merge one of its pull requests: fetch it, let the local hooks run, then `git merge --ff-only` and
-  push `main`. If `main` has moved, comment `@dependabot rebase` first.
+  To merge one of its pull requests (only when the owner asks, ADR-058): look at its branch as below, wait for its `gates` check, then
+  `gh pr merge --rebase`. If `main` has moved, comment `@dependabot rebase` first.
 - **Dependabot waits a week** (S-10): every update entry of the eight `dependabot.yml` has a `cooldown` (7 days, 21 for a major, 10 for a
   minor, 7 for a patch of the npm packages), so a release that was published and pulled within days never becomes a pull request. A security
   update is not delayed. **Look at a bot's branch without secrets before you run it**: its install scripts and its toolchain run on your

@@ -22,7 +22,7 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [014](./ADR-014-ci-on-self-hosted-runners-only.md) | CI runs only on the owner's self-hosted runners | D14 | accepted; one publish job: superseded by 027 |
 | [015](./ADR-015-one-name-per-environment.md) | Every database, role and Redis user carries its environment | — | accepted |
 | [016](./ADR-016-no-tls-to-the-datastores.md) | No TLS between the services and the datastores | — | accepted |
-| [017](./ADR-017-branch-ff-merge-push-no-own-pull-requests.md) | Branch, fast-forward merge, push: no pull requests of our own | — | accepted |
+| [017](./ADR-017-branch-ff-merge-push-no-own-pull-requests.md) | Branch, fast-forward merge, push: no pull requests of our own | — | superseded by 058 |
 | [018](./ADR-018-qpanel-common-licensed-agpl-3-or-later.md) | `qpanel-common` is licensed AGPL-3.0-or-later | — | accepted |
 | [019](./ADR-019-eur-only-and-billing-fields-on-domains-and-services.md) | EUR only, and a price, payment terms and invoice frequency on domains and services | — | accepted |
 | [020](./ADR-020-qpanel-runs-on-the-lan-only.md) | qPanel runs on the LAN only, never exposed to the internet | — | accepted |
@@ -63,3 +63,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [055](./ADR-055-the-qodana-token-comes-from-infisical-alone-read-with-the-sdk.md) | The Qodana token comes from Infisical alone, read with the official SDK | supersedes ADR-041 in part | accepted |
 | [056](./ADR-056-no-dedicated-runner-group.md) | No dedicated runner group: public repositories' jobs run on the Default group | supersedes ADR-051 in part | accepted |
 | [057](./ADR-057-qodana-runs-once-per-release-in-ci-and-never-on-the-workstation.md) | Qodana runs once per release, in CI, and never on the workstation | supersedes ADR-055 and ADR-041; amends ADR-011 | accepted |
+| [058](./ADR-058-main-changes-only-through-a-merged-pull-request.md) | `main` changes only through a merged pull request | supersedes ADR-017; amends ADR-051 | accepted |
