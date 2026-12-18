@@ -60,3 +60,9 @@ an `INFISICAL_*` setting outside its last step, or a package script run in that 
 
 - 2026-12-18: the first release run decides whether `QODANA_TOKEN` is in `/qpanel-<repo>` of the `dev` environment for every
   repository; a missing one fails the job with the folder named.
+- 2026-12-18: first real run, tag `v0.1.1` of `qpanel-authenticated-logout` (the tag `v0.1.0` skipped the job, see below): the scan
+  ran on the hardened runner, read the token through OIDC, loaded the coverage report (100% of lines) and uploaded its report to
+  Qodana Cloud; the job passed (one new moderate finding, a vulnerable declared dependency). Tags cannot be deleted (a repository
+  ruleset), so both tags stay. Two things the first run taught: `success()` is false when a job earlier in the chain was skipped
+  (`approval` is skipped on a tag), so the job reads `needs.gates.result`; and the runner's Docker is rootless, so the scan runs with
+  `--user 0:0` (root in the container is the runner's own user) and its cache and config live under the job's temp folder.
