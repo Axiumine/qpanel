@@ -29,7 +29,7 @@
 #   --host-service-port PORT  repeatable: a port that is never reachable on the host, added to the built-in list
 #   --hide-path PATH          repeatable: another folder the unit hides from the runner (an absolute path)
 #   --dns IP                  repeatable: the resolvers a job may use; default the nameservers of the host
-#   --semgrep-version V       default 1.187.0 (pipx install semgrep==V into ~/.local of the runner user)
+#   --semgrep-version V       default 1.190.0 (pipx install semgrep==V into ~/.local of the runner user)
 #   --trivy-version V         default 0.76.2
 #   --trivy-tarball FILE      use this archive instead of downloading it (its SHA-256 is still checked)
 #   --skip-tools              do not install semgrep and trivy
@@ -70,7 +70,7 @@ ALLOW_ENDPOINTS=()
 EXTRA_SERVICE_PORTS=()
 HIDE_PATHS=()
 DNS_ADDRS=()
-SEMGREP_VERSION=1.187.0
+SEMGREP_VERSION=1.190.0
 TRIVY_VERSION=0.76.2
 TRIVY_SHA256=''
 TRIVY_TARBALL=''
