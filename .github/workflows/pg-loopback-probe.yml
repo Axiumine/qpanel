@@ -1,0 +1,34 @@
+# Throwaway probe (never merged): does `ports: 127.0.0.1::5432` publish a service container on the loopback address only, on the
+# rootless Docker of the hardened runner, and can the job still reach it? Runs on a pull request that touches this file.
+name: PG loopback probe
+on:
+  pull_request:
+    paths: ['.github/workflows/pg-loopback-probe.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: [self-hosted, Linux, X64, cla-ci]
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+        env:
+          POSTGRES_PASSWORD: throwaway
+        ports:
+          - 127.0.0.1::5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - name: Where is the published port, and who can reach it
+        env:
+          PORT: ${{ job.services.postgres.ports['5432'] }}
+        run: |
+          echo "published host port: $PORT"
+          echo "--- listening sockets on that port"
+          ss -ltnH "sport = :$PORT" || true
+          echo "--- from loopback"
+          (exec 3<>/dev/tcp/127.0.0.1/"$PORT") 2>&1 && echo "127.0.0.1: REACHED" || echo "127.0.0.1: NOT reached"
+          lan="$(hostname -I | awk '{print $1}')"
+          echo "--- from the host's own LAN address (must NOT be reached if bound to loopback only)"
+          (exec 3<>/dev/tcp/"$lan"/"$PORT") 2>&1 && echo "LAN address: REACHED (exposed)" || echo "LAN address: NOT reached (good)"
