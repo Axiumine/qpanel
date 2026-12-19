@@ -12,6 +12,12 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
   in all eight repositories, because `api.scorecard.dev` accepts no other runner. It reads public code, has no `run:`
   step and no secret of the owner's. Any other GitHub-hosted job needs a new decision. ⚠️ Never give a self-hosted
   runner a GitHub-hosted label: it would take these jobs.
+  **Off the list, on the org runner `app1`** (ADR-059): the job `analyze` of `codeql.yml` (`runs-on: [app1, codeql]`) and the job
+  `approval` of `gates.yml` (`[app1]`), in all eight repositories. `app1` has the labels `app1`, `codeql` and `android-build` and
+  no `self-hosted`, `Linux` or `X64`, so no other job reaches it; it has no Docker, so `gates` (service containers, the Redis
+  cluster, mutation testing) and `qodana` stay on the list. For a pull request from a fork both jobs run on `ubuntu-24.04`
+  instead (`github.event.pull_request.head.repo.fork`), to keep a fork's code off `app1`. The expression cannot stop a pull request
+  that edits `runs-on` itself: that is stopped by the approval of fork workflows and by the organisation's runner-group settings.
 - **Runners never use the LAN** (owner, 2026-11-25): no proxy, no LAN database. They install straight
   from npmjs, with no token: `@axiumine/qpanel-common` and `@axiumine/qpanel-db-setup` are public (ADR-045, ADR-048). A runner host
   that still has a read-only `@thedoctorweb_agency` token in its home Yarn config can drop it.

@@ -7,8 +7,9 @@
 # That is also why this job checks out no submodule: what it checks is this repository's
 # own, and each package repository runs its own gates.
 #
-# ⚠️ Every job of every workflow runs on the owner's self-hosted runners and never on a
-# GitHub-hosted image: `runs-on: [self-hosted, Linux, X64]`. This file references no secret.
+# ⚠️ The job `gates` runs on the owner's self-hosted runners and never on a GitHub-hosted image:
+# `runs-on: [self-hosted, Linux, X64]`. The job `approval` only echoes: it runs on the org runner `app1`, and on
+# `ubuntu-24.04` for a pull request from a fork (parent ADR-059). This file references no secret.
 #
 # ⚠️ The job id and name `gates` must not be renamed: a branch protection rule, the day
 # the plan allows one, refers to it by that exact string.
@@ -47,7 +48,7 @@ jobs:
     # Only what comes from outside waits for the owner (parent ADR-058): a pull request from a fork, and Dependabot's. One from a branch of
     # this repository is by someone with write access, the owner or the assistant.
     if: github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]')
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ${{ github.event.pull_request.head.repo.fork && fromJSON('["ubuntu-24.04"]') || fromJSON('["app1"]') }}
     environment: pr-approval
     timeout-minutes: 5
     steps:
