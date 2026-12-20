@@ -29,6 +29,8 @@ ENDPOINT4=192.0.2.60
 ENDPOINT6=2001:db8:1::5
 TOKEN_SENTINEL='throwaway-RUNNER-TOKEN-5d2f90'
 TRIVY_VERSION=0.76.2
+SEMGREP_VERSION=1.190.0 # the installer's default (owner, 2026-12-19: the latest semgrep everywhere)
+SEMGREP_OLDER=1.187.0 # the default before it, as a host that was installed earlier still has it
 RUNNER_UNIT=actions.runner.Axiumine.example-runner.service
 
 # ---- the network test, inner half ----------------------------------------------------------------------------------------------
@@ -633,7 +635,7 @@ check 'the PATH file of the runner starts with its tool folder' equals "$(cat "$
 	'/home/runner/.local/bin:/usr/local/bin:/usr/bin:/bin'
 check 'trivy is installed from the archive whose checksum was given' test -x "$ROOT_DIR/home/runner/.local/bin/trivy"
 check 'and the tool state says which versions' grep -qx "trivy $TRIVY_VERSION" "$ROOT_DIR/home/runner/.local/bin/.qpanel-runner-tools"
-check 'semgrep is pinned (pipx would run)' output_has 'pipx install semgrep==1.187.0'
+check 'semgrep is pinned (pipx would run)' output_has "pipx install semgrep==$SEMGREP_VERSION"
 check 'the work folder named by .runner is the one the hook gets' grep -qx 'Environment=QPANEL_RUNNER_WORK=/home/runner/actions-runner/_work' "$DROPIN"
 check 'the manifest has the run' grep -q '^run ' "$ROOT_DIR/var/backups/qpanel-runner/manifest"
 check 'the original PATH file was backed up' grep -q '^replaced /home/runner/actions-runner/\.path ' "$ROOT_DIR/var/backups/qpanel-runner/manifest"
@@ -772,6 +774,25 @@ refute 'and nothing was unpacked' test -e "$ROOT_DIR/home/runner/.local/bin/triv
 new_host
 inst --trivy-sha256 "${TRIVY_SHA^^}"
 check 'an upper case checksum that matches is accepted' equals "$RC" 0
+
+# ---- 5a. semgrep: the tool state decides, so a moved pin upgrades an installed one ---------------------------------------------------------
+# In the test mode pipx is only announced and the state file is what the installer remembers of the real run: a host that has
+# `semgrep <older>` in it is upgraded by the next install (pipx --force), one that has the pinned version is left alone.
+echo "$TEST_NAME: semgrep version"
+new_host
+TOOL_STATE="$ROOT_DIR/home/runner/.local/bin/.qpanel-runner-tools"
+mkdir -p "$(dirname "$TOOL_STATE")"
+printf 'semgrep %s\ntrivy %s\n' "$SEMGREP_OLDER" "$TRIVY_VERSION" > "$TOOL_STATE"
+inst
+check 'a host with the older semgrep installs the pinned one' equals "$RC" 0
+check 'pipx is told the pinned version' output_has "pipx install semgrep==$SEMGREP_VERSION"
+refute 'the older semgrep is not called unchanged' output_has "unchanged  semgrep $SEMGREP_OLDER"
+printf 'semgrep %s\ntrivy %s\n' "$SEMGREP_VERSION" "$TRIVY_VERSION" > "$TOOL_STATE"
+inst
+check 'a host that has the pinned semgrep is left alone' output_has "unchanged  semgrep $SEMGREP_VERSION"
+refute 'and pipx is not run' output_has 'pipx install semgrep'
+inst --semgrep-version "$SEMGREP_OLDER"
+check 'another pin than the recorded one is installed too, a downgrade included (the pin is exact)' output_has "pipx install semgrep==$SEMGREP_OLDER"
 
 # ---- 5b. a LAN endpoint allowed on purpose ---------------------------------------------------------------------------------------------------
 echo "$TEST_NAME: LAN endpoints"

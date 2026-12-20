@@ -36,8 +36,9 @@ guard's rules on a pretend network and the hook; nothing in it starts systemd, r
    is accepted by the chain's policy. The first version excluded the others (`meta skuid != { … } accept`), which never matches a
    packet without an owner: those met "multicast: drop" and "LAN: reject", and the host lost IPv6 neighbour discovery (2026-12-17).
 4. **The tools the gates need, on the runner's PATH** (the Release runs fail at "Gate 1 - SAST" with exit 127 today): `semgrep`
-   pinned (`pipx install semgrep==1.187.0`) and `trivy` pinned (0.76.2, from the official release, SHA-256 checked) in
-   `/home/runner/.local/bin`, which the drop-in's `PATH` and the runner's `.path` file put first.
+   pinned (`pipx install semgrep==1.190.0`) and `trivy` pinned (0.76.2, from the official release, SHA-256 checked) in
+   `/home/runner/.local/bin`, which the drop-in's `PATH` and the runner's `.path` file put first. The semgrep pin follows the owner's
+   decision of 2026-12-19: the latest release (1.190.0) everywhere, see "Updating semgrep".
 5. **The work folder is emptied after each job** by `job-completed.sh` (`ACTIONS_RUNNER_HOOK_JOB_COMPLETED`): the checkout, the
    downloaded actions and the tool cache, which a later job would otherwise run. It refuses to delete anything it cannot prove is the
    runner's own work folder.
@@ -263,6 +264,28 @@ to leave a changed runner behind), so a self-update **fails** while the drop-in 
 is too old. To update: `sudo ops/runner/install.sh install ... --writable-runner --no-restart`, `sudo systemctl restart <unit>`, wait
 for the runner to update itself, then run the install again without `--writable-runner`.
 
+## Updating semgrep
+
+**One version everywhere** (owner, 2026-12-19): the latest release, **1.190.0** (PyPI, 2026-12-17). The semgrep this installer puts on
+the host (`--semgrep-version`, default 1.190.0) and the `semgrep/semgrep` Docker image that a repository's wrapper pins by digest
+(`semgrep/semgrep:1.190.0@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402`) are always the same version, so that
+a gate gives the same findings in a job, in a container and on a workstation. When one moves, the other moves in the same change.
+
+The installer compares the version it is asked for with the one it recorded in `/home/runner/.local/bin/.qpanel-runner-tools`: a
+different one is installed with `pipx install --force` (an upgrade, or a downgrade: the pin is exact), the same one is left alone. So a
+host installed with an older default is brought up to date by running the installer again with its earlier options. To change **only**
+semgrep, without running the whole installer, run this when no job is running (replacing the environment under a running gate would
+fail it):
+
+```bash
+pgrep -u runner -f 'Runner\.Worker' || sudo runuser -u runner -- env -i HOME=/home/runner PATH=/usr/bin:/bin LANG=C.UTF-8 \
+  PIPX_HOME=/home/runner/.local/pipx PIPX_BIN_DIR=/home/runner/.local/bin pipx install --force semgrep==1.190.0
+sudo runuser -u runner -- /home/runner/.local/bin/semgrep --version     # 1.190.0
+```
+
+The record in `.qpanel-runner-tools` still names the older version after that; the next run of the installer installs 1.190.0 once more
+and corrects it. `ops/runner/install.sh status` prints the version the host really answers.
+
 ## What it does not stop, and what to check on the machine
 
 These are the places where the design is weaker than the first reading, or where nobody has run it yet. None of them is hidden by a
@@ -279,7 +302,8 @@ green self-test.
 | A job can read the runner's own credentials | It is the same user; hardening in place cannot change that. Ephemeral runners would |
 | `nft flush ruleset` | Removes the guard until `qpanel-runner-guard.service` is restarted (a restart of `nftables.service` re-loads it, `PartOf=`) |
 | IPv6 and the ranges of a `--lan-cidr` of yours | The guard blocks the IPv6 ranges it names and the networks `ip route` shows; the public IPv6 address of your own LAN prefix must be given as `--lan-cidr` |
-| `semgrep` is installed with `pipx` | pip checks no hash: the PyPI TLS connection is the only integrity. Trivy is checksummed |
+| `docker run -u "$(id -u):$(id -g)" -v "$PWD":/src …` on the work folder (a gate's `semgrep:ci` wrapper in the marketplace repositories) | With rootless Docker the runner's own uid is root inside the container and every other uid maps into the subuid range, which owns nothing in the work folder: the container user cannot write the bind mount (`Permission denied: 'semgrep.sarif'`, the `marketplace-*` gates since 2026-12-17). The rule for such a job: `-u 0:0` when the daemon is rootless (safe: container root is the runner user and no more), the host's uid and gid when it is rootful (a workstation, a runner that is not hardened). Tell them apart with `docker info --format '{{.SecurityOptions}}'`, which lists `name=rootless` for a rootless daemon. The fix belongs to the job (its wrapper), not to the installer: `-u 0:0` on a rootful daemon would leave root-owned files in the work folder |
+| `semgrep` is installed with `pipx` | pip checks no hash: the PyPI TLS connection is the only integrity. Trivy is checksummed. The host's version and the Docker image's pin are one version, see "Updating semgrep" |
 | The user manager must be up at boot | With linger it is. A job that starts in the first seconds, before the rootless daemon is up, fails at its first `docker` call |
 | `ExecStartPre=+guard.sh preflight` | Refuses to start the runner while the user is in `docker`, `sudo`, `adm`, `disk`, `lxd`, `libvirt`, `wheel` or `root`. After `gpasswd -d` the running runner keeps its old groups until the restart |
 | Disk | The rootless daemon stores its images under `/home/runner/.local/share/docker` |
