@@ -1,4 +1,4 @@
-# ADR-059 — The CodeQL and approval jobs run on the `app1` org runner, a fork's pull request on a GitHub-hosted one
+# ADR-060 — The CodeQL and approval jobs run on the `app1` org runner, a fork's pull request on a GitHub-hosted one
 
 **Status:** accepted · **Date:** 2026-12-19 · **Deciders:** owner (the `app1` runner); Claude for the routing, under the standing instruction to decide defaults · **Plan:** — · **Supersedes:** — · **Superseded by:** —
 

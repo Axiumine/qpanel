@@ -12,7 +12,7 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
   in all eight repositories, because `api.scorecard.dev` accepts no other runner. It reads public code, has no `run:`
   step and no secret of the owner's. Any other GitHub-hosted job needs a new decision. ⚠️ Never give a self-hosted
   runner a GitHub-hosted label: it would take these jobs.
-  **Off the list, on the org runner `app1`** (ADR-059): the job `analyze` of `codeql.yml` (`runs-on: [app1, codeql]`) and the job
+  **Off the list, on the org runner `app1`** (ADR-060): the job `analyze` of `codeql.yml` (`runs-on: [app1, codeql]`) and the job
   `approval` of `gates.yml` (`[app1]`), in all eight repositories. `app1` has the labels `app1`, `codeql` and `android-build` and
   no `self-hosted`, `Linux` or `X64`, so no other job reaches it; it has no Docker, so `gates` (service containers, the Redis
   cluster, mutation testing) and `qodana` stay on the list. For a pull request from a fork both jobs run on `ubuntu-24.04`
