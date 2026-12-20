@@ -61,3 +61,16 @@ Both of the last two, in every repo whose tests use PostgreSQL:
 
 `qpanel-db-setup` already runs one worker. `qpanel-authenticated-logout`, `qpanel-common` and `qpanel-admin` do not use
 PostgreSQL in their tests.
+
+- 2026-12-19, CI: the database of a CI job belongs to the job, so `gates.yml` of the three repositories that use PostgreSQL
+  (resource, public, refresh) raises the server's `max_connections` and the app role's limit to the connections a worker holds
+  times the cores of the runner, plus 8 spare, and hands the figure to `stryker.config.mjs` in `MUTATION_ROLE_CONNECTION_LIMIT`.
+  One worker for every core: 16 minutes in resource instead of 43, 3 min 53 s in public, 1 min 57 s in refresh, with the
+  infrastructure check clean. The option "raise the app role's connection limit" of the table above is accepted for CI.
+- 2026-12-20, workstation: the Patroni server allows 5000 connections (`max_connections`, three nodes of 4 cores and 16 GB, shared
+  with other projects' databases), so the 40 of `sql/bootstrap.sql` was a production figure copied to the test role. The owner ran
+  `ALTER ROLE qpanel_test_app CONNECTION LIMIT 400`: a ceiling above the 240 connections of 28 workers, small enough to keep one
+  runaway suite from taking a tenth of the server. The production role stays at 40. The workers are bounded by the CPU of the
+  primary, not by connections, so `.env.shared` sets `MUTATION_ROLE_CONNECTION_LIMIT=112` (12 workers in public and resource,
+  16 in refresh); raise it only after looking at the CPU of the primary during a run. A re-run of `sql/bootstrap.sql` for a new
+  test database creates the role at 40 again: the `ALTER ROLE` is then run by the owner.
