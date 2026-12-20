@@ -72,5 +72,7 @@ PostgreSQL in their tests.
   `ALTER ROLE qpanel_test_app CONNECTION LIMIT 400`: a ceiling above the 240 connections of 28 workers, small enough to keep one
   runaway suite from taking a tenth of the server. The production role stays at 40. The workers are bounded by the CPU of the
   primary, not by connections, so `.env.shared` sets `MUTATION_ROLE_CONNECTION_LIMIT=112` (12 workers in public and resource,
-  16 in refresh); raise it only after looking at the CPU of the primary during a run. A re-run of `sql/bootstrap.sql` for a new
-  test database creates the role at 40 again: the `ALTER ROLE` is then run by the owner.
+  16 in refresh); raise it only after looking at the CPU of the primary during a run. The figure is in the script
+  itself since qpanel-db-setup's change of 2026-12-20: `sql/bootstrap.sql` sets the app role's limit at every run, 400 for `env=test` and
+  40 for the others, so a rerun of the bootstrap brings the role back to it and no `ALTER ROLE` by hand is needed again. CI proves it:
+  it drifts the role to 7 before the second bootstrap run and asserts it is back to 400.
