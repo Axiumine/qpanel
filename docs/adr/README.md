@@ -65,3 +65,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [057](./ADR-057-qodana-runs-once-per-release-in-ci-and-never-on-the-workstation.md) | Qodana runs once per release, in CI, and never on the workstation | supersedes ADR-055 and ADR-041; amends ADR-011 | accepted |
 | [058](./ADR-058-main-changes-only-through-a-merged-pull-request.md) | `main` changes only through a merged pull request | supersedes ADR-017; amends ADR-051 | accepted |
 | [059](./ADR-059-the-services-stay-on-sentry-node-10.md) | The services stay on `@sentry/node` 10 | — | accepted |
+| [060](./ADR-060-cheap-ci-jobs-run-on-the-app1-org-runner.md) | The CodeQL and approval jobs run on the `app1` org runner, a fork's pull request on a GitHub-hosted one | amends ADR-014 and ADR-051 | accepted |
