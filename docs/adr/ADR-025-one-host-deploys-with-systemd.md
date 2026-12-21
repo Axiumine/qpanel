@@ -103,3 +103,5 @@ command run with the migrator's URL.
   before each restart, so that a rollback can start the previous release after a crash loop.
 - 2026-12-21 — **One user per service** ([ADR-066](./ADR-066-one-system-user-per-service.md)): `qpanel` is replaced by a user per unit, and
   the key folder and the key commands belong to the resource service's.
+- 2026-12-21 — **No restart for a change of the cookie keys** ([ADR-065](./ADR-065-services-reload-the-keygrip-keys-while-running.md)):
+  the services that read them reload them; only a new `KEYGRIP_KEK` restarts them, in the order above.

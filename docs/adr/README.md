@@ -67,4 +67,8 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [059](./ADR-059-the-services-stay-on-sentry-node-10.md) | The services stay on `@sentry/node` 10 | — | accepted |
 | [060](./ADR-060-cheap-ci-jobs-run-on-the-app1-org-runner.md) | The CodeQL and approval jobs run on the `app1` org runner, a fork's pull request on a GitHub-hosted one | amends ADR-014 and ADR-051 | accepted |
 | [061](./ADR-061-the-runner-has-no-network-guard.md) | The hardened runner has no network guard | supersedes ADR-054, and ADR-051 in part | accepted |
+| [062](./ADR-062-ssh-access-grows.md) | SSH access grows: more addresses, host keys, shared identities, GSSAPI and host-based logins | amends ADR-039 and ADR-043 | accepted |
+| [063](./ADR-063-credentials-of-a-service.md) | A service keeps the credentials that reach it | — | accepted |
+| [064](./ADR-064-domain-expiry-reminders.md) | The admin is mailed about domains about to expire | — | accepted |
+| [065](./ADR-065-services-reload-the-keygrip-keys-while-running.md) | The services reload the Keygrip keys while running | amends ADR-025 | accepted |
 | [066](./ADR-066-one-system-user-per-service.md) | One system user per service | amends ADR-025 | accepted |

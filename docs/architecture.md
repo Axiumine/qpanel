@@ -82,6 +82,7 @@ Phase 3 builds it; it is the blueprint's, with one admin.
 - Opaque tokens in Redis, each session hash signed with Ed25519 (ADR-053). Access token in SPA memory, `Authorization: Bearer access:<uuid>`, 30–90 minutes.
 - Refresh token in a signed httpOnly `SameSite=Strict` cookie (Keygrip keys wrapped by `KEYGRIP_KEK`),
   one-shot rotation with a 10-second grace window; session cap 1 day, 30 with "remember me".
+- The services that read the cookie keys poll them and take a change in without a restart (ADR-065).
 - No CSRF tokens: `SameSite=Strict`, Apollo `csrfPrevention`, POST-only GraphQL.
 - First run: setup token printed once at boot, then `setupAdmin`.
 - Status codes the SPA acts on, as in the blueprint: 498 refreshes, 401 / 412 / 499 end the session.

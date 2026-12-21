@@ -38,4 +38,8 @@ Every other local tool runs as a native binary: semgrep and trivy included.
   `openssl rand -base64 32`, a secret) is held only by `qpanel-public-authorization` and `qpanel-admin-authenticated-authorization`, the two
   services that write a session; `SESSION_VERIFY_KEY` (its public key, plain text, from `qpanel-db-setup session-key public`) is held by
   the two that only read one, and by the `admin reset-password` command. The two are never reused across environments.
+  **A new `KEYGRIP_KEK`** is handed to `qpanel-db-setup keygrip rewrap` as `KEYGRIP_KEK_NEW`, for that one run: on a service host in
+  `/etc/qpanel/<env>/keygrip-new.env`, removed afterwards ([`ops/rotate`](../ops/rotate/README.md#a-new-kek)).
+  **The domain expiry reminder** (ADR-064) reads no variable of its own: the database URL and the mail settings of the resource
+  service (`SOCKETLABS_*`, `EMAIL_FROM`, `APP_DOMAIN`), and `DSN` and `PLATFORM_NAME` when set.
 

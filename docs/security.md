@@ -8,7 +8,7 @@
 
 | Asset | Where it lives | Protection |
 |---|---|---|
-| Stored credentials (DB accounts, app DB users; SSH passwords, one-time secrets, private keys, passphrases, PINs) | `secret` table | AES-256-GCM envelope encryption in the service; plaintext only in `revealSecret`'s response |
+| Stored credentials (DB accounts, app DB users; SSH passwords, one-time secrets, private keys, passphrases, PINs, shared identities included; the credentials of a service) | `secret` table | AES-256-GCM envelope encryption in the service; plaintext only in `revealSecret`'s response |
 | Master key (KEK) | file at `QPANEL_MASTER_KEY_PATH`, on the service host | file mode 0600; backed up apart from the database (ADR-024); never in git, env files or logs |
 | Database backups | the backup host, plus an offsite copy | `age` to public recipients; no private key on that host (ADR-024) |
 | Admin password | `admin.password_hash` | bcrypt, 14 rounds |
@@ -42,6 +42,12 @@
   secret's id and its purpose, never a value), written by a trigger of the database (`qpanel-db-setup` 0.10.0, S-24), so a cascade that takes
   a secret with its owner is audited too. The address and the user agent of the caller are not known to the database and stay empty;
   `secret_revealed` (written by the service) carries them. **Before that release no change of a secret was audited.**
+- A shared SSH identity (ADR-062) is one private key that opens every user linked to it: revealing or losing it reaches further
+  than a user's own key. A host key is public and stored in clear.
+- A credential of a service (ADR-063): the secret is required, written by the vault module in the row's transaction, and removed
+  with its service. Its address is shown as a link, so the service and the database both refuse anything but `http`, `https`,
+  `ftp`, `ftps` and `sftp`, and any user name or password in it.
+- The domain expiry reminder (ADR-064) mails domain names, dates, registrar and auto-renew to the admin, and no secret.
 - Rotation: a CLI re-wraps every data key under a new KEK and bumps `key_version`; the ciphertext is untouched.
 - Losing the master key destroys every secret. It is backed up apart from the database, for a recipient of its own,
   and a quarterly drill proves the backup ([Backups](#backups-adr-024)).
@@ -55,7 +61,9 @@
   (an IPv6 address counts as its /64); 10 **failed** logins an hour per email and network together; 300 failed logins an hour
   per email from every network. One host that knows the admin's email can lock out only itself. Failed logins are audited.
   Every limit lives in `RATE_LIMITS` (`qpanel-common/src/session/rateLimit.mts`).
-- Keygrip key rotation takes effect after every service restarts (owner, 2026-11-27); rotation without restarts is a todo.
+- Keygrip key rotation, retirement and undo take effect without a restart (ADR-065): each service that reads the keys polls the set,
+  keeps the last good keys when a read fails, and signs with a new key only 60 seconds after it was made. A new `KEYGRIP_KEK` needs
+  restarts. Until then a retired key still verifies for up to one poll (10 seconds).
 - Email change: current password, then a link to the new address (token stored as SHA-256, 24 h), then
   every session ends. A pending link stops applying when the password or the address changed after the request (ADR-031).
 - Password change ends every other session, and a login that was running with the old password.
