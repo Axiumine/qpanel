@@ -45,3 +45,7 @@ The migration holds the constraints and the trigger that deletes a way's secrets
 and the refused revert. The resource service's tests cover that an update keeps, replaces and removes each secret of the
 way it names, that an id of another user's way is refused, and that no answer but `revealSecret` holds a plaintext. A
 violation looks like a secret kept on `ssh_user`, or a way whose secrets outlive it.
+
+## Notes
+
+- 2026-12-21: [ADR-062](./ADR-062-ssh-access-grows.md) lets a way name `gssapi-with-mic` and `hostbased`, which store no secret.

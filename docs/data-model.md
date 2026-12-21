@@ -25,6 +25,7 @@
 | `db_topology` | `standalone`, `replica_set`, `sharded`, `cluster`, `sentinel` |
 | `invoice_frequency` | `monthly`, `quarterly`, `semiannual`, `annual`, `one_off` |
 | `ssh_key_kind` | `key`, `security_key`, `certificate` |
+| `service_credential_kind` | `control_panel`, `sftp`, `ftp`, `api_key`, `other` |
 
 ## Relations
 
@@ -33,7 +34,8 @@ registrar ◄──id_registrar── domain ──id_client──► client ─
                               │
                               ▼
                           subdomain ──► service (optional port, optional price) ──id_server──► server ──id_datacenter──► datacenter
-                              │
+                              │           ▲ id_service
+                              │           └── service_credential ──id_secret──► secret
                               └──► subdomain_app_database ──► app_database_user ──► app_database ──► db_instance
                                                                                                         │
 datacenter ◄──id_datacenter── db_instance_node ◄────────────────────────────────────────────────────────┤
@@ -43,7 +45,10 @@ secret ◄── id_secret (db_account, app_database_user)        admin (singlet
 server ◄──id_server── ssh_access ──id_jump_user──► ssh_user ──id_server──► server
                                                       ▲
                                                       ├──id_ssh_user── ssh_login
-secret ◄── (ssh_login, ssh_key)                       └──id_ssh_user── ssh_key
+secret ◄── (ssh_login, ssh_key)                       ├──id_ssh_user── ssh_key
+                                                      └──id_ssh_user── ssh_user_identity ──id_ssh_identity──► ssh_identity ──► secret
+ssh_access ◄──id_server── ssh_address                                                                server ◄──id_server── ssh_host_key
+domain ◄──id_domain── domain_reminder
 ```
 
 ## Tables
@@ -51,7 +56,7 @@ secret ◄── (ssh_login, ssh_key)                       └──id_ssh_user
 | Table | Key columns | Rules |
 |---|---|---|
 | `admin` | `id smallint` PK `CHECK (id = 1)`, `email citext` unique, `password_hash`, `password_changed_at` | one row ever (ADR-008); bcrypt, 14 rounds |
-| `secret` | `purpose`, `ciphertext`, `iv`, `auth_tag`, `wrapped_dek`, `key_version`, `rotated_at`, `value_changed_at` | AAD = `id` + `purpose`; never selected by list queries (ADR-007). `value_changed_at` is when the plaintext last changed (set by the resource service on create and change, never by a re-wrap, which moves `updated_at` and `rotated_at`); the "secrets older than 12 months" figure reads it (db-setup 0.2.0) |
+| `secret` | `purpose` (among them `service_credential.secret` and `ssh_identity.private_key`, `.passphrase`, `.pin`), `ciphertext`, `iv`, `auth_tag`, `wrapped_dek`, `key_version`, `rotated_at`, `value_changed_at` | AAD = `id` + `purpose`; never selected by list queries (ADR-007). `value_changed_at` is when the plaintext last changed (set by the resource service on create and change, never by a re-wrap, which moves `updated_at` and `rotated_at`); the "secrets older than 12 months" figure reads it (db-setup 0.2.0) |
 | `audit_event` | `id bigint` identity, `occurred_at`, `action`, `entity_type`, `entity_id`, `ip inet`, `user_agent`, `detail jsonb` | append-only for the app role; `detail` never holds a secret |
 | `registrar` | `name` unique, `website_url`, `icon_mime`, `icon_bytes bytea` | icon ≤ 128 KB, PNG, JPEG or WebP (no SVG: script risk) |
 | `client` | `legal_name`, `trading_name`, `vat_number` (partita IVA), `tax_code` (codice fiscale), `address_line`, `postal_code`, `city`, `province`, `country_code`, `email`, `phone`, `pec` (Italian certified email), `sdi_code` (Italian e-invoicing recipient code), `billing_email`, optional billing address, `iban`, `contact_name`, `contact_phone`, `contact_email`, `archived_at` | a client holding domains is archived, never deleted |
@@ -63,8 +68,14 @@ secret ◄── (ssh_login, ssh_key)                       └──id_ssh_user
 | `server` | `id_datacenter` (restrict), `name citext`, `notes` | unique (`id_datacenter`, `name`); cannot be deleted while a service runs on it (ADR-038), or while a server is reached through one of its SSH users (ADR-039) |
 | `ssh_access` | `id_server` PK (cascade), `host`, `port` default 22, `knock_sequence text[]`, `knock_close_sequence text[]`, `knock_delay_ms` 0–60000, `knock_open_seconds` 1–86400, `id_jump_user` (restrict) | at most one per server (ADR-039). A knock port is `<port>/<tcp\|udp>`, at most 16, none empty; the closing sequence and the times need a knock. No route passes a server twice (the service's rule, under an advisory lock) |
 | `ssh_user` | `id_server` (cascade), `username` | unique (`id_server`, `username`), case included |
-| `ssh_login` | `id_ssh_user` (cascade), `position` 0–7, `methods`, `id_password_secret`, `id_otp_secret`, `notes` | a way to log in (ADR-043); unique (`id_ssh_user`, `position`), checked at the end of the transaction; `methods` is 1 to 4 of `publickey`, `password`, `keyboard-interactive` joined with commas; that a user has a way, and none twice, is the service's rule; secrets unique, restrict, deleted with the row by a trigger |
+| `ssh_login` | `id_ssh_user` (cascade), `position` 0–7, `methods`, `id_password_secret`, `id_otp_secret`, `notes` | a way to log in (ADR-043); unique (`id_ssh_user`, `position`), checked at the end of the transaction; `methods` is 1 to 4 of `publickey`, `password`, `keyboard-interactive`, `gssapi-with-mic`, `hostbased` joined with commas (the last two since ADR-062; the migration's revert refuses while a way uses one); that a user has a way, and none twice, is the service's rule; secrets unique, restrict, deleted with the row by a trigger |
 | `ssh_key` | `id_ssh_user` (cascade), `kind`, `label`, `public_key`, `certificate`, `location`, `id_private_key_secret`, `id_passphrase_secret`, `id_pin_secret` | unique (`id_ssh_user`, `label`); a certificate only on `certificate`, a PIN only on `security_key`; secrets as on `ssh_login` |
+| `ssh_address` | `id_server` (to `ssh_access`, cascade), `position` 0–7, `label`, `host`, `port` default 22 | the other addresses beside `ssh_access.host` (ADR-062); unique (`id_server`, `position`), checked at the end of the transaction, and (`id_server`, `label`); host and port as on `ssh_access` |
+| `ssh_host_key` | `id_server` (to `server`, cascade), `public_key` | one line `<type> <base64>`, at most 2048, unique (`id_server`, `public_key`); public, so no `secret` row |
+| `ssh_identity` | `kind`, `label` unique, `public_key`, `certificate`, `location`, `id_private_key_secret`, `id_passphrase_secret`, `id_pin_secret` | a key shared by many users; rules and secret-deleting trigger as on `ssh_key` |
+| `ssh_user_identity` | `id_ssh_user` (cascade), `id_ssh_identity` (restrict) | primary key on both, no `id`; at most 16 per user (the service's rule) |
+| `service_credential` | `id_service` (cascade), `kind`, `label`, `url`, `username`, `id_secret`, `notes` | ADR-063; unique (`id_service`, `label`); `id_secret` not null, unique, restrict, deleted by a trigger; `url` is `http(s)`, `ftp(s)` or `sftp` with no user info |
+| `domain_reminder` | `id_domain` (cascade), `expires_on`, `days_before` > 0, `sent_at` | ADR-064; unique (`id_domain`, `expires_on`, `days_before`); written after the mail was accepted |
 | `db_instance` | `engine`, `name` unique, `version`, `topology`, `replica_set_name`, `environments text[]` (the `environment` values it serves), `tls`, `srv_host`, `params jsonb`, `notes` | `environments`: at least one, none twice, no NULL, one dimension, by check constraints; stored in the enum's order by the service (ADR-033). Which `topology` values an engine takes, and `replica_set_name` (MongoDB replica set or Redis Sentinel master) and `srv_host` (MongoDB only), are the service's rules (ADR-034). Cannot be deleted while it has app databases |
 | `db_instance_node` | `id_db_instance` (cascade), `id_datacenter` (restrict), `host`, `port` (1–65535), `node_role`, `position` | one instance may span servers and datacenters; `node_role` is free text, offered by engine and topology in the web app (ADR-034) |
 | `db_account` | `id_db_instance` (cascade), `username`, `auth_database` (MongoDB), `host_pattern` (MySQL, default `%`), `roles text[]`, `id_secret`, `notes` | management users (`root`, `postgres`, `userAdminAnyDatabase`, …); `id_secret` unique, restrict, and a trigger deletes the secret with the row |
@@ -128,6 +139,8 @@ or Lua script touches together share a hash tag: `<REDIS_KEY>{<group>}:<rest>`. 
 | `<REDIS_KEY>setup-token` | SHA-256 of the first-run setup token | 7 days (owner, 2026-11-27); a restart prints a new one |
 | `<REDIS_KEY>email-change:<sha256>` | JSON: the new address, and the address and password time the change was requested against (ADR-031) | 24 h |
 | `<REDIS_KEY>rl:<bucket>:<sha256 of the identity>` | rate-limit counter per IP, per email, per operation (`RATE_LIMITS` in `qpanel-common`; `email-confirm` and `password-change` are local to their service, marked `TODO(common)`, until 0.3.0) | the window |
-| `<REDIS_KEY>keygrip` | Keygrip keys wrapped under `KEYGRIP_KEK` (blueprint ADR-034) | none: the one key without a TTL |
+| `<REDIS_KEY>keygrip` | hash `version`, `wrapped` (the Keygrip keys under `KEYGRIP_KEK`, blueprint ADR-034), `fp`, `issued` (highest key number) | none: the one key without a TTL |
+| `<REDIS_KEY>keygrip-claim:<version>` | the claim of one change of the set (ADR-065) | 60 s |
+| `<REDIS_KEY>keygrip-holders` | hash, one field per service instance: the version of the set it holds and when it last said so | 60 s, or three polls if longer; written again at every poll |
 
 Phase 2 (`qpanel-common` helpers) and Phase 3 fix the exact key shapes; this table is updated then.

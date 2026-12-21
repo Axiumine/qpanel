@@ -14,6 +14,8 @@ Every stored password, API key or connection secret lives in the `secret` table 
   `audit_event`. List and detail queries return `hasSecret` / masked values only.
 - Plaintext never goes to logs, Sentry, error messages, GraphQL errors or the urql cache; the SPA keeps
   a revealed value in component state only and drops it on unmount.
+- A row that owns secrets deletes them with itself, by a trigger, so a cascade leaves no ciphertext behind. The credentials of a
+  service (`service_credential.secret`, ADR-063) and the shared SSH identities (`ssh_identity.*`, ADR-062) follow the same rules.
 - Losing the master key destroys every secret. Its backup procedure is part of the production phase.
 
 ## Auth model (copied from the blueprint)
@@ -21,6 +23,8 @@ Every stored password, API key or connection secret lives in the `secret` table 
 - Opaque tokens in Redis, not JWT. Access token in memory only, sent as `Authorization: Bearer access:<uuid>`,
   TTL 30–90 min. Refresh token in a signed httpOnly `SameSite=Strict` cookie (Keygrip, keys wrapped by
   `KEYGRIP_KEK`), one-shot rotation with a 10 s grace window; session cap 1 day, 30 with "remember me".
+- A running service takes a change of the cookie keys in by itself (ADR-065): read them through the watched ring, never once at
+  start. A new `KEYGRIP_KEK` needs restarts.
 - No CSRF tokens: SameSite=Strict + Apollo `csrfPrevention` + POST-only GraphQL.
 - First run: while the `admin` table is empty, the SPA shows a setup form (email + password). Setup also
   requires the one-time setup token the server prints at boot, so whoever reaches the URL first cannot

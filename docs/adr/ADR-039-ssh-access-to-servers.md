@@ -56,3 +56,7 @@ The migration holds the constraints and the triggers that delete secrets, and it
 service's tests cover that no answer but `revealSecret` holds a plaintext, that a loop of jumps is refused, and that a
 refused write leaves nothing behind. A violation looks like a secret in a column other than `secret`, a command that
 carries a password, or a route that passes a server twice.
+
+## Notes
+
+- 2026-12-21: [ADR-062](./ADR-062-ssh-access-grows.md) adds more addresses, host keys, shared identities, `gssapi-with-mic` and `hostbased`.
