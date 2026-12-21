@@ -1,16 +1,13 @@
 #!/usr/bin/env bash
-# runner-selftest.sh — ops/runner (install.sh, guard.sh, job-completed.sh, prove-isolation.sh) against a pretend host, and the
-# egress guard against a pretend network (ADR-051). Nothing here touches the real host: the installer runs in its `--root` test
-# mode on a `mktemp -d` tree with a fake runner folder, and the guard's rules are loaded into a throw-away user and network
-# namespace (`unshare`), where connections to a pretend LAN, pretend host services and a pretend Internet are tried as the
-# runner's uid and as other uids. No sudo, no systemd, no nftables of the host, no Docker, no token of anyone: the "runner token"
-# of the fixture is a made-up sentinel that no output and no written file may ever hold.
+# runner-selftest.sh — ops/runner (install.sh, job-completed.sh, stop-leftovers.sh, prove-isolation.sh) against a pretend host
+# (ADR-051, ADR-061). Nothing here touches the real host: the installer runs in its `--root` test mode on a `mktemp -d` tree with
+# a fake runner folder. No sudo, no systemd, no nftables, no Docker, no token of anyone: the "runner token" of the fixture is a
+# made-up sentinel that no output and no written file may ever hold.
 #
 # Every check has a negative control: the check function is run on a file with one expectation broken, and must fail.
 # shellcheck disable=SC2329 # the functions below are run by `check` and `refute`, which take their name as an argument
 set -uo pipefail
 
-# The inner half of the network test runs in the namespace, under this same file (see `net_section`).
 # shellcheck disable=SC2100 # a name, not arithmetic
 TEST_NAME=runner-selftest
 # shellcheck source=ops-test-lib.sh
@@ -18,298 +15,27 @@ TEST_NAME=runner-selftest
 
 RUNNER_OPS="$OPS_REAL/runner"
 INSTALL_PATH_UNDER_TEST="runner/install.sh"
-GUARD="$RUNNER_OPS/guard.sh"
 HOOK="$RUNNER_OPS/job-completed.sh"
 PROVE="$RUNNER_OPS/prove-isolation.sh"
 
 LAN4=192.0.2.0/24
-LAN6=2001:db8:1::/48
-DNS_IP=198.51.100.53
 ENDPOINT4=192.0.2.60
-ENDPOINT6=2001:db8:1::5
 TOKEN_SENTINEL='throwaway-RUNNER-TOKEN-5d2f90'
 TRIVY_VERSION=0.76.2
 SEMGREP_VERSION=1.190.0 # the installer's default (owner, 2026-12-19: the latest semgrep everywhere)
 SEMGREP_OLDER=1.187.0 # the default before it, as a host that was installed earlier still has it
 RUNNER_UNIT=actions.runner.Axiumine.example-runner.service
 
-# ---- the network test, inner half ----------------------------------------------------------------------------------------------
-# Runs as root of a user + network + mount namespace made by `unshare --map-auto` (so that uids 1001, 1002 and 20050 exist).
-# Prints `NET ok|FAIL <label>` lines, which the outer half counts.
-net_inner() {
-	local host_ip=192.0.2.10 gateway=192.0.2.1 other=192.0.2.50 dns=192.0.2.53 public=203.0.113.7
-	local endpoint="$ENDPOINT4" endpoint6="$ENDPOINT6"
-	local runner_uid=1001 other_uid=1002 sub_uid=20050 work=/run/w python=/usr/bin/python3
-	# The listeners must not outlive this function: they would keep the pipe of the caller open and it would wait for ever.
-	trap 'kill $(jobs -p) 2> /dev/null' EXIT
-	mount -t tmpfs tmpfs /run
-	mkdir -p /run/netns "$work"
-	chmod 0755 /run "$work"
-	ip link set lo up
-	ip netns add lan
-	ip -n lan link set lo up
-	ip link add lan-h type veth peer name lan-r
-	ip link set lan-r netns lan
-	ip addr add "$host_ip/24" dev lan-h
-	ip link set lan-h up
-	ip route add default via "$gateway"
-	local address
-	for address in "$gateway" "$other" "$dns" "$public" "$endpoint"; do ip -n lan addr add "$address/32" dev lan-r; done
-	ip -n lan link set lan-r up
-	ip -n lan route add 192.0.2.0/24 dev lan-r
-	# An IPv6 LAN too, for an IPv6 endpoint (no duplicate address detection: the address must work at once).
-	ip addr add 2001:db8:1::1/64 dev lan-h nodad
-	ip -n lan addr add "$endpoint6/128" dev lan-r nodad
-	ip -n lan route add 2001:db8:1::/64 dev lan-r
-
-	cat > "$work/listen.py" << 'PY'
-import socket, sys, threading, time
-
-def serve(address, port):
-    family = socket.AF_INET6 if ":" in address else socket.AF_INET
-    server = socket.socket(family)
-    server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    server.bind((address, port))
-    server.listen(16)
-    def loop():
-        while True:
-            try:
-                conn, _ = server.accept()
-                conn.sendall(b"HTTP/1.0 200 OK\r\n\r\nanswer")
-                conn.close()
-            except OSError:
-                pass
-    threading.Thread(target=loop, daemon=True).start()
-
-for spec in sys.argv[1:]:
-    address, port = spec.rsplit(":", 1)
-    serve(address.strip("[]"), int(port))
-time.sleep(3600)
-PY
-	cat > "$work/probe.py" << 'PY'
-import errno, socket, sys, threading
-
-def once(address, port):
-    family = socket.AF_INET6 if ":" in address else socket.AF_INET
-    sock = socket.socket(family)
-    sock.settimeout(3)
-    try:
-        sock.connect((address, port))
-        sock.sendall(b"GET / HTTP/1.0\r\n\r\n")
-        return "reachable" if b"answer" in sock.recv(100) else "silent"
-    except socket.timeout:
-        return "blocked:TIMEOUT"
-    except OSError as error:
-        return "blocked:" + errno.errorcode.get(error.errno, str(error.errno))
-    finally:
-        sock.close()
-
-# A server of the job itself on a random loopback port (the kernel picks from the ephemeral range, where the rootless Docker
-# publishes): it must always work.
-own = socket.socket()
-own.bind(("127.0.0.1", 0))
-own.listen(4)
-threading.Thread(target=lambda: [(c.sendall(b"HTTP/1.0 200 OK\r\n\r\nanswer"), c.close()) for c, _ in iter(own.accept, None)], daemon=True).start()
-for target in sys.argv[1:]:
-    name, address, port = target.split()
-    print(name, once(address, own.getsockname()[1] if name == "own-server" else int(port)), flush=True)
-PY
-	ip netns exec lan "$python" -I "$work/listen.py" "$other:22" "$other:80" "$other:5432" "$dns:53" "$dns:80" "$public:80" "$gateway:80" \
-		"$endpoint:5432" "$endpoint:5433" "$endpoint:22" "[$endpoint6]:5432" "[$endpoint6]:5433" > /dev/null 2>&1 &
-	"$python" -I "$work/listen.py" 127.0.0.1:5432 127.0.0.1:6379 127.0.0.1:8020 127.0.0.1:40100 127.0.0.1:40101 127.0.0.1:12000 \
-		"$host_ip:9100" "$host_ip:45000" '[::1]:5432' > /dev/null 2>&1 &
-	sleep 1
-
-	printf 'runner:20000:100\n' > "$work/subuid"
-	cat > "$work/guard.conf" << EOF
-# qpanel-runner-managed
-TABLE=qpanel_runner_guard
-RUNNER_USER=runner
-LAN_CIDRS=192.0.2.0/24 2001:db8:1::/48
-DNS_ADDRS=$dns
-HOST_SERVICE_PORTS=5432 6379-6381 8020 40100
-ALLOW_HOST_PORTS=
-ALLOW_LAN_ENDPOINTS=
-DOCKER_PORTS=32768-60999
-EOF
-	export QPANEL_GUARD_CONF="$work/guard.conf" QPANEL_GUARD_UID="$runner_uid" QPANEL_GUARD_SUBUID_FILE="$work/subuid" \
-		QPANEL_GUARD_EXTRA_DENY='' QPANEL_GUARD_NFT=/usr/sbin/nft
-
-	local -a targets=(
-		"own-server 127.0.0.1 0"
-		"lan-host-22 $other 22"
-		"lan-host-80 $other 80"
-		"gateway-80 $gateway 80"
-		"dns-53 $dns 53"
-		"dns-80 $dns 80"
-		"internet-80 $public 80"
-		"service-5432 127.0.0.1 5432"
-		"service-6379 127.0.0.1 6379"
-		"service-8020 127.0.0.1 8020"
-		"service-in-docker-range-40100 127.0.0.1 40100"
-		"high-port-40101 127.0.0.1 40101"
-		"ci-redis-port-12000 127.0.0.1 12000"
-		"host-lan-address-9100 $host_ip 9100"
-		"host-lan-address-45000 $host_ip 45000"
-		"loopback-v6-5432 ::1 5432"
-		"lan-host-5432 $other 5432"
-		"endpoint-5432 $endpoint 5432"
-		"endpoint-other-5433 $endpoint 5433"
-		"endpoint-other-22 $endpoint 22"
-		"endpoint-v6-5432 $endpoint6 5432"
-		"endpoint-v6-other-5433 $endpoint6 5433"
-		"nothing-listens-1 127.0.0.1 1"
-	)
-	probe() { setpriv --reuid="$1" --regid="$1" --clear-groups -- "$python" -I "$work/probe.py" "${targets[@]}" 2>&1; }
-
-	# want <label> <answers-block> <name> <expected>
-	local answers
-	netcheck() {
-		local label="$1" name="$2" want="$3" got
-		got="$(grep "^$name " <<< "$answers" | cut -d' ' -f2)"
-		case "$want" in
-		reachable) [ "$got" = reachable ] ;;
-		blocked) [[ "$got" == blocked:* ]] ;;
-		*) [ "$got" = "$want" ] ;;
-		esac && echo "NET ok $label" || echo "NET FAIL $label (wanted $want, got '$got')"
-	}
-
-	# Control: with no guard every probe a uid makes works, so a "blocked" below is the guard's doing.
-	answers="$(probe "$runner_uid")"
-	for name in own-server lan-host-22 gateway-80 dns-80 internet-80 service-5432 service-8020 ci-redis-port-12000 host-lan-address-9100 loopback-v6-5432 \
-		lan-host-5432 endpoint-5432 endpoint-other-5433 endpoint-other-22 endpoint-v6-5432 endpoint-v6-other-5433; do
-		netcheck "control, no guard: $name answers" "$name" reachable
-	done
-	netcheck 'control, no guard: loopback port 1 is refused by the kernel' nothing-listens-1 blocked:ECONNREFUSED
-
-	# The guard, from the real script.
-	if ! "$GUARD" up; then
-		echo 'NET FAIL guard.sh up did not load the ruleset'
-		kill "$(jobs -p)" 2> /dev/null
-		return
-	fi
-	echo 'NET ok guard.sh up loads the ruleset (incl. IPv6, subuid range)'
-	"$GUARD" check > "$work/check.out" 2>&1 && echo 'NET ok guard.sh check says it is loaded' || echo 'NET FAIL guard.sh check'
-	grep -q 'blocked, networks:.*192.0.2.0/24' "$work/check.out" && echo 'NET ok check lists the LAN range as blocked' || echo 'NET FAIL check lists the LAN range'
-
-	# The kernel's own packets (neighbour discovery, echo replies, resets) have no owner. The guard must let them through whatever
-	# they are: a rule that does not match them once met them with "multicast: drop" and "LAN: reject", and the machine lost IPv6.
-	ip -n lan neigh flush all
-	if ip netns exec lan ping -c1 -W3 -I "$other" "$host_ip" > /dev/null 2>&1; then
-		echo 'NET ok the host answers a ping from a LAN address (an ownerless echo reply)'
-	else
-		echo 'NET FAIL the host does not answer a ping from a LAN address (an ownerless echo reply is blocked)'
-	fi
-	ip -n lan neigh flush all
-	if ip netns exec lan ping -6 -c1 -W3 -I "$endpoint6" 2001:db8:1::1 > /dev/null 2>&1; then
-		echo 'NET ok IPv6 neighbour discovery with the LAN works (ownerless solicitations and advertisements)'
-	else
-		echo 'NET FAIL IPv6 neighbour discovery with the LAN is blocked (ownerless solicitations and advertisements)'
-	fi
-
-	answers="$(probe "$runner_uid")"
-	netcheck 'the job'"'"'s own server (a published port) works' own-server reachable
-	netcheck 'a LAN host is out of reach (22)' lan-host-22 blocked
-	netcheck 'a LAN host is out of reach (80)' lan-host-80 blocked
-	netcheck 'the LAN gateway is out of reach' gateway-80 blocked
-	netcheck 'the resolver answers on 53' dns-53 reachable
-	netcheck 'the resolver is not reachable on another port' dns-80 blocked
-	netcheck 'the Internet works' internet-80 reachable
-	netcheck 'PostgreSQL of the host (5432) is out of reach' service-5432 blocked
-	netcheck 'Redis of the host (6379) is out of reach' service-6379 blocked
-	netcheck 'Aximem of the host (8020) is out of reach' service-8020 blocked
-	netcheck 'a listed service inside the Docker port range stays blocked' service-in-docker-range-40100 blocked
-	netcheck 'an unlisted port inside the Docker range is open (what a service container publishes)' high-port-40101 reachable
-	netcheck 'a port outside the range and not published (the CI Redis cluster'"'"'s 12000) is blocked' ci-redis-port-12000 blocked
-	netcheck 'the host'"'"'s own LAN address on a service port is blocked' host-lan-address-9100 blocked
-	netcheck 'the host'"'"'s own LAN address inside the Docker range is open' host-lan-address-45000 reachable
-	netcheck 'IPv6 loopback services are blocked too' loopback-v6-5432 blocked
-	netcheck 'a blocked LAN host answers "no route", not "refused"' lan-host-22 blocked:EHOSTUNREACH
-	netcheck 'a blocked service on loopback answers "no route", not "refused"' service-5432 blocked:EHOSTUNREACH
-	netcheck 'a LAN endpoint is out of reach until it is named' endpoint-5432 blocked:EHOSTUNREACH
-	netcheck 'loopback port 1 answers "no route" until it is allowed (CLA'"'"'s "nothing listens" probe)' nothing-listens-1 blocked:EHOSTUNREACH
-
-	answers="$(probe "$other_uid")"
-	netcheck 'another user is not touched by the guard (LAN)' lan-host-22 reachable
-	netcheck 'another user is not touched by the guard (PostgreSQL)' service-5432 reachable
-	answers="$(probe "$sub_uid")"
-	netcheck 'the subuid range of the runner is guarded (LAN)' lan-host-22 blocked
-	netcheck 'the subuid range of the runner is guarded (PostgreSQL)' service-5432 blocked
-
-	# A LAN endpoint allowed on purpose (CLA's PostgreSQL) opens that TCP port of that address, for the runner and its subuid range,
-	# and nothing else: not another port of it, not another LAN host, not the same port of another LAN host. An address of the host
-	# itself named there is not opened (that is ALLOW_HOST_PORTS). ALLOW_HOST_PORTS=1 only turns "no route" into "refused" on port 1.
-	sed -i "s|^ALLOW_LAN_ENDPOINTS=.*|ALLOW_LAN_ENDPOINTS=$endpoint:5432 [$endpoint6]:5432 $host_ip:9100|; s|^ALLOW_HOST_PORTS=.*|ALLOW_HOST_PORTS=1|" "$work/guard.conf"
-	if ! "$GUARD" up; then
-		echo 'NET FAIL guard.sh up did not load the ruleset with a LAN endpoint'
-	fi
-	"$GUARD" check > "$work/check.out" 2>&1
-	grep -q "open, LAN endpoints: $endpoint:5432, \[$endpoint6\]:5432" "$work/check.out" && echo 'NET ok check lists the LAN endpoints' || echo 'NET FAIL check lists the LAN endpoints'
-	answers="$(probe "$runner_uid")"
-	netcheck 'the named LAN endpoint is open' endpoint-5432 reachable
-	netcheck 'the named IPv6 LAN endpoint is open' endpoint-v6-5432 reachable
-	netcheck 'another port of the endpoint address stays out of reach (5433)' endpoint-other-5433 blocked:EHOSTUNREACH
-	netcheck 'another port of the endpoint address stays out of reach (22)' endpoint-other-22 blocked:EHOSTUNREACH
-	netcheck 'another port of the IPv6 endpoint address stays out of reach (IPv6 answers "prohibited", not "no route")' endpoint-v6-other-5433 blocked:EACCES
-	netcheck 'the same port of another LAN host stays out of reach' lan-host-5432 blocked:EHOSTUNREACH
-	netcheck 'another LAN host stays out of reach' lan-host-22 blocked:EHOSTUNREACH
-	netcheck 'the LAN gateway stays out of reach' gateway-80 blocked:EHOSTUNREACH
-	netcheck 'an endpoint that is the host'"'"'s own address is not opened' host-lan-address-9100 blocked:EHOSTUNREACH
-	netcheck 'ALLOW_HOST_PORTS=1 makes loopback port 1 answer "refused"' nothing-listens-1 blocked:ECONNREFUSED
-	netcheck 'and leaves PostgreSQL of the host blocked' service-5432 blocked:EHOSTUNREACH
-	netcheck 'and Redis of the host blocked' service-6379 blocked:EHOSTUNREACH
-	netcheck 'the job'"'"'s own server still works' own-server reachable
-	netcheck 'the Internet still works' internet-80 reachable
-	answers="$(probe "$sub_uid")"
-	netcheck 'the subuid range of the runner reaches the endpoint too (the containers)' endpoint-5432 reachable
-	netcheck 'and not another port of it' endpoint-other-5433 blocked:EHOSTUNREACH
-	answers="$(probe "$other_uid")"
-	netcheck 'another user is not touched by the endpoint rules' endpoint-other-5433 reachable
-
-	# The settings are the only input: another table, a bad range and an empty resolver list are refused before nft is asked.
-	local bad
-	for bad in 'TABLE=aximem_ci_guard' 'LAN_CIDRS=not-a-network' 'HOST_SERVICE_PORTS=70000' 'DOCKER_PORTS=5-x' 'DNS_ADDRS=' 'LAN_CIDRS=' \
-		"ALLOW_LAN_ENDPOINTS=$endpoint" "ALLOW_LAN_ENDPOINTS=$endpoint:5432-5440" 'ALLOW_LAN_ENDPOINTS=127.0.0.1:5432' "ALLOW_LAN_ENDPOINTS=$endpoint6:5432" \
-		'HOST_SERVICE_PORTS=5432;x'; do
-		{ cat "$work/guard.conf"; echo "$bad"; } > "$work/bad.conf"
-		if QPANEL_GUARD_CONF="$work/bad.conf" "$GUARD" up > /dev/null 2>&1; then
-			echo "NET FAIL guard.sh up accepted '$bad'"
-		else
-			echo "NET ok guard.sh up refuses '$bad'"
-		fi
-	done
-	"$GUARD" check > /dev/null 2>&1 && echo 'NET ok a refused change left the table loaded' || echo 'NET FAIL a refused change removed the table'
-
-	# A host port allowed on purpose opens that port and no other.
-	sed -i 's/^ALLOW_HOST_PORTS=.*/ALLOW_HOST_PORTS=12000-21999/; s/^ALLOW_LAN_ENDPOINTS=.*/ALLOW_LAN_ENDPOINTS=/' "$work/guard.conf"
-	"$GUARD" up
-	answers="$(probe "$runner_uid")"
-	netcheck 'ALLOW_HOST_PORTS opens the port it names' ci-redis-port-12000 reachable
-	netcheck 'ALLOW_HOST_PORTS leaves PostgreSQL blocked' service-5432 blocked
-	netcheck 'without the setting the endpoint is blocked again' endpoint-5432 blocked:EHOSTUNREACH
-
-	"$GUARD" down
-	"$GUARD" check > /dev/null 2>&1 && echo 'NET FAIL guard.sh down left the table' || echo 'NET ok guard.sh down removes the table, and check then fails'
-	answers="$(probe "$runner_uid")"
-	netcheck 'after down the LAN is reachable again' lan-host-22 reachable
-	kill "$(jobs -p)" 2> /dev/null
-}
-
-if [ "${1:-}" = --net-inner ]; then
-	net_inner
-	exit 0
-fi
-
 # ---- the fixture: a pretend host -----------------------------------------------------------------------------------------------------
 # new_host: $FIX, $ROOT_DIR and INSTALL_ARGS. A runner user `runner` (the installer's test mode reads no real account), its
-# systemd unit as the real host has it, a runner folder with the files of a configured runner, a resolver, the kernel's port range.
+# systemd unit as the real host has it, a runner folder with the files of a configured runner.
 new_host() {
 	FIX="$(TMPDIR="$BASE_TMPDIR" mktemp -d)"
 	FIX="$(cd "$FIX" && pwd -P)"
 	FIXTURES+=("$FIX")
 	ROOT_DIR="$FIX/root"
 	local runner="$ROOT_DIR/home/runner/actions-runner"
-	mkdir -p "$ROOT_DIR/etc/systemd/system" "$runner/bin" "$runner/_work" "$ROOT_DIR/proc/sys/net/ipv4" "$FIX/bin" "$FIX/log"
+	mkdir -p "$ROOT_DIR/etc/systemd/system" "$runner/bin" "$runner/_work" "$FIX/bin" "$FIX/log"
 	cat > "$ROOT_DIR/etc/systemd/system/$RUNNER_UNIT" << 'UNIT'
 # /etc/systemd/system/actions.runner.Axiumine.example-runner.service
 [Unit]
@@ -332,14 +58,12 @@ UNIT
 	printf '{"data":{"clientId":"%s"}}\n' "$TOKEN_SENTINEL" > "$runner/.credentials"
 	printf '/usr/local/bin:/usr/bin:/bin\n' > "$runner/.path"
 	: > "$runner/runsvc.sh"
-	printf 'nameserver %s\nsearch example.test\n' "$DNS_IP" > "$ROOT_DIR/etc/resolv.conf"
-	printf '32768\t60999\n' > "$ROOT_DIR/proc/sys/net/ipv4/ip_local_port_range"
 	# A pretend trivy release: an archive with a script named trivy.
 	mkdir -p "$FIX/trivy-src"
 	printf '#!/bin/sh\necho "Version: %s"\n' "$TRIVY_VERSION" > "$FIX/trivy-src/trivy"
 	tar -czf "$FIX/trivy.tar.gz" -C "$FIX/trivy-src" trivy
 	TRIVY_SHA="$(sha256sum "$FIX/trivy.tar.gz" | cut -d' ' -f1)"
-	INSTALL_ARGS=(--root "$ROOT_DIR" --lan-cidr "$LAN4" --lan-cidr "$LAN6" --trivy-sha256 "$TRIVY_SHA" --trivy-tarball "$FIX/trivy.tar.gz")
+	INSTALL_ARGS=(--root "$ROOT_DIR" --trivy-sha256 "$TRIVY_SHA" --trivy-tarball "$FIX/trivy.tar.gz")
 }
 
 # inst <install.sh arguments…>: the installer in its test mode, output in $FIX/out, status in $RC.
@@ -382,30 +106,24 @@ DROPIN_PATTERNS=(
 	'^ProtectControlGroups=yes$'
 	'^RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK$'
 	'^RestrictSUIDSGID=yes$'
-	'^Requires=qpanel-runner-guard\.service$'
-	'^After=qpanel-runner-guard\.service$'
 	'^Wants=user@1003\.service$'
-	'^ExecStartPre=\+/usr/local/libexec/qpanel-runner/guard\.sh preflight$'
+	'^ExecStartPre=\+/bin/sh -c '"'"'! id -nG runner \| grep -qwE "docker\|sudo\|wheel\|root\|adm\|disk\|lxd\|libvirt"'"'"'$'
 	'^Environment=PATH=/home/runner/\.local/bin:/usr/local/sbin'
 	'^Environment=DOCKER_HOST=unix:///run/user/1003/docker\.sock$'
 	'^Environment=ACTIONS_RUNNER_HOOK_JOB_COMPLETED=/usr/local/libexec/qpanel-runner/job-completed\.sh$'
 	'^Environment=QPANEL_RUNNER_DIR=/home/runner/actions-runner$'
 	'^Environment=QPANEL_RUNNER_WORK=/home/runner/actions-runner/_work$'
-	'^IPAddressAllow=localhost$'
-	'^IPAddressAllow=198\.51\.100\.53$'
 )
 # Key, then the items that must be in its list.
 READ_ONLY_ITEMS=(-/home/runner/.local/bin -/home/runner/.local/pipx -/home/runner/actions-runner/bin -/home/runner/actions-runner/externals
 	-/home/runner/actions-runner/.credentials -/home/runner/actions-runner/.path -/home/runner/actions-runner/.runner)
 INACCESSIBLE_ITEMS=(-/media -/mnt -/srv -/var/backups -/var/lib/docker -/root -/run/docker.sock -/run/user/1003/bus -/run/user/1003/systemd)
-DENY_ITEMS=(192.0.2.0/24 2001:db8:1::/48 192.168.0.0/16 10.0.0.0/8 169.254.0.0/16)
-LIST_KEYS=(ReadOnlyPaths InaccessiblePaths IPAddressDeny)
+LIST_KEYS=(ReadOnlyPaths InaccessiblePaths)
 
 list_items() {
 	case "$1" in
 	ReadOnlyPaths) printf '%s\n' "${READ_ONLY_ITEMS[@]}" ;;
 	InaccessiblePaths) printf '%s\n' "${INACCESSIBLE_ITEMS[@]}" ;;
-	IPAddressDeny) printf '%s\n' "${DENY_ITEMS[@]}" ;;
 	*) return 1 ;;
 	esac
 }
@@ -430,7 +148,12 @@ without_item() {
 # Runs a check without its explanation on stderr: the explanation of a negative control is the point, not news.
 quiet() { "$@" 2> /dev/null; }
 
-# drop_in_ok FILE: every hardening key of the drop-in is there, nothing is left of the template, and loopback is not denied.
+# no_guard_lines FILE: nothing of the removed network guard, and no address filter of the unit (ADR-061).
+no_guard_lines() {
+	! grep -qE '^IPAddress|^(Requires|After)=.*qpanel-runner-guard|guard\.sh' "$1"
+}
+
+# drop_in_ok FILE: every hardening key of the drop-in is there, nothing is left of the template, and nothing filters the network.
 drop_in_ok() {
 	local file="$1" pattern key item
 	[ -s "$file" ] || return 1
@@ -443,26 +166,7 @@ drop_in_ok() {
 				{ echo "    drop-in lacks $item in $key" >&2; return 1; }
 		done < <(list_items "$key")
 	done
-	! grep -qE '@[A-Z_]+@' "$file" && ! grep -qE '^IPAddressDeny=.*127\.' "$file" && ! grep -qE '^IPAddressAllow=[[:space:]]*$' "$file"
-}
-
-# guard_conf_ok FILE: the settings the guard reads, and no address that was not given to the installer.
-guard_conf_ok() {
-	local file="$1" token
-	grep -qx '# qpanel-runner-managed.*' "$file" || grep -q '^# qpanel-runner-managed' "$file" || return 1
-	grep -qx 'TABLE=qpanel_runner_guard' "$file" || return 1
-	grep -qx "LAN_CIDRS=$LAN4 $LAN6" "$file" || return 1
-	grep -qx "DNS_ADDRS=$DNS_IP" "$file" || return 1
-	grep -qx 'DOCKER_PORTS=32768-60999' "$file" || return 1
-	grep -q '^ALLOW_LAN_ENDPOINTS=' "$file" || return 1
-	grep -qE '^HOST_SERVICE_PORTS=.*\b5432\b.*\b6379-6381\b.*\b8020\b.*\b8090\b' "$file" || return 1
-	while read -r token; do
-		case "$token" in
-		"$LAN4" | "$DNS_IP" | "$LAN6") ;;
-		"$ENDPOINT4") [ "${ENDPOINTS_GIVEN:-0}" -eq 1 ] || { echo "    an endpoint nobody gave: $token" >&2; return 1; } ;;
-		*) echo "    unexpected address in the settings: $token" >&2; return 1 ;;
-		esac
-	done < <(grep -v '^#' "$file" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(/[0-9]+)?|[0-9a-f]{1,4}:[0-9a-f:]+/[0-9]+' | sort -u)
+	! grep -qE '@[A-Z_]+@' "$file" && no_guard_lines "$file"
 }
 
 sentinel_in_output() { grep -qF -- "$TOKEN_SENTINEL" "$FIX/out"; }
@@ -477,9 +181,8 @@ no_sentinel_written() {
 # ---- 1. lint: the scripts, the marker, the tabs, no real address --------------------------------------------------------------------------
 echo "$TEST_NAME: the files"
 
-SOURCES=("$RUNNER_OPS/install.sh" "$GUARD" "$HOOK" "$PROVE")
-for f in "${SOURCES[@]}" "$RUNNER_OPS/systemd/qpanel-runner-guard.service" "$RUNNER_OPS/systemd/qpanel-runner-docker.service" \
-	"$RUNNER_OPS/systemd/10-hardening.conf.in"; do
+SOURCES=("$RUNNER_OPS/install.sh" "$HOOK" "$PROVE")
+for f in "${SOURCES[@]}" "$RUNNER_OPS/systemd/qpanel-runner-docker.service" "$RUNNER_OPS/systemd/10-hardening.conf.in"; do
 	check "$(basename "$f") exists and carries the marker the installer looks for" grep -q 'qpanel-runner-managed' "$f"
 done
 for f in "${SOURCES[@]}"; do
@@ -493,14 +196,12 @@ else
 	skip 'shellcheck is not installed'
 fi
 
-# No address of the owner's network: only the documentation ranges and the well-known private ranges the guard blocks by name.
+# No address of the owner's network: only the documentation ranges, loopback and the two private literals the files use.
 scan_addresses() {
 	local file="$1" token
 	while read -r token; do
 		case "$token" in
-		192.0.2.* | 198.51.100.* | 203.0.113.* | 0.0.0.0 | 0.0.0.0/0 | 0.0.0.0/8 | 10.0.0.0/8 | 100.64.0.0/10 | 169.254.0.0/16 | 172.16.0.0/12 | \
-			192.0.0.0/24 | 192.168.0.0/16 | 198.18.0.0/15 | 224.0.0.0/3 | 10.0.0.0 | 100.64.0.0 | 169.254.0.0 | 172.16.0.0 | 192.0.0.0 | 192.168.0.0 | \
-			198.18.0.0 | 224.0.0.0 | 224.0.0.1 | 300.1.1.1 | 999.1.1.1 | 999.1.1.1/24 | 127.0.0.* | 10.0.2.2 | 10.0.2.3) ;;
+		192.0.2.* | 198.51.100.* | 203.0.113.* | 10.0.0.0/8 | 127.0.0.* | 10.0.2.2) ;;
 		*) echo "    $file: $token" >&2; return 1 ;;
 		esac
 	done < <(grep -oE '[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}(/[0-9]+)?' "$file" | sort -u)
@@ -524,17 +225,12 @@ echo "$TEST_NAME: refusals"
 new_host
 before="$(snapshot "$ROOT_DIR")"
 
-run "$INSTALL_PATH_UNDER_TEST" install --root "$ROOT_DIR" --trivy-sha256 "$TRIVY_SHA" --trivy-tarball "$FIX/trivy.tar.gz"
-check '--lan-cidr missing is refused (status 2)' equals "$RC" 2
-check 'and the message says what it is for' output_has '--lan-cidr is required'
-
-run "$INSTALL_PATH_UNDER_TEST" install --root "$ROOT_DIR" --lan-cidr "$LAN4" --trivy-tarball "$FIX/trivy.tar.gz"
+run "$INSTALL_PATH_UNDER_TEST" install --root "$ROOT_DIR" --trivy-tarball "$FIX/trivy.tar.gz"
 check 'trivy without --trivy-sha256 is refused (status 2)' equals "$RC" 2
 check 'and the message says where to read the checksum' output_has 'trivy_0.76.2_checksums.txt'
 refute 'and no archive was unpacked' test -e "$ROOT_DIR/home/runner/.local/bin/trivy"
 
-run "$INSTALL_PATH_UNDER_TEST" install --root "$ROOT_DIR" --lan-cidr "$LAN4" --trivy-sha256 "$TRIVY_SHA" --trivy-tarball "$FIX/trivy.tar.gz" \
-	--unit actions.runner.Axiumine.aximem-ci-runner.service
+run "$INSTALL_PATH_UNDER_TEST" install "${INSTALL_ARGS[@]}" --unit actions.runner.Axiumine.aximem-ci-runner.service
 check 'the unit of the Aximem runner is refused (status 2)' equals "$RC" 2
 check 'and the message says it has its own guard' output_has 'Aximem runner'
 run "$INSTALL_PATH_UNDER_TEST" install "${INSTALL_ARGS[@]}" --unit aximem-ci-runner.service
@@ -545,16 +241,6 @@ run "$INSTALL_PATH_UNDER_TEST" install "${INSTALL_ARGS[@]}" --runner-user aximem
 check 'the user of the Aximem runner is refused' equals "$RC" 2
 run "$INSTALL_PATH_UNDER_TEST" install "${INSTALL_ARGS[@]}" --runner-user root
 check 'root is refused' equals "$RC" 2
-run "$INSTALL_PATH_UNDER_TEST" install --root "$ROOT_DIR" --lan-cidr 0.0.0.0/0 --trivy-sha256 "$TRIVY_SHA" --trivy-tarball "$FIX/trivy.tar.gz"
-check 'a --lan-cidr that covers everything is refused' equals "$RC" 2
-run "$INSTALL_PATH_UNDER_TEST" install "${INSTALL_ARGS[@]}" --allow-host-port 70000
-check 'a port out of range is refused' equals "$RC" 2
-for bad in "$ENDPOINT4" "$ENDPOINT4:0" "$ENDPOINT4:70000" "$ENDPOINT4:5432-5440" "$ENDPOINT4:05432" "$ENDPOINT4:" ':5432' 'abc:5432' '127.0.0.1:5432' '0.0.0.0:80' \
-	'224.0.0.1:80' '999.1.1.1:80' '192.0.2.060:80' '[::1]:5432' '[ff02::1]:80' "$ENDPOINT6:5432" "[$ENDPOINT6/64]:5432" "$ENDPOINT4:5432;reboot" "$ENDPOINT4:5432 $ENDPOINT4:22"; do
-	run "$INSTALL_PATH_UNDER_TEST" install "${INSTALL_ARGS[@]}" --allow-lan-endpoint "$bad"
-	check "a --allow-lan-endpoint '$bad' is refused (status 2)" equals "$RC" 2
-done
-check 'and the message names the flag and says nothing was changed' output_has '--allow-lan-endpoint'
 run "$INSTALL_PATH_UNDER_TEST" install "${INSTALL_ARGS[@]}" --hide-path '/srv/../etc'
 check 'a --hide-path with .. is refused' equals "$RC" 2
 run "$INSTALL_PATH_UNDER_TEST" install "${INSTALL_ARGS[@]}" --trivy-sha256 nothex
@@ -583,12 +269,6 @@ check 'no runner unit and no --unit is refused (status 2)' equals "$RC" 2
 mv -- "$FIX/unit.moved" "$(unit_path "$RUNNER_UNIT")"
 
 # A file at one of its paths that is not its own is never replaced.
-mkdir -p "$ROOT_DIR/etc/systemd/system"
-printf '[Unit]\nDescription=somebody else\n' > "$(unit_path qpanel-runner-guard.service)"
-run "$INSTALL_PATH_UNDER_TEST" install "${INSTALL_ARGS[@]}"
-check 'a foreign qpanel-runner-guard.service is refused (status 2)' equals "$RC" 2
-check 'and left as it was' grep -q 'somebody else' "$(unit_path qpanel-runner-guard.service)"
-rm -f -- "$(unit_path qpanel-runner-guard.service)"
 mkdir -p "$(unit_path "$RUNNER_UNIT.d")"
 printf '[Service]\nNice=3\n' > "$(unit_path "$RUNNER_UNIT.d")/10-hardening.conf"
 run "$INSTALL_PATH_UNDER_TEST" install "${INSTALL_ARGS[@]}"
@@ -604,8 +284,8 @@ before="$(snapshot "$ROOT_DIR")"
 inst --dry-run
 check 'a dry run succeeds' equals "$RC" 0
 check 'and says it would write the drop-in' output_has 'would write /etc/systemd/system/actions.runner.Axiumine.example-runner.service.d/10-hardening.conf'
-check 'and says it would run the system commands' output_has 'would run: systemctl enable --now qpanel-runner-guard.service'
-check 'and loads the settings of this run into the table (enable --now does nothing for an active unit)' output_has 'would run: /usr/local/libexec/qpanel-runner/guard.sh up'
+check 'and says it would run the system commands' output_has 'would run: systemctl daemon-reload'
+refute 'and says nothing of a guard on a host that never had one' output_has 'guard'
 check 'and the rootless step' output_has 'would run: gpasswd -d runner docker'
 check 'and the tree is exactly as it was' equals "$(snapshot "$ROOT_DIR")" "$before"
 refute 'and no manifest or backup was made' test -e "$ROOT_DIR/var/backups"
@@ -618,19 +298,20 @@ cp -p "$(unit_path "$RUNNER_UNIT")" "$FIX/unit.original"
 before="$(snapshot "$ROOT_DIR")"
 inst
 check 'the install succeeds' equals "$RC" 0
-for f in guard.sh job-completed.sh stop-leftovers.sh; do
+for f in job-completed.sh stop-leftovers.sh; do
 	check "$f is installed, root's and executable" test -x "$ROOT_DIR/usr/local/libexec/qpanel-runner/$f"
 	check "$f is a copy of the source" cmp -s "$RUNNER_OPS/$f" "$ROOT_DIR/usr/local/libexec/qpanel-runner/$f"
 done
 DROPIN="$ROOT_DIR/etc/systemd/system/$RUNNER_UNIT.d/10-hardening.conf"
 check 'the drop-in has every hardening key, concrete values and no template left' drop_in_ok "$DROPIN"
 check 'the vendor unit is not touched' cmp -s "$FIX/unit.original" "$(unit_path "$RUNNER_UNIT")"
-check 'the guard unit is installed as it is' cmp -s "$RUNNER_OPS/systemd/qpanel-runner-guard.service" "$(unit_path qpanel-runner-guard.service)"
 check 'the user unit for rootless Docker is installed as it is' cmp -s "$RUNNER_OPS/systemd/qpanel-runner-docker.service" \
 	"$ROOT_DIR/etc/systemd/user/qpanel-runner-docker.service"
-check 'the guard settings are the ones given, and no other address' guard_conf_ok "$ROOT_DIR/etc/qpanel-runner/guard.conf"
-check 'the guard settings are mode 644 and the drop-in 644' equals "$(stat -c '%a' "$ROOT_DIR/etc/qpanel-runner/guard.conf" "$DROPIN" | tr '\n' ' ')" '644 644 '
-check 'the settings name the resolver of the host' grep -qx "DNS_ADDRS=$DNS_IP" "$ROOT_DIR/etc/qpanel-runner/guard.conf"
+refute 'no guard unit is written' test -e "$(unit_path qpanel-runner-guard.service)"
+refute 'no guard script or settings either' test -e "$ROOT_DIR/usr/local/libexec/qpanel-runner/guard.sh" -o -e "$ROOT_DIR/etc/qpanel-runner"
+refute 'no address filter is set on the running unit' output_has 'systemctl set-property'
+check 'a fresh install restarts the runner' output_has "would run: systemctl restart $RUNNER_UNIT"
+check 'the drop-in is mode 644' equals "$(stat -c '%a' "$DROPIN")" 644
 check 'the PATH file of the runner starts with its tool folder' equals "$(cat "$ROOT_DIR/home/runner/actions-runner/.path")" \
 	'/home/runner/.local/bin:/usr/local/bin:/usr/bin:/bin'
 check 'trivy is installed from the archive whose checksum was given' test -x "$ROOT_DIR/home/runner/.local/bin/trivy"
@@ -654,15 +335,13 @@ for key in "${LIST_KEYS[@]}"; do
 		refute "negative control: $key without $item fails the check" quiet drop_in_ok "$FIX/broken.conf"
 	done < <(list_items "$key")
 done
-sed 's/^IPAddressDeny=\(.*\)$/IPAddressDeny=\1 127.0.0.0\/8/' "$DROPIN" > "$FIX/broken.conf"
-refute 'negative control: a drop-in that denies loopback fails the check' quiet drop_in_ok "$FIX/broken.conf"
+for line in 'IPAddressAllow=localhost' 'IPAddressDeny=192.0.2.0/24' 'Requires=qpanel-runner-guard.service' 'After=qpanel-runner-guard.service' \
+	'ExecStartPre=+/usr/local/libexec/qpanel-runner/guard.sh preflight'; do
+	{ cat "$DROPIN"; echo "$line"; } > "$FIX/broken.conf"
+	refute "negative control: a drop-in with '$line' fails the check" quiet drop_in_ok "$FIX/broken.conf"
+done
 { cat "$DROPIN"; echo 'Environment=X=@UNIT@'; } > "$FIX/broken.conf"
 refute 'negative control: a template placeholder left in the drop-in fails the check' quiet drop_in_ok "$FIX/broken.conf"
-cp "$ROOT_DIR/etc/qpanel-runner/guard.conf" "$FIX/conf.good"
-sed 's/^DNS_ADDRS=.*/DNS_ADDRS=203.0.113.99/' "$FIX/conf.good" > "$FIX/broken.conf"
-refute 'negative control: settings with an address nobody gave fail the check' quiet guard_conf_ok "$FIX/broken.conf"
-sed "s|^LAN_CIDRS=.*|LAN_CIDRS=$LAN4|" "$FIX/conf.good" > "$FIX/broken.conf"
-refute 'negative control: settings that lost a LAN range fail the check' quiet guard_conf_ok "$FIX/broken.conf"
 mkdir -p "$FIX/leak/home/runner"
 printf '%s\n' "$TOKEN_SENTINEL" > "$FIX/leak/home/runner/copy"
 leak_check() { ROOT_DIR="$FIX/leak" no_sentinel_written; }
@@ -672,18 +351,37 @@ printf 'x %s\n' "$TOKEN_SENTINEL" > "$FIX/out"
 check 'negative control: a token in the output is found' sentinel_in_output
 cp "$FIX/out.install" "$FIX/out"
 
+# The group check of the drop-in, run by a shell as systemd runs it, against a pretend `id`: the runner starts only while its
+# user is in no group that is root on the host.
+cat > "$FIX/bin/id" << 'ID'
+#!/bin/sh
+cat "$FIX_GROUPS"
+ID
+chmod 755 "$FIX/bin/id"
+GROUP_CHECK="$(sed -n "s|^ExecStartPre=+/bin/sh -c '\(.*\)'$|\1|p" "$DROPIN")"
+# starts_with GROUPS: the check lets a runner in those groups start.
+starts_with() {
+	printf '%s\n' "$1" > "$FIX/groups"
+	[ -n "$GROUP_CHECK" ] && FIX_GROUPS="$FIX/groups" PATH="$FIX/bin:$PATH" /bin/sh -c "$GROUP_CHECK"
+}
+check 'the runner starts with no privileged group' starts_with 'runner'
+check 'and with groups whose names only hold one inside a word' starts_with 'runner lpadmin systemd-journal'
+for group in docker sudo wheel root adm disk lxd libvirt; do
+	refute "the runner does not start while its user is in the group $group" starts_with "runner $group"
+done
+
 # systemd's own parser accepts every key of the drop-in and of the units. It knows nothing of the host, so a program that is not
 # there and a user that does not exist are expected; an unknown key, a bad value or a misplaced section are not.
 analyze_units() {
 	local dir="$FIX/analyze" unit="$RUNNER_UNIT" extra="${1:-}"
 	rm -rf -- "${dir:?}"
 	mkdir -p "$dir/$unit.d"
-	cp "$(unit_path "$unit")" "$(unit_path qpanel-runner-guard.service)" "$dir/"
+	cp "$(unit_path "$unit")" "$dir/"
 	cp "$DROPIN" "$dir/$unit.d/"
 	[ -z "$extra" ] || printf '%s\n' "$extra" >> "$dir/$unit.d/10-hardening.conf"
 	cp "$ROOT_DIR/etc/systemd/user/qpanel-runner-docker.service" "$dir/"
 	{
-		(cd "$dir" && LC_ALL=C systemd-analyze verify --man=no "$dir/$unit" "$dir/qpanel-runner-guard.service" 2>&1)
+		(cd "$dir" && LC_ALL=C systemd-analyze verify --man=no "$dir/$unit" 2>&1)
 		# The user manager needs a runtime directory. A CI job has no login session, so it gets a private one of its own.
 		(cd "$dir" && mkdir -m 700 run && XDG_RUNTIME_DIR="$dir/run" LC_ALL=C systemd-analyze --user verify --man=no "$dir/qpanel-runner-docker.service" 2>&1)
 	} | drop_host_noise || true
@@ -706,15 +404,31 @@ check 'a warning about a unit of the host is not ours, one about a file of ours 
 		'/etc/systemd/system/other.service:3: Unknown key' "$FIX/analyze/x.conf:4: Unknown key 'Nope' in section 'Service'" | drop_host_noise)" \
 	"$FIX/analyze/x.conf:4: Unknown key 'Nope' in section 'Service'"
 if command -v systemd-analyze > /dev/null 2>&1; then
-	check 'systemd-analyze accepts every key of the drop-in and of the three units' analyze_is_silent
+	check 'systemd-analyze accepts every key of the drop-in and of the two units' analyze_is_silent
 	check 'negative control: systemd-analyze names a key it does not know' grep -q 'Unknown key' <<< "$(analyze_units '[Service]
 NoNewPrivilegez=yes')"
 else
 	skip 'systemd-analyze is not installed'
 fi
 
+# The check names the user the runner was installed with.
+new_host
+sed 's|^User=runner$|User=builder|; s|/home/runner/|/home/builder/|g' "$(unit_path "$RUNNER_UNIT")" > "$FIX/unit.builder"
+cp "$FIX/unit.builder" "$(unit_path "$RUNNER_UNIT")"
+mv "$ROOT_DIR/home/runner" "$ROOT_DIR/home/builder"
+inst --runner-user builder
+check 'the install for another runner user succeeds' equals "$RC" 0
+check 'and the group check names that user' grep -qF "! id -nG builder | grep -qwE" "$ROOT_DIR/etc/systemd/system/$RUNNER_UNIT.d/10-hardening.conf"
+refute 'and not the default one' grep -qF 'id -nG runner ' "$ROOT_DIR/etc/systemd/system/$RUNNER_UNIT.d/10-hardening.conf"
+
 # ---- 5. idempotent, and a change is backed up and rolled back --------------------------------------------------------------------------------
 echo "$TEST_NAME: idempotence and rollback"
+new_host
+cp -p "$ROOT_DIR/home/runner/actions-runner/.path" "$FIX/path.original"
+cp -p "$(unit_path "$RUNNER_UNIT")" "$FIX/unit.original"
+inst
+DROPIN="$ROOT_DIR/etc/systemd/system/$RUNNER_UNIT.d/10-hardening.conf"
+cp "$DROPIN" "$FIX/dropin.good"
 after_first="$(snapshot "$ROOT_DIR")"
 live_after_first="$(snapshot "$ROOT_DIR" live)"
 inst
@@ -722,27 +436,27 @@ check 'the second run succeeds' equals "$RC" 0
 check 'and changes nothing at all (files, modes, contents)' equals "$(snapshot "$ROOT_DIR")" "$after_first"
 refute 'and wrote no file' output_has '  wrote '
 check 'and says so' output_has 'unchanged  /etc/systemd/system/actions.runner.Axiumine.example-runner.service.d/10-hardening.conf'
-printf 'x\n' >> "$ROOT_DIR/etc/qpanel-runner/guard.conf"
+printf 'x\n' >> "$DROPIN"
 refute 'negative control: the snapshot sees a changed file' equals "$(snapshot "$ROOT_DIR")" "$after_first"
-cp "$FIX/conf.good" "$ROOT_DIR/etc/qpanel-runner/guard.conf"
+cp "$FIX/dropin.good" "$DROPIN"
 
-inst --allow-host-port 12000-21999
-check 'an option change rewrites the settings' grep -qx 'ALLOW_HOST_PORTS=12000-21999' "$ROOT_DIR/etc/qpanel-runner/guard.conf"
-check 'and keeps the old ones in the backup' grep -q '^replaced /etc/qpanel-runner/guard.conf ' "$ROOT_DIR/var/backups/qpanel-runner/manifest"
+inst --hide-path /var/lib/qpanel
+check 'an option change rewrites the drop-in' grep -qE '^InaccessiblePaths=.* -/var/lib/qpanel( |$)' "$DROPIN"
+check 'and keeps the old one in the backup' grep -q "^replaced /etc/systemd/system/$RUNNER_UNIT.d/10-hardening.conf " "$ROOT_DIR/var/backups/qpanel-runner/manifest"
 check 'a second run section is in the manifest' equals "$(grep -c '^run ' "$ROOT_DIR/var/backups/qpanel-runner/manifest")" 2
 
 run "$INSTALL_PATH_UNDER_TEST" rollback --root "$ROOT_DIR"
 check 'rollback of the last run succeeds' equals "$RC" 0
-check 'and restores the previous settings' cmp -s "$FIX/conf.good" "$ROOT_DIR/etc/qpanel-runner/guard.conf"
+check 'and restores the previous drop-in' cmp -s "$FIX/dropin.good" "$DROPIN"
+check 'and restarts the unit whose drop-in it restored, with no --unit' output_has "would run: systemctl restart $RUNNER_UNIT"
 refute 'rollback does not undo the first run' test ! -e "$DROPIN"
 check 'the tree (leaving the backups out) is the one after the first run again' equals "$(snapshot "$ROOT_DIR" live)" "$live_after_first"
 
 run "$INSTALL_PATH_UNDER_TEST" rollback --root "$ROOT_DIR" --all
 check 'rollback --all succeeds' equals "$RC" 0
 check 'it removes the drop-in' test ! -e "$DROPIN"
-check 'the guard unit' test ! -e "$(unit_path qpanel-runner-guard.service)"
 check 'the user unit' test ! -e "$ROOT_DIR/etc/systemd/user/qpanel-runner-docker.service"
-check 'the settings and the hooks' test ! -e "$ROOT_DIR/etc/qpanel-runner/guard.conf" -a ! -e "$ROOT_DIR/usr/local/libexec/qpanel-runner/guard.sh"
+check 'the hooks' test ! -e "$ROOT_DIR/usr/local/libexec/qpanel-runner/job-completed.sh" -a ! -e "$ROOT_DIR/usr/local/libexec/qpanel-runner/stop-leftovers.sh"
 check 'it puts the PATH file back as it was' cmp -s "$FIX/path.original" "$ROOT_DIR/home/runner/actions-runner/.path"
 check 'the vendor unit is still as it was' cmp -s "$FIX/unit.original" "$(unit_path "$RUNNER_UNIT")"
 check 'trivy and semgrep stay (a rollback keeps the tools)' test -x "$ROOT_DIR/home/runner/.local/bin/trivy"
@@ -752,7 +466,7 @@ rollback_leftovers() {
 		find . -type f -not -path './var/backups/*' -not -path './home/runner/.local/*' | sort
 	)
 }
-original_files="$(cd "$ROOT_DIR" && sort <<< "$(printf '%s\n' ./etc/systemd/system/"$RUNNER_UNIT" ./etc/resolv.conf ./proc/sys/net/ipv4/ip_local_port_range \
+original_files="$(cd "$ROOT_DIR" && sort <<< "$(printf '%s\n' ./etc/systemd/system/"$RUNNER_UNIT" \
 	./home/runner/actions-runner/.runner ./home/runner/actions-runner/.credentials ./home/runner/actions-runner/.path ./home/runner/actions-runner/runsvc.sh)")"
 check 'no file of the installer is left (outside the backups and the tools)' equals "$(rollback_leftovers)" "$original_files"
 inst
@@ -794,230 +508,180 @@ refute 'and pipx is not run' output_has 'pipx install semgrep'
 inst --semgrep-version "$SEMGREP_OLDER"
 check 'another pin than the recorded one is installed too, a downgrade included (the pin is exact)' output_has "pipx install semgrep==$SEMGREP_OLDER"
 
-# ---- 5b. a LAN endpoint allowed on purpose ---------------------------------------------------------------------------------------------------
-echo "$TEST_NAME: LAN endpoints"
+# ---- 5b. the options of the removed network guard ------------------------------------------------------------------------------------------------
+# The owner's saved commands name them: accepted, said once, and without any effect.
+echo "$TEST_NAME: options of the removed guard"
 new_host
-before="$(snapshot "$ROOT_DIR")"
-inst --dry-run --allow-lan-endpoint "$ENDPOINT4:5432" --allow-lan-endpoint "[$ENDPOINT6]:5432" --allow-host-port 1
-check 'a dry run with endpoints succeeds' equals "$RC" 0
-check 'and says which endpoints it would open' output_has "LAN endpoints open: $ENDPOINT4:5432 [$ENDPOINT6]:5432"
-check 'and changes nothing' equals "$(snapshot "$ROOT_DIR")" "$before"
-inst --allow-lan-endpoint "$ENDPOINT4:5432" --allow-lan-endpoint "[$ENDPOINT6]:5432" --allow-host-port 1
-check 'the install with LAN endpoints and a host port succeeds' equals "$RC" 0
+inst
+cp "$ROOT_DIR/etc/systemd/system/$RUNNER_UNIT.d/10-hardening.conf" "$FIX/dropin.plain"
+refute 'a run without them says nothing of a removed guard' output_has 'the network guard was removed'
+PLAIN="$FIX/dropin.plain"
+new_host
+inst --lan-cidr "$LAN4" --lan-cidr 2001:db8:1::/48 --allow-lan-endpoint "$ENDPOINT4:5432" --allow-lan-endpoint "$ENDPOINT4:6000" --allow-host-port 1
 DROPIN="$ROOT_DIR/etc/systemd/system/$RUNNER_UNIT.d/10-hardening.conf"
-CONF_EP="$ROOT_DIR/etc/qpanel-runner/guard.conf"
-check 'the settings name the endpoints, as given' grep -qx "ALLOW_LAN_ENDPOINTS=$ENDPOINT4:5432 \[$ENDPOINT6\]:5432" "$CONF_EP"
-check 'and the host port' grep -qx 'ALLOW_HOST_PORTS=1' "$CONF_EP"
-check 'the LAN ranges are still blocked in the settings' grep -qx "LAN_CIDRS=$LAN4 $LAN6" "$CONF_EP"
-endpoint_conf_ok() { ENDPOINTS_GIVEN=1 guard_conf_ok "$1"; }
-check 'the settings hold no address that was not given (the endpoint included)' endpoint_conf_ok "$CONF_EP"
-refute 'negative control: the same settings fail when no endpoint was given' quiet guard_conf_ok "$CONF_EP"
-check 'the drop-in allows the two addresses, and by address only (no port)' grep -qx "IPAddressAllow=$ENDPOINT4 $ENDPOINT6" "$DROPIN"
-check 'the drop-in has every hardening key, the LAN still denied, no empty IPAddressAllow=' drop_in_ok "$DROPIN"
-check 'the drop-in has the resolver and loopback allows and the endpoints: three lines' equals "$(grep -c '^IPAddressAllow=' "$DROPIN")" 3
-# allow_order_ok FILE: loopback, the resolver, the endpoints, then the deny list, in that order and one line each.
-allow_order_ok() {
-	local keys
-	keys="$(grep -E '^IPAddressAllow=|^IPAddressDeny=' "$1" | sed -E 's/^(IPAddress(Allow|Deny)=[^ ]*).*/\1/' | tr '\n' ' ')"
-	[ "$keys" = "IPAddressAllow=localhost IPAddressAllow=$DNS_IP IPAddressAllow=$ENDPOINT4 IPAddressDeny=0.0.0.0/8 " ]
-}
-check 'the endpoint line comes after loopback and the resolver and before the deny list' allow_order_ok "$DROPIN"
-sed "/^IPAddressAllow=$ENDPOINT4 /d" "$DROPIN" > "$FIX/broken.conf"
-refute 'negative control: a drop-in with no endpoint line fails the order check' quiet allow_order_ok "$FIX/broken.conf"
-check 'the LAN ranges are still in the drop-in deny list' grep -qE "^IPAddressDeny=.*$LAN4" "$DROPIN"
-sed "/^IPAddressAllow=$ENDPOINT4 /d" "$DROPIN" > "$FIX/broken.conf"
-refute 'negative control: the endpoint check sees a drop-in without the endpoint line' quiet grep -qx "IPAddressAllow=$ENDPOINT4 $ENDPOINT6" "$FIX/broken.conf"
-{ cat "$DROPIN"; echo 'IPAddressAllow='; } > "$FIX/broken.conf"
-refute 'negative control: an empty IPAddressAllow= (it resets the list) fails the drop-in check' quiet drop_in_ok "$FIX/broken.conf"
-# dropin_addresses_known FILE: the only addresses of the drop-in's settings are the given ones and the blocked ranges.
-dropin_addresses_known() {
-	local address
-	while read -r address; do
-		case "$address" in
-		"$ENDPOINT4" | "$DNS_IP" | 192.0.2.0 | 0.0.0.0 | 10.0.0.0 | 100.64.0.0 | 169.254.0.0 | 172.16.0.0 | 192.0.0.0 | 192.168.0.0 | 198.18.0.0 | 224.0.0.0) ;;
-		*) echo "    unexpected address in the drop-in: $address" >&2; return 1 ;;
-		esac
-	done < <(grep -v '^#' "$1" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' | sort -u)
-}
-check 'the drop-in holds no address but the ones given and the blocked ranges' dropin_addresses_known "$DROPIN"
-sed "s/^IPAddressAllow=$ENDPOINT4 /IPAddressAllow=203.0.113.99 /" "$DROPIN" > "$FIX/broken.conf"
-refute 'negative control: an address nobody gave fails that check' quiet dropin_addresses_known "$FIX/broken.conf"
-if command -v systemd-analyze > /dev/null 2>&1; then
-	check 'systemd-analyze accepts the drop-in with endpoints' analyze_is_silent
-fi
-after_endpoints="$(snapshot "$ROOT_DIR")"
-inst --allow-lan-endpoint "$ENDPOINT4:5432" --allow-lan-endpoint "[$ENDPOINT6]:5432" --allow-host-port 1
-check 'a second run with the same endpoints succeeds and changes nothing' equals "$RC:$(snapshot "$ROOT_DIR")" "0:$after_endpoints"
-inst --allow-host-port 1
-check 'a run without the endpoints closes them again (settings)' grep -qx 'ALLOW_LAN_ENDPOINTS=' "$CONF_EP"
-check 'and the drop-in is the one without an endpoint line' equals "$(grep -c '^IPAddressAllow=' "$DROPIN")" 2
-check 'and still passes the drop-in check' drop_in_ok "$DROPIN"
-# The second endpoint on the same address is one IPAddressAllow= item.
-inst --allow-lan-endpoint "$ENDPOINT4:5432" --allow-lan-endpoint "$ENDPOINT4:6000"
-check 'two endpoints on one address allow that address once' grep -qx "IPAddressAllow=$ENDPOINT4" "$DROPIN"
+check 'the old options are accepted' equals "$RC" 0
+check 'one line says the guard was removed' equals "$(grep -c 'the network guard was removed' "$FIX/out")" 1
+check 'and names what it ignores' output_has 'ignored: --allow-host-port --allow-lan-endpoint --lan-cidr:'
+check 'the drop-in is the one of a run without them' cmp -s "$PLAIN" "$DROPIN"
+refute 'and no settings of a guard are written' test -e "$ROOT_DIR/etc/qpanel-runner"
+refute 'negative control: the address of an ignored option would be seen in a drop-in that used it' \
+	cmp -s "$PLAIN" <(cat "$DROPIN"; echo "IPAddressAllow=$ENDPOINT4")
+inst --lan-cidr
+check 'an old option with no value is still a usage error' equals "$RC" 1
 
-# ---- 6. the guard script ----------------------------------------------------------------------------------------------------------------------
-echo "$TEST_NAME: guard.sh"
-new_host
-G="$FIX/guard"
-mkdir -p "$G"
-cat > "$G/guard.conf" << EOF
-# qpanel-runner-managed
-TABLE=qpanel_runner_guard
-RUNNER_USER=runner
-LAN_CIDRS=$LAN4 $LAN6
-DNS_ADDRS=$DNS_IP
-HOST_SERVICE_PORTS=5432 6379-6381
-ALLOW_HOST_PORTS=
-ALLOW_LAN_ENDPOINTS=
-DOCKER_PORTS=32768-60999
-EOF
-printf 'runner:296608:65536\n' > "$G/subuid"
-# A fake nft that logs what it was asked and says what the test wants it to say.
-cat > "$FIX/bin/nft" << 'NFT'
-#!/usr/bin/env bash
-echo "nft $*" >> "$FIX_LOG"
-if [ "${1:-}" = list ]; then
-	[ -e "$FIX_LOADED" ] || exit 1
-	echo '	chain output {'
-	echo '		type filter hook output priority filter; policy accept;'
-	exit 0
-fi
-case " $* " in *' -f - '*) cat > /dev/null ;; *) ;; esac
-NFT
-chmod 755 "$FIX/bin/nft"
-cat > "$FIX/bin/id" << 'ID'
-#!/usr/bin/env bash
-if [ "$1" = -nG ]; then cat "$FIX_GROUPS"; exit 0; fi
-exec /usr/bin/id "$@"
-ID
-chmod 755 "$FIX/bin/id"
-echo runner > "$G/groups"
-guard() {
-	FIX_LOG="$G/nft.log" FIX_LOADED="$G/loaded" FIX_GROUPS="$G/groups" PATH="$FIX/bin:$PATH" QPANEL_GUARD_CONF="${CONF_UNDER_TEST:-$G/guard.conf}" \
-		QPANEL_GUARD_UID=1003 QPANEL_GUARD_SUBUID_FILE="$G/subuid" QPANEL_GUARD_EXTRA_DENY='' QPANEL_GUARD_NFT="$FIX/bin/nft" "$GUARD" "$@" \
-		> "$FIX/out" 2>&1
-	RC=$?
+# ---- 6. a host that still has the guard -------------------------------------------------------------------------------------------------------------
+# As the installer with the guard left it: three runner units with their drop-ins, the guard unit, script and settings, and the
+# manifest of that run.
+echo "$TEST_NAME: removing the guard"
+UNIT2=actions.runner.Axiumine.example-runner-2.service
+UNIT3=actions.runner.Axiumine.example-runner-3.service
+GUARDED_UNITS=("$RUNNER_UNIT" "$UNIT2" "$UNIT3")
+dropin_of() { printf '%s/etc/systemd/system/%s.d/10-hardening.conf' "$ROOT_DIR" "$1"; }
+GUARD_FILES=(etc/systemd/system/qpanel-runner-guard.service usr/local/libexec/qpanel-runner/guard.sh etc/qpanel-runner/guard.conf)
+guard_whole() {
+	local file
+	for file in "${GUARD_FILES[@]}"; do [ -f "$ROOT_DIR/$file" ] || return 1; done
 }
-guard render
-check 'render works with neither root nor nft' equals "$RC" 0
-check 'it keys every rule on the uid of the runner and its subuid range' output_has 'meta skuid { 1003, 296608-362143 } jump runner_egress'
-# A packet with no socket (neighbour discovery, MLD, ICMP errors) has no uid: `skuid !=` does not match it any more than `skuid` does.
-# The guard therefore jumps on a match and never accepts on a mismatch.
-no_uid_mismatch() { ! grep -Eq 'skuid[[:space:]]*!=' "$FIX/out"; }
-check 'no rule matches on another uid, which a packet with no socket never does' no_uid_mismatch
-cp "$FIX/out" "$FIX/out.keep"
-printf '\t\tmeta skuid != { 1003 } accept\n' >> "$FIX/out"
-refute 'negative control: a ruleset with a uid mismatch fails that check' quiet no_uid_mismatch
-cp "$FIX/out.keep" "$FIX/out"
-check 'it names the LAN range' output_has "$LAN4"
-check 'and the IPv6 one' output_has "$LAN6"
-check 'it answers "administratively prohibited"' output_has 'reject with icmp type admin-prohibited'
-only_own_table() { ! grep -E '^(delete )?table inet ' "$FIX/out" | grep -vq 'table inet qpanel_runner_guard'; }
-check 'it names one table, the guard'"'"'s own, and no other' only_own_table
-refute 'the table of another runner is not named' output_has aximem
-render_addresses_known() {
-	local address
-	while read -r address; do
-		case "$address" in
-		192.0.2.* | 198.51.100.53 | 0.0.0.0 | 10.0.0.0 | 100.64.0.0 | 169.254.0.0 | 172.16.0.0 | 192.0.0.0 | 192.168.0.0 | 198.18.0.0 | 224.0.0.0) ;;
-		*) return 1 ;;
-		esac
-	done < <(grep -oE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' "$FIX/out" | sort -u)
+guard_gone() {
+	local file
+	for file in "${GUARD_FILES[@]}"; do [ ! -e "$ROOT_DIR/$file" ] || return 1; done
 }
-check 'render holds no address that is not in the settings or a blocked range' render_addresses_known
-
-refute 'with no endpoint the rules name none' output_has 'LAN endpoint allowed on purpose'
-guard allow-addrs
-check 'allow-addrs with no endpoint prints nothing' equals "$RC:$(cat "$FIX/out")" '0:'
-
-guard deny-list
-check 'deny-list gives the static ranges and the LAN ranges for the unit' output_has "$LAN4"
-refute 'and not loopback' output_has '127.'
-
-sed "s|^ALLOW_LAN_ENDPOINTS=.*|ALLOW_LAN_ENDPOINTS=$ENDPOINT4:5432 [$ENDPOINT6]:5433 $ENDPOINT4:6000|" "$G/guard.conf" > "$G/ep.conf"
-CONF_UNDER_TEST="$G/ep.conf"
-guard render
-check 'render with endpoints works' equals "$RC" 0
-check 'it opens one TCP port of one IPv4 address' output_has "ip daddr $ENDPOINT4 tcp dport 5432 counter accept"
-check 'and another port of it, as a rule of its own' output_has "ip daddr $ENDPOINT4 tcp dport 6000 counter accept"
-check 'and one TCP port of one IPv6 address' output_has "ip6 daddr $ENDPOINT6 tcp dport 5433 counter accept"
-refute 'it never opens the address as a whole' output_has "ip daddr $ENDPOINT4 counter accept"
-endpoint_rule_order() {
-	local own endpoint deny4 deny6 multicast
-	own="$(grep -n 'this host and its loopback' "$FIX/out" | tail -n 1 | cut -d: -f1)"
-	multicast="$(grep -n 'broadcast and multicast' "$FIX/out" | cut -d: -f1)"
-	endpoint="$(grep -n 'LAN endpoint allowed on purpose' "$FIX/out" | cut -d: -f1 | paste -sd' ')"
-	deny4="$(grep -n '@deny4' "$FIX/out" | cut -d: -f1)"
-	deny6="$(grep -n '@deny6' "$FIX/out" | cut -d: -f1)"
-	local line
-	for line in $endpoint; do
-		[ "$line" -gt "$own" ] && [ "$line" -gt "$multicast" ] && [ "$line" -lt "$deny4" ] && [ "$line" -lt "$deny6" ] || return 1
+guarded_host() {
+	local n unit file
+	new_host
+	for n in 2 3; do
+		sed "s|/actions-runner|/actions-runner-$n|g" "$(unit_path "$RUNNER_UNIT")" > "$(unit_path "actions.runner.Axiumine.example-runner-$n.service")"
+		cp -Rp "$ROOT_DIR/home/runner/actions-runner" "$ROOT_DIR/home/runner/actions-runner-$n"
 	done
-	[ -n "$endpoint" ]
+	for unit in "${GUARDED_UNITS[@]}"; do inst --unit "$unit"; done
+	# The guard lines go in once every unit has its drop-in: an install rewrites all of them.
+	for unit in "${GUARDED_UNITS[@]}"; do
+		file="$(dropin_of "$unit")"
+		sed -i -e '/^\[Unit\]$/a Requires=qpanel-runner-guard.service\nAfter=qpanel-runner-guard.service' \
+			-e 's|^ExecStartPre=.*|ExecStartPre=+/usr/local/libexec/qpanel-runner/guard.sh preflight|' "$file"
+		printf 'IPAddressAllow=localhost\nIPAddressAllow=198.51.100.53\nIPAddressDeny=192.0.2.0/24 10.0.0.0/8\n' >> "$file"
+	done
+	mkdir -p "$ROOT_DIR/etc/qpanel-runner"
+	printf '# qpanel-runner-managed\n[Unit]\nDescription=egress guard\n' > "$ROOT_DIR/etc/systemd/system/qpanel-runner-guard.service"
+	printf '#!/bin/sh\n# qpanel-runner-managed\n' > "$ROOT_DIR/usr/local/libexec/qpanel-runner/guard.sh"
+	printf '# qpanel-runner-managed\nTABLE=qpanel_runner_guard\n' > "$ROOT_DIR/etc/qpanel-runner/guard.conf"
+	rm -rf -- "${ROOT_DIR:?}/var/backups/qpanel-runner"
+	mkdir -p "$ROOT_DIR/var/backups/qpanel-runner"
+	{
+		echo 'run 20260101T000000Z-1'
+		for file in "${GUARD_FILES[@]}"; do echo "created /$file"; done
+		for unit in "${GUARDED_UNITS[@]}"; do echo "created /etc/systemd/system/$unit.d/10-hardening.conf"; done
+		echo 'enabled qpanel-runner-guard.service'
+	} > "$ROOT_DIR/var/backups/qpanel-runner/manifest"
 }
-check 'the endpoint rules come after the host and multicast refusals and before the LAN refusal' endpoint_rule_order
-sed '/LAN endpoint allowed on purpose/d' "$FIX/out" > "$FIX/out.broken"
-cp "$FIX/out" "$FIX/out.keep"
-cp "$FIX/out.broken" "$FIX/out"
-refute 'negative control: a ruleset with no endpoint rule fails the order check' quiet endpoint_rule_order
-cp "$FIX/out.keep" "$FIX/out"
-render_ep_addresses_known() { render_addresses_known; }
-check 'the rules hold no address that is not in the settings or a blocked range' render_ep_addresses_known
-guard allow-addrs
-check 'allow-addrs prints each address once, whatever the number of ports' equals "$(cat "$FIX/out")" "$ENDPOINT4
-$ENDPOINT6"
-: > "$G/loaded"
-guard check
-check 'check lists the endpoints as they were written' output_has "open, LAN endpoints: $ENDPOINT4:5432, [$ENDPOINT6]:5433, $ENDPOINT4:6000"
-rm -f -- "$G/loaded"
-unset CONF_UNDER_TEST
+# line_of TEXT FILE: the number of the first line that holds TEXT.
+line_of() { grep -nF -m 1 -- "$1" "$2" | cut -d: -f1; }
+# in_order FILE TEXT...: each text is in the file, and after the one before it.
+in_order() {
+	local file="$1" last=0 text line
+	shift
+	for text in "$@"; do
+		line="$(line_of "$text" "$file")"
+		[ -n "$line" ] && [ "$line" -gt "$last" ] || { echo "    out of order or missing: $text" >&2; return 1; }
+		last="$line"
+	done
+}
+LIFT_ORDER=(
+	"wrote      /etc/systemd/system/$UNIT3.d/10-hardening.conf"
+	'would run: systemctl daemon-reload'
+	'would run: systemctl set-property --runtime'
+	'would run: systemctl disable --now qpanel-runner-guard.service'
+	'would run: /usr/sbin/nft delete table inet qpanel_runner_guard'
+	'removed    /etc/systemd/system/qpanel-runner-guard.service'
+)
 
-guard up
-check 'up checks the ruleset, then loads it' equals "$(grep -c '^nft -c -f -' "$G/nft.log"):$(grep -c '^nft -f -' "$G/nft.log")" 1:1
-: > "$G/nft.log"
-sed 's/^TABLE=.*/TABLE=aximem_ci_guard/' "$G/guard.conf" > "$G/other.conf"
-FIX_LOG="$G/nft.log" QPANEL_GUARD_CONF="$G/other.conf" QPANEL_GUARD_UID=1003 QPANEL_GUARD_NFT="$FIX/bin/nft" "$GUARD" up > "$FIX/out" 2>&1
-check 'a settings file naming another table is refused' test "$?" -ne 0
-check 'the message says the guard touches no other table' output_has 'touches no other'
-refute 'and nft was never called' test -s "$G/nft.log"
-FIX_LOG="$G/nft.log" QPANEL_GUARD_CONF="$G/other.conf" QPANEL_GUARD_UID=1003 QPANEL_GUARD_NFT="$FIX/bin/nft" "$GUARD" down > "$FIX/out" 2>&1
-check 'down removes only the guard'"'"'s own table' equals "$(grep -c 'delete table inet qpanel_runner_guard' "$G/nft.log")" 1
-check 'and no other' equals "$(grep -c 'delete table' "$G/nft.log")" 1
-: > "$G/nft.log"
-guard check
-check 'check fails when the table is not loaded' test "$RC" -ne 0
-check 'and says the runner would have no guard' output_has 'would have no egress guard'
-: > "$G/loaded"
-guard check
-check 'check passes when it is loaded' equals "$RC" 0
-check 'and lists what is blocked' output_has "blocked, networks:   "
-check 'the list names the LAN range' output_has "$LAN4"
-guard --check
-check '--check is the same' equals "$RC" 0
-guard preflight
-check 'preflight passes with the table loaded and no privileged group' equals "$RC" 0
-echo 'runner docker' > "$G/groups"
-guard preflight
-check 'preflight refuses the runner while it is in the docker group' test "$RC" -ne 0
-check 'and says which group' output_has 'in the group docker'
-echo 'runner' > "$G/groups"
-rm -f -- "$G/loaded"
-guard preflight
-check 'preflight refuses a runner with no table' test "$RC" -ne 0
-: > "$G/nft.log"
-for bad in 'LAN_CIDRS=not-a-network' 'LAN_CIDRS=999.1.1.1/24' 'LAN_CIDRS=' 'HOST_SERVICE_PORTS=70000' 'HOST_SERVICE_PORTS=9-1' 'DOCKER_PORTS=abc' 'DNS_ADDRS=' \
-	'DNS_ADDRS=300.1.1.1' 'RUNNER_USER=Root;rm' 'LAN_CIDRS=192.0.2.0/24;reboot' 'HOST_SERVICE_PORTS=5432;x' 'ALLOW_HOST_PORTS=1;x' 'DOCKER_PORTS=32768-60999;x' \
-	"ALLOW_LAN_ENDPOINTS=$ENDPOINT4" "ALLOW_LAN_ENDPOINTS=$ENDPOINT4:0" "ALLOW_LAN_ENDPOINTS=$ENDPOINT4:70000" "ALLOW_LAN_ENDPOINTS=$ENDPOINT4:5432-5440" \
-	"ALLOW_LAN_ENDPOINTS=$ENDPOINT4:05432" 'ALLOW_LAN_ENDPOINTS=127.0.0.1:5432' 'ALLOW_LAN_ENDPOINTS=0.0.0.0:80' 'ALLOW_LAN_ENDPOINTS=224.0.0.1:80' \
-	'ALLOW_LAN_ENDPOINTS=999.1.1.1:80' 'ALLOW_LAN_ENDPOINTS=192.0.2.060:80' 'ALLOW_LAN_ENDPOINTS=[::1]:5432' 'ALLOW_LAN_ENDPOINTS=[::]:5432' \
-	'ALLOW_LAN_ENDPOINTS=[ff02::1]:80' "ALLOW_LAN_ENDPOINTS=$ENDPOINT6:5432" "ALLOW_LAN_ENDPOINTS=[$ENDPOINT6/64]:5432" "ALLOW_LAN_ENDPOINTS=$ENDPOINT4:5432;reboot" \
-	'ALLOW_LAN_ENDPOINTS=abc:80'; do
-	{ cat "$G/guard.conf"; echo "$bad"; } > "$G/bad.conf"
-	FIX_LOG="$G/nft.log" QPANEL_GUARD_CONF="$G/bad.conf" QPANEL_GUARD_UID=1003 QPANEL_GUARD_NFT="$FIX/bin/nft" "$GUARD" render > "$FIX/out" 2>&1
-	check "render refuses the setting '$bad'" test "$?" -ne 0
+guarded_host
+check 'the fixture is a guarded host' guard_whole
+refute 'negative control: its drop-in is not free of guard lines' no_guard_lines "$(dropin_of "$UNIT2")"
+before="$(snapshot "$ROOT_DIR")"
+run "$INSTALL_PATH_UNDER_TEST" status --root "$ROOT_DIR"
+check 'status on a guarded host succeeds' equals "$RC" 0
+check 'and warns that the guard is still there' output_has 'the removed network guard is still here'
+inst --dry-run
+check 'a dry run on a guarded host succeeds' equals "$RC" 0
+check 'it says it would stop the guard unit' output_has 'would run: systemctl disable --now qpanel-runner-guard.service'
+check 'and remove its files' output_has 'would remove /usr/local/libexec/qpanel-runner/guard.sh'
+check 'and changes nothing' equals "$(snapshot "$ROOT_DIR")" "$before"
+
+inst
+check 'the install over a guarded host succeeds, with three units and no --unit' equals "$RC" 0
+for unit in "${GUARDED_UNITS[@]}"; do
+	check "$unit: no address filter and no guard requirement is left" no_guard_lines "$(dropin_of "$unit")"
+	check "$unit: the group check is there" grep -qF "! id -nG runner | grep -qwE" "$(dropin_of "$unit")"
+	check "$unit: its IP filter is lifted while it runs" output_has "would run: systemctl set-property --runtime $unit IPAddressAllow=any"
 done
-refute 'a bad setting never reached nft' test -s "$G/nft.log"
+check 'the drop-in of the first unit has every hardening key' drop_in_ok "$(dropin_of "$RUNNER_UNIT")"
+check 'each drop-in keeps its own runner folder' grep -qx 'Environment=QPANEL_RUNNER_DIR=/home/runner/actions-runner-2' "$(dropin_of "$UNIT2")"
+check 'drop-ins first, reload, live filter, then the unit, the table and the files' in_order "$FIX/out" "${LIFT_ORDER[@]}"
+tac "$FIX/out" > "$FIX/out.reversed"
+refute 'negative control: the reversed log fails the order check' quiet in_order "$FIX/out.reversed" "${LIFT_ORDER[@]}"
+check 'the guard files are gone' guard_gone
+refute 'and their folder' test -e "$ROOT_DIR/etc/qpanel-runner"
+refute 'no unit is restarted for that' output_has 'systemctl restart'
+refute 'nor stopped' output_has 'systemctl stop'
+check 'and it says so' output_has 'not restarted: removing the network guard needs no restart'
+after_lift="$(snapshot "$ROOT_DIR")"
+inst
+check 'a second run succeeds and changes nothing' equals "$RC:$(snapshot "$ROOT_DIR")" "0:$after_lift"
+refute 'and has no guard to remove' output_has 'network guard'
+run "$INSTALL_PATH_UNDER_TEST" status --root "$ROOT_DIR"
+check 'status lists the drop-ins of the other units' output_has "installed:   /etc/systemd/system/$UNIT3.d/10-hardening.conf"
+refute 'and warns of no guard' output_has 'still here'
+
+run "$INSTALL_PATH_UNDER_TEST" rollback --root "$ROOT_DIR"
+check 'rollback of the run that removed the guard succeeds' equals "$RC" 0
+check 'it says it keeps the drop-in' output_has "kept       /etc/systemd/system/$UNIT2.d/10-hardening.conf (the network guard is not brought back)"
+for unit in "${GUARDED_UNITS[@]}"; do
+	check "$unit: rollback brings no guard line back" no_guard_lines "$(dropin_of "$unit")"
+done
+check 'nor a guard file' guard_gone
+refute 'and restarts nothing' output_has 'systemctl restart'
+run "$INSTALL_PATH_UNDER_TEST" rollback --root "$ROOT_DIR" --all
+check 'rollback --all after it succeeds' equals "$RC" 0
+refute 'no drop-in is left' test -e "$(dropin_of "$UNIT2")"
+check 'and no guard file' guard_gone
+refute 'and it does not try to stop a guard unit that is gone' output_has 'disable --now qpanel-runner-guard.service'
+
+# Rollback on a host the new installer never ran on: the guard stays whole or goes whole.
+guarded_host
+printf 'run 20260102T000000Z-2\ncreated /etc/qpanel-runner/other\n' >> "$ROOT_DIR/var/backups/qpanel-runner/manifest"
+run "$INSTALL_PATH_UNDER_TEST" rollback --root "$ROOT_DIR"
+check 'a rollback that leaves units requiring the guard succeeds' equals "$RC" 0
+check 'and leaves the guard whole' guard_whole
+check 'and says why' output_has 'a unit still requires it'
+run "$INSTALL_PATH_UNDER_TEST" rollback --root "$ROOT_DIR" --all
+check 'rollback --all of a guarded host succeeds' equals "$RC" 0
+check 'it removes the guard whole' guard_gone
+refute 'and the drop-ins' test -e "$(dropin_of "$RUNNER_UNIT")"
+check 'the units are reloaded without the requirement before the guard unit stops' in_order "$FIX/out" \
+	'would run: systemctl daemon-reload' 'would run: systemctl disable --now qpanel-runner-guard.service'
+
+# A drop-in of ours with no unit, or one that runs as root, cannot be rewritten: nothing is changed, the guard included.
+guarded_host
+rm -f -- "$(unit_path "$UNIT3")"
+before="$(snapshot "$ROOT_DIR")"
+inst --unit "$RUNNER_UNIT"
+check 'a drop-in of ours whose unit is gone stops the run' equals "$RC" 1
+check 'and says which' output_has "the unit $UNIT3 is not there"
+check 'and changes nothing' equals "$(snapshot "$ROOT_DIR")" "$before"
+sed 's/^User=runner$/User=root/' "$(unit_path "$RUNNER_UNIT")" > "$(unit_path "$UNIT3")"
+before="$(snapshot "$ROOT_DIR")"
+inst --unit "$RUNNER_UNIT"
+check 'a drop-in of ours on a unit that runs as root is refused' equals "$RC" 2
+check 'and changes nothing' equals "$(snapshot "$ROOT_DIR")" "$before"
+
+# A guard unit that is not this installer's is nobody's to stop.
+new_host
+printf '[Unit]\nDescription=somebody else\n' > "$(unit_path qpanel-runner-guard.service)"
+inst
+check 'a foreign qpanel-runner-guard.service does not stop the install' equals "$RC" 0
+check 'it is left as it was' grep -q 'somebody else' "$(unit_path qpanel-runner-guard.service)"
+refute 'and is not disabled' output_has 'disable --now qpanel-runner-guard.service'
 
 # ---- 7. the hook that empties the work folder ---------------------------------------------------------------------------------------------------
 echo "$TEST_NAME: job-completed.sh"
@@ -1151,39 +815,7 @@ echo "$TEST_NAME: prove-isolation.sh"
 run runner/prove-isolation.sh --selftest
 check 'its own selftest passes (fakes: a hardened runner passes, each broken promise fails)' equals "$RC" 0
 check 'and reports how many' output_has 'prove-isolation selftest: '
-run runner/prove-isolation.sh
-check 'with no --lan-host it refuses to run (status 2)' equals "$RC" 2
-run runner/prove-isolation.sh --lan-host 192.0.2.50 --host-port 70000
-check 'a bad port is refused (status 2)' equals "$RC" 2
-
-# ---- 10. the guard against a pretend network ---------------------------------------------------------------------------------------------------------
-echo "$TEST_NAME: the egress guard on a pretend network"
-net_section() {
-	if ! command -v unshare > /dev/null 2>&1 || ! command -v ip > /dev/null 2>&1 || ! command -v setpriv > /dev/null 2>&1 \
-		|| [ ! -x /usr/sbin/nft ] || [ ! -x /usr/bin/python3 ]; then
-		skip 'the network test needs unshare, ip, setpriv, /usr/sbin/nft and /usr/bin/python3'
-		return
-	fi
-	if ! unshare --user --map-root-user --map-auto --net --mount -- true > /dev/null 2>&1; then
-		skip 'the network test needs user namespaces with a subuid range (unshare --map-auto)'
-		return
-	fi
-	local out line
-	out="$(RUNNER_SELFTEST_INNER=1 unshare --user --map-root-user --map-auto --net --mount -- "$0" --net-inner 2>&1)"
-	while IFS= read -r line; do
-		case "$line" in
-		'NET ok '*) pass ;;
-		'NET FAIL '*) fail "${line#NET FAIL }" ;;
-		*) ;;
-		esac
-	done <<< "$out"
-	if ! grep -q '^NET ok' <<< "$out"; then
-		fail 'the network test produced no result'
-		printf '%s\n' "$out" | sed 's/^/      | /' | tail -n 20
-	fi
-	# The checks are real: the inner half reports its own failures, and a run that fails to load the ruleset says so.
-	if grep -q '^NET FAIL' <<< "$out"; then printf '%s\n' "$out" | grep '^NET FAIL' | sed 's/^/      | /'; fi
-}
-net_section
+run runner/prove-isolation.sh --lan-host 192.0.2.50
+check 'it checks no network: a LAN option is unknown (status 2)' equals "$RC" 2
 
 finish

@@ -5,15 +5,13 @@
 # The vendor unit is not touched; `install.sh rollback` removes this file.
 #
 # What a job of a public repository gets: the runner user, no group that is root on the host, no new privilege, a file system
-# that is read-only apart from the runner's own home, none of the projects and data of the host, no LAN and none of the host's
-# own services. Its Docker is a rootless daemon the user's manager runs (qpanel-runner-docker.service), outside this unit.
+# that is read-only apart from the runner's own home, none of the projects and data of the host. No network is filtered: a job
+# reaches the LAN and the host's services (ADR-061). Its Docker is a rootless daemon the user's manager runs
+# (qpanel-runner-docker.service), outside this unit.
 #
 # ⚠️ Written against systemd 257 and never run on the real machine by whoever wrote it: the first `systemctl restart` is the
 # test. If the runner does not start, `journalctl -u @UNIT@` names the line, and `install.sh rollback` puts everything back.
 [Unit]
-# Fail closed: no guard table, no runner. Requires= also stops the runner when the guard unit is stopped or restarted.
-Requires=qpanel-runner-guard.service
-After=qpanel-runner-guard.service
 # The runner user's manager holds the rootless Docker daemon (linger keeps it running with nobody logged in).
 Wants=user@@UID@.service
 After=user@@UID@.service
@@ -22,7 +20,7 @@ After=user@@UID@.service
 # ---- who: the runner user, nothing more
 # ⚠️ An empty SupplementaryGroups= only resets the list of this unit: systemd still adds the groups the user has in /etc/group.
 # What keeps `docker` away is `gpasswd -d` (install.sh), and the ExecStartPre= below, which refuses to start the runner while
-# the user is in such a group.
+# the user is in a group that is root on the host.
 SupplementaryGroups=
 NoNewPrivileges=yes
 CapabilityBoundingSet=
@@ -32,7 +30,7 @@ RestrictRealtime=yes
 LockPersonality=yes
 SystemCallArchitectures=native
 LimitCORE=0
-ExecStartPre=+@LIBEXEC@/guard.sh preflight
+ExecStartPre=+/bin/sh -c '! id -nG @RUNNER_USER@ | grep -qwE "docker|sudo|wheel|root|adm|disk|lxd|libvirt"'
 
 # ---- what a job sees of the host: its own home, a private /tmp, nothing of the owner's projects
 ProtectSystem=strict
@@ -77,14 +75,3 @@ Environment=DOCKER_HOST=unix:///run/user/@UID@/docker.sock
 Environment=ACTIONS_RUNNER_HOOK_JOB_COMPLETED=@LIBEXEC@/job-completed.sh
 Environment=QPANEL_RUNNER_DIR=@RUNNER_DIR@
 Environment=QPANEL_RUNNER_WORK=@WORK@
-
-# ---- network, second layer. The first is the nft table of qpanel-runner-guard.service, which also covers the containers
-# (their traffic leaves through slirp4netns, a process of the user's manager, not of this unit). The kernel here drops, for
-# every process of this unit, the ranges below, whatever happens to the table. An address of IPAddressAllow= beats
-# IPAddressDeny=, so the resolver stays reachable; loopback is open here and the table narrows it to the ports of the
-# runner's own Docker. The LAN endpoints of --allow-lan-endpoint, when there are any, are allowed here by address: systemd's
-# filter knows no ports, so the table keeps each one to its single TCP port (and it alone covers the containers).
-IPAddressAllow=localhost
-IPAddressAllow=@DNS_ADDRS@
-@IP_ALLOW_ENDPOINTS@
-IPAddressDeny=@IP_DENY@

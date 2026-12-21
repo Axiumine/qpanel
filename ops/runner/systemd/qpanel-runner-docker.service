@@ -5,10 +5,9 @@
 # `loginctl enable-linger` keeps the user's manager, and so this daemon, running with nobody logged in.
 #
 # Modelled on the unit that `dockerd-rootless-setuptool.sh install` writes, with the network settings made explicit:
-#   - slirp4netns carries the containers' traffic. Its sockets belong to the runner user, which is what the nft guard
-#     (qpanel-runner-guard.service) matches: a container reaches the Internet and nothing of the LAN or of the host;
+#   - slirp4netns carries the containers' traffic, through sockets of the runner user; no network is filtered (ADR-061);
 #   - the port driver is `builtin`: a published port (a service container's) listens in the host's network namespace, as a
-#     socket of the runner user, on the range the guard leaves open;
+#     socket of the runner user;
 #   - DISABLE_HOST_LOOPBACK=true: a container cannot reach the host's 127.0.0.1 through slirp4netns' 10.0.2.2.
 # This daemon runs OUTSIDE the sandbox of the runner unit (it is started by the user's manager, not by the runner): what the
 # daemon itself needs (/dev/net/tun, /dev/fuse, user namespaces, newuidmap) is its own, and the runner's drop-in need not

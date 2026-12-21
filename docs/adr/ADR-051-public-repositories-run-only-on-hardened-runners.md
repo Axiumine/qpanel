@@ -1,6 +1,6 @@
 # ADR-051 — Jobs of the public repositories run only on hardened runners
 
-**Status:** accepted · **Date:** 2026-12-14 · **Deciders:** owner (no dedicated CI machine, 2026-12-14); Claude for the mechanism, under the standing instruction to decide defaults · **Plan:** Phase 19 · **Supersedes:** — · **Superseded by:** [ADR-056](./ADR-056-no-dedicated-runner-group.md) in part (item 2, the runner group)
+**Status:** accepted · **Date:** 2026-12-14 · **Deciders:** owner (no dedicated CI machine, 2026-12-14); Claude for the mechanism, under the standing instruction to decide defaults · **Plan:** Phase 19 · **Supersedes:** — · **Superseded by:** [ADR-056](./ADR-056-no-dedicated-runner-group.md) in part (item 2, the runner group); [ADR-061](./ADR-061-the-runner-has-no-network-guard.md) in part (the egress guard of item 1, the LAN and loopback checks of item 5)
 
 Amends ADR-014 (CI on the owner's self-hosted runners only) and records what ADR-044 (the repositories are public) left open.
 
@@ -52,3 +52,4 @@ The third option, with the second row as the fallback if rootless Docker cannot 
 - 2026-12-14: written with Phase 19 of the fix plan. The installer and the org changes need the owner's `sudo` and approval; until then the runners are as they were, and the exposure is the one S-02 and S-03 describe.
 - 2026-12-14: the installer is written and not yet run: `ops/runner/` (`install.sh`, `guard.sh`, `job-completed.sh`, `prove-isolation.sh`, `README.md`), tested without the real machine by `scripts/runner-selftest.sh`. The owner runs it with `sudo` (`--dry-run` first), then the runner group and `chmod` steps of its README; item 5's CI job is wired after that. Two points to check on the machine: whether the gates' Redis cluster (`docker run --network host`) works under rootless Docker, and that a job can still not reach what `/media` holds through the rootless daemon's namespaces (the file modes of item 4 are the real barrier).
 - 2026-12-15: ADR-054 amends the guard for one case: a named LAN endpoint (one address, one port), asked by the CLA repository's CI, decided by the owner. The rest of the LAN stays refused.
+- 2026-12-21: ADR-061 removes the network guard. The rest of the hardening stands.
