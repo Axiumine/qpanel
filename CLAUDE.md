@@ -44,6 +44,8 @@ Vitest 5, Stryker 10, ESLint 10 + Prettier.
 - ⚠️ **Every stored password, API key or connection secret lives in the `secret` table.** No query returns plaintext except
   `revealSecret(id)` (rate-limited, audited). Plaintext never reaches a log, Sentry, an error message, a GraphQL error or the urql
   cache; the SPA keeps a revealed value in component state only.
+- **Infisical is optional** (ADR-040): every program runs from its env file alone. A new variable a program reads goes in the list
+  of its `src/infisical.mts` as well, or Infisical cannot give it.
 - **Services connect to PostgreSQL as the `_app` role only**, never as a migrator or a superuser. Redis is a cluster: one command,
   one key, keys from the keyspace helpers.
 - **No Docker for development or production**: qPanel uses the PostgreSQL and Redis servers already deployed. Exceptions: CI service
