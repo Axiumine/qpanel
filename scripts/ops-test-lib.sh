@@ -420,7 +420,38 @@ write_shims() {
 			write_ring "$(field current)" "$(field versions | tr -d ' ' | tr ',' '\n' | grep -vx "$version" | paste -sd, | sed 's/,/, /g')"
 			echo "Retired master key version $version."
 			;;
-		'keygrip seed' | 'keygrip rotate' | 'keygrip retire')
+		'keygrip status')
+			ordered fail-tool 'keygrip status' && { echo 'KeygripError' >&2; exit 1; }
+			version=$(cat "$FIX/ctl/keygrip-version" 2> /dev/null || echo 1)
+			echo 'Target: Redis namespace qpanel_prod:'
+			echo "Key set: version $version, fingerprint 0123456789ab, 2 key(s)."
+			echo "Holders: some of 3 on version $version."
+			# `stale-holder` names a service that does not take a change in until it is restarted; `silent-holder` one that
+			# reports nothing.
+			for name in qpanel-authenticated-logout qpanel-admin-authenticated-authorization qpanel-public-authorization; do
+				ordered silent-holder "$name" && continue
+				held="$version"
+				if ordered stale-holder "$name" && [ -e "$FIX/ctl/keygrip-changed" ] && [ ! -e "$FIX/ctl/restarted.$name" ]; then
+					held=$((version - 1))
+				fi
+				echo "  $name (instance 0123): version $held, seen 2026-01-01T00:00:00.000Z"
+			done
+			;;
+		'keygrip rewrap')
+			ordered fail-tool 'keygrip rewrap' && { echo 'KeygripError' >&2; exit 1; }
+			echo 'Wrapped the key set under the new KEK: version 2, fingerprint 0123456789ab.'
+			;;
+		'master-key status')
+			ordered fail-tool 'master-key status' && exit 1
+			echo "Master key ring: current version $(field current), versions $(field versions)."
+			;;
+		'keygrip rotate' | 'keygrip retire' | 'keygrip undo')
+			ordered fail-tool "keygrip $2" && { echo 'KeygripError' >&2; exit 1; }
+			echo $(($(cat "$FIX/ctl/keygrip-version" 2> /dev/null || echo 1) + 1)) > "$FIX/ctl/keygrip-version"
+			: > "$FIX/ctl/keygrip-changed"
+			echo 'Rotated the key set: version 2, fingerprint 0123456789ab.'
+			;;
+		'keygrip seed')
 			ordered fail-tool "keygrip $2" && { echo 'KeygripError' >&2; exit 1; }
 			echo 'Rotated the key set: version 2, fingerprint 0123456789ab.'
 			;;

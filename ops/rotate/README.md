@@ -23,6 +23,7 @@ Run them as root from `/opt/qpanel-ops`. One deploy or rotation at a time (exit 
 
 ```bash
 cd /opt/qpanel-ops
+sudo ops/rotate/master-key.sh prod status      # versions and secrets per version; changes nothing
 sudo ops/rotate/master-key.sh prod backup      # 1. the ring as it is, backed up
 sudo ops/rotate/master-key.sh prod add         # 2. a new version, current; the new ring backed up
 sudo ops/rotate/master-key.sh prod restart     # 3. the resource service loads it
@@ -84,45 +85,55 @@ the new value in qPanel.
 
 ```bash
 cd /opt/qpanel-ops
+sudo ops/rotate/keygrip.sh prod status        # the set's version and fingerprint, and what each service holds
 sudo ops/rotate/keygrip.sh prod rotate        # a new signing key; the old ones still verify
 sudo ops/rotate/keygrip.sh prod retire k1     # drop one old key (a suspected leak: rotate first)
-sudo ops/rotate/keygrip.sh prod restart       # finish the restarts after a failure
+sudo ops/rotate/keygrip.sh prod undo          # the previous key signs again; the newer one still verifies
+sudo ops/rotate/keygrip.sh prod rewrap        # wrap the set under a new KEK (below)
+sudo ops/rotate/keygrip.sh prod restart       # restart the three services that read the set, one at a time
 ```
 
 `seed` creates the set and belongs to the first deploy only.
 
-A service reads the set when it starts, so `rotate` and `retire` restart the three that use it, one at a time:
+A running service watches the set ([ADR-065](../../docs/adr/ADR-065-services-reload-the-keygrip-keys-while-running.md)): it reads it
+every 10 seconds, signs with a new key 60 seconds after that key was made, and writes down the version it holds. So `rotate`, `retire`
+and `undo` restart nothing. Each is refused while a service is down or not on the current version, and ends when all three are on the
+new one (exit 5 if one does not get there in a minute: `restart`, then `status`).
 
-| Order | Service | Uses the keys to | Why here |
+| Effect | `rotate` | `retire <id>` | `undo` |
 |---|---|---|---|
-| 1 | `qpanel-authenticated-logout` | verify | learns the new key before anything signs with it |
-| 2 | `qpanel-admin-authenticated-authorization` | verify and sign | now signs with it; logout already knows it |
-| 3 | `qpanel-public-authorization` | sign new logins | everything that verifies knows the new key |
-
-The resource service does not read them and stays up. Each of the three is unavailable for the seconds of its restart.
-
-| Effect | `rotate` | `retire <id>` |
-|---|---|---|
-| Logged-in browsers | stay logged in | a browser whose cookie that key signed cannot refresh, and logs in again |
-| Old keys | those demoted more than 30 days ago are dropped; two keys always stay | the named one is dropped; the signing key is refused |
-| Limit | five keys; with none old enough to drop, the command refuses | an unknown id is refused |
+| Logged-in browsers | stay logged in | a browser whose cookie that key signed cannot refresh, and logs in again | stay logged in |
+| Old keys | those demoted more than 30 days ago are dropped; two keys always stay | the named one is dropped; the signing key is refused | the newer key stays for verification |
 
 A signature alone opens no session: the cookie's token must also exist in Redis. After a leak, also use **Sign out
 everywhere** in the SPA.
+
+### A new KEK
+
+`KEYGRIP_KEK` comes from the environment, so this is the one change that needs restarts. Do nothing else with the keys until
+`status` shows every service on the current version again.
+
+```bash
+sudo install -m 600 /dev/null /etc/qpanel/prod/keygrip-new.env
+sudoedit /etc/qpanel/prod/keygrip-new.env       # KEYGRIP_KEK_NEW=<openssl rand -base64 32>
+sudo ops/rotate/keygrip.sh prod rewrap
+sudoedit /etc/qpanel/prod/shared.env            # KEYGRIP_KEK=<the new value>; with Infisical, change it there
+sudo ops/rotate/keygrip.sh prod restart
+sudo ops/rotate/keygrip.sh prod status
+sudo rm /etc/qpanel/prod/keygrip-new.env
+```
+
+Between `rewrap` and `restart`, running services keep the keys they have and report a failed read at every poll; a service
+that starts with the old KEK does not start. `status` reads the set with the KEK of `shared.env`, so it fails until that
+line is changed.
 
 ### When a step fails
 
 | What failed | State | Do |
 |---|---|---|
-| a service is down before the change (2) | nothing changed | repair it first |
-| the command (7) | refused: nothing changed. A broken connection may have written | run `restart`, which is right in both cases, then decide |
-| a service does not come back (5) | the output names the services on the new set | fix that service, run `restart`. **Do not change the keys again first**: the script refuses, because a second change would leave services two sets apart |
-
-A reboot in the middle is harmless: every service reads the current set as it starts. Run `restart` afterwards, to clear
-the pending mark.
-
-The public service prints `Keygrip key set version N` as it starts
-(`journalctl -u qpanel-public-authorization@prod`): compare it with the version the command printed.
+| a service is down or behind before the change (2) | nothing changed | repair it, or `restart` |
+| the command (7) | refused: nothing changed. A broken connection may have written | `status`, then decide |
+| a service is not on the new set (5) | the output names it | `restart`, then `status` |
 
 ## Exit codes
 
@@ -131,7 +142,7 @@ The public service prints `Keygrip key set version N` as it starts
 | 0 | done |
 | 1 | wrong arguments or a missing tool |
 | 2 | refused before anything changed |
-| 5 | a service did not come back healthy |
+| 5 | a service did not come back healthy, or does not hold the new key set |
 | 7 | a key command, or the key ring backup, failed |
 | 9 | another deploy or rotation is running |
 
@@ -141,14 +152,12 @@ No command exists for these. The scripts invent none.
 
 | Missing | What there is instead |
 |---|---|
-| a read-only status of the master key ring (versions, secrets per version) | `rewrap` prints them, and it writes |
-| a list of the Keygrip keys and their ids | ids are `k1`, then one higher at each rotation; `rotate` and `retire` print the set's version and fingerprint only |
-| undoing a Keygrip rotation | rotate again; the signing key cannot be retired |
-| rotating `KEYGRIP_KEK` | nothing: neither a re-wrap under a new KEK nor a removal of the stored set |
-| asking a running service which ring or key set it holds | a restart and `/health`; the public service logs its set's version |
-| a Keygrip rotation without restarts | a todo (owner, 2026-11-27) |
+| a list of the Keygrip keys and their ids | ids are `k1`, then one higher at each rotation; `rotate`, `retire` and `undo` print the set's version and fingerprint only |
+| asking the resource service which master key ring it holds | a restart and `/health` |
 
-How often to rotate is not decided; both procedures work at any time.
+`sudo ops/rotate/master-key.sh prod status` prints the ring's versions and how many secrets use each, and changes nothing.
+
+How often to rotate is not decided; the procedures work at any time.
 
 ## Tests
 

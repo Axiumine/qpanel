@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # master-key.sh <staging|prod> <step> — the master key ring's life on a service host (ADR-007, ADR-025). Read
-# ops/rotate/README.md first. A rotation is these steps, in this order; each refuses to run before the one it needs:
+# ops/rotate/README.md first. `status` reads the ring's versions and how many secrets use each, and changes nothing.
+# A rotation is these steps, in this order; each refuses to run before the one it needs:
 #
 #   backup                           back up the ring as it is now (ops/backup/master-key-backup.sh)
 #   add                              add a key version, make it current, back up the new ring
@@ -29,7 +30,7 @@ SERVICE=qpanel-admin-authenticated-resource
 QPANEL_BACKUP_GAP_SECONDS="${QPANEL_BACKUP_GAP_SECONDS:-1}"
 
 usage() {
-	die "$EX_USAGE" 'usage: master-key.sh <staging|prod> mint|backup|add|restart|rewrap|retire <version> --backup-stored-offline'
+	die "$EX_USAGE" 'usage: master-key.sh <staging|prod> status|mint|backup|add|restart|rewrap|retire <version> --backup-stored-offline'
 }
 
 [ "$#" -ge 2 ] || usage
@@ -38,7 +39,7 @@ STEP="$2"
 shift 2
 VERSION=''
 case "$STEP" in
-mint | backup | add | restart | rewrap)
+status | mint | backup | add | restart | rewrap)
 	[ "$#" -eq 0 ] || usage
 	;;
 retire)
@@ -101,6 +102,11 @@ restart_and_remember() {
 }
 
 case "$STEP" in
+status)
+	require_ring
+	key_tool "$SHARED_ENV" '' status --path "$KEY" \
+		|| die "$EX_TOOL" 'master-key status failed (its message is above): a secret may be on a version the ring lacks'
+	;;
 mint)
 	if [ -e "$KEY" ] || [ -L "$KEY" ]; then die "$EX_REFUSED" "$KEY exists: a ring is minted once"; fi
 	key_tool '' "$(key_dir)" mint --path "$KEY" || die "$EX_TOOL" 'master-key mint failed; nothing was created'
