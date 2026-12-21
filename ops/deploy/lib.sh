@@ -308,6 +308,8 @@ run_db_tool() {
 		-p UMask=0077 -p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes -p PrivateTmp=yes
 	)
 	[ -z "$env_file" ] || command+=(-p "EnvironmentFile=$env_file")
+	# A second env file, for the one command that takes two secrets from two places (`keygrip rewrap`).
+	[ -z "${DB_TOOL_EXTRA_ENV_FILE:-}" ] || command+=(-p "EnvironmentFile=$DB_TOOL_EXTRA_ENV_FILE")
 	[ -z "$writable" ] || command+=(-p "ReadWritePaths=$writable")
 	# `--disable-sigusr1`: the resource service runs as the same user as the key commands, and a signal from it would
 	# otherwise open an inspector in this process.

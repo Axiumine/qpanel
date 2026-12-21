@@ -239,6 +239,17 @@ done
 run rotate/master-key.sh dev backup
 check 'staging and prod only' equals "$RC" 1
 
+host
+master status
+check 'status succeeds' equals "$RC" 0
+check 'one read-only command' equals "$(cat "$FIX/log/tool.log")" "master-key status --path $KEY_FILE"
+check 'with the shared env file, for the database' logged systemd-run "EnvironmentFile=$QPANEL_ETC/prod/shared.env"
+refute 'it may write nothing' logged systemd-run 'ReadWritePaths='
+refute 'it restarts nothing' logged systemctl restart
+order 'master-key status' fail-tool
+master status
+check 'a status that fails' equals "$RC" 7
+
 echo "$TEST_NAME: master key, the first mint"
 
 host
@@ -260,15 +271,17 @@ refused 'a mint that cannot be backed up' 7 'minted and is NOT backed up'
 echo "$TEST_NAME: cookie keys"
 
 ORDERED='authenticated-logout admin-authenticated-authorization public-authorization '
+# The commands the tool ran, on one line.
+ran() { tr '\n' ',' < "$FIX/log/tool.log"; }
+export QPANEL_RELOAD_DELAY=0
 
 host
 keygrip rotate
 check 'rotate succeeds' equals "$RC" 0
-check 'one keygrip rotate' equals "$(cat "$FIX/log/tool.log")" 'keygrip rotate'
+check 'status, one rotate, status until every service holds it' equals "$(ran)" 'keygrip status,keygrip rotate,keygrip status,'
 check 'with the shared env file, read by systemd' logged systemd-run "EnvironmentFile=$QPANEL_ETC/prod/shared.env"
-check 'verifiers first, the signer of logins last' equals "$(restarted)" "$ORDERED"
-refute 'the resource service, which reads no cookie key, stays up' logged systemctl "$RESOURCE"
-refute 'nothing is left pending' test -e "$QPANEL_STATE_DIR/prod/keygrip-restart-pending"
+check 'as the owner of the key' logged systemd-run '--uid=qpanel-resource --gid=qpanel-resource'
+refute 'nothing is restarted: the services take the set in by themselves' logged systemctl restart
 check 'no secret is printed' no_secret_in_output
 
 host
@@ -278,46 +291,86 @@ refused 'no rotation while a service is down' 2 'not healthy now'
 refute 'the keys are untouched' test -e "$FIX/log/tool.log"
 
 host
-order '4142 qpanel-admin-authenticated-authorization' unhealthy-after-restart
+order qpanel-admin-authenticated-authorization stale-holder
 keygrip rotate
-refused 'a service that does not come back' 5 'do not rotate again'
-check 'the restarts stop there' equals "$(restarted)" 'authenticated-logout admin-authenticated-authorization '
-check 'it says which are on the new set' output_has 'on the new key set: qpanel-authenticated-logout.'
+refused 'a service that does not take the change in' 5 'not on the new key set: qpanel-admin-authenticated-authorization.'
+check 'it was looked for more than once' test "$(count_logged tool 'keygrip status')" -gt 2
 clear_logs
 keygrip rotate
-refused 'a second rotation before the first is everywhere' 2 'run keygrip.sh prod restart'
+refused 'a second change before the first is everywhere' 2 'not on the current key set'
+check 'it read the status and changed nothing' equals "$(ran)" 'keygrip status,'
+clear_logs
 keygrip retire k1
-refused 'a retire too' 2 'run keygrip.sh prod restart'
-refute 'neither reached the keys' test -e "$FIX/log/tool.log"
-rm "$FIX/ctl/unhealthy-after-restart"
+refused 'a retire too' 2 'not on the current key set'
+refute 'no key was dropped' logged tool 'keygrip retire'
 keygrip restart
-check 'restart finishes it' equals "$RC/$(restarted)" "0/$ORDERED"
-refute 'restart changes no key' test -e "$FIX/log/tool.log"
+check 'restart brings them up to it' equals "$RC/$(restarted)" "0/$ORDERED"
 keygrip rotate
-check 'and rotating is possible again' equals "$RC" 0
+check 'and changing is possible again' equals "$RC" 0
 
 host
-order 'keygrip rotate' fail-tool
+order qpanel-public-authorization silent-holder
 keygrip rotate
-refused 'a rotate command that fails' 7 'Run keygrip.sh prod restart'
-refute 'no restart by itself' logged systemctl restart
-keygrip rotate
-check 'the next change waits for the restart, whatever happened' equals "$RC" 2
-keygrip restart
-check 'which clears it' equals "$RC" 0
+refused 'no change while a service reports no version' 2 'not on the current key set: qpanel-public-authorization.'
+refute 'the keys are untouched' logged tool 'keygrip rotate'
+
+for failing in status rotate; do
+	host
+	order "keygrip $failing" fail-tool
+	keygrip rotate
+	check "a $failing command that fails" equals "$RC" 7
+	refute 'no restart by itself' logged systemctl restart
+done
 
 host
 keygrip retire k1
 check 'retire succeeds' equals "$RC" 0
-check 'the id reaches the command' equals "$(cat "$FIX/log/tool.log")" 'keygrip retire k1'
-check 'with the same restarts' equals "$(restarted)" "$ORDERED"
+check 'the id reaches the command' logged tool 'keygrip retire k1'
+
+host
+keygrip undo
+check 'undo succeeds' equals "$RC" 0
+check 'one undo' logged tool 'keygrip undo'
+refute 'undo restarts nothing' logged systemctl restart
+
+host
+keygrip status
+check 'status succeeds' equals "$RC" 0
+check 'it prints what the command printed' output_has 'Key set: version 1'
+check 'and runs nothing else' equals "$(ran)" 'keygrip status,'
+
+new_kek() { printf '%s' "$QPANEL_ETC/prod/keygrip-new.env"; }
+host
+keygrip rewrap
+refused 'no rewrap without the file of the new KEK' 2 'keygrip-new.env is missing'
+secret_file "$(new_kek)" 'OTHER=1'
+keygrip rewrap
+refused 'nor with a file that does not set it' 2 'does not set KEYGRIP_KEK_NEW'
+secret_file "$(new_kek)" "KEYGRIP_KEK_NEW=$SECRET_SENTINEL"
+chmod 644 "$(new_kek)"
+keygrip rewrap
+refused 'nor with a file others can read' 2 'grants permissions'
+chmod 600 "$(new_kek)"
+refute 'the keys were not touched' test -e "$FIX/log/tool.log"
+keygrip rewrap
+check 'rewrap succeeds' equals "$RC" 0
+check 'with both env files, read by systemd' logged systemd-run "EnvironmentFile=$QPANEL_ETC/prod/shared.env -p EnvironmentFile=$(new_kek)"
+check 'it says what to do next' output_has 'set KEYGRIP_KEK to the new value'
+check 'the new KEK is not printed' no_secret_in_output
+refute 'it restarts nothing itself' logged systemctl restart
+
+host
+order '4142 qpanel-admin-authenticated-authorization' unhealthy-after-restart
+keygrip restart
+refused 'a service that does not come back' 5 'do not change the keys before that'
+check 'the restarts stop there' equals "$(restarted)" 'authenticated-logout admin-authenticated-authorization '
 
 host
 keygrip seed
 check 'seed succeeds' equals "$RC" 0
 refute 'seed restarts nothing' logged systemctl restart
 
-for arguments in '' 'retire' 'retire 1' 'retire k1;id' 'rotate now' 'drop'; do
+for arguments in '' 'retire' 'retire 1' 'retire k1;id' 'rotate now' 'status now' 'drop'; do
 	host
 	# shellcheck disable=SC2086
 	keygrip $arguments

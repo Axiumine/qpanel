@@ -1,17 +1,21 @@
 #!/usr/bin/env bash
-# keygrip.sh <staging|prod> <seed|rotate|retire <id>|restart> — the cookie-signing keys (ADR-006, ADR-025). Read
-# ops/rotate/README.md first.
+# keygrip.sh <staging|prod> <seed|status|rotate|retire <id>|undo|rewrap|restart> — the cookie-signing keys (ADR-006,
+# ADR-065). Read ops/rotate/README.md first.
 #
 #   seed          the first deploy only: create the key set in Redis
-#   rotate        a new signing key, then the three services that read the set, restarted one at a time
-#   retire <id>   drop one key that no longer signs (a suspected leak: rotate first), then the same restarts
-#   restart       finish the restarts after a failure
+#   status        the set's version and fingerprint, and the version each service holds
+#   rotate        a new signing key; the old ones still verify
+#   retire <id>   drop one key that no longer signs (a suspected leak: rotate first)
+#   undo          the previous key signs again; the newer one still verifies
+#   rewrap        wrap the set under a new KEK, read from /etc/qpanel/<env>/keygrip-new.env (KEYGRIP_KEK_NEW)
+#   restart       restart the three services that read the set, one at a time
 #
-# The key operations are qpanel-db-setup's `keygrip` commands. A service reads the set when it starts, so the order of
-# the restarts matters: the verifiers first, the signer of new logins last, and at every moment each cookie a restarted
-# service signs can be read by every service that verifies.
+# The key operations are qpanel-db-setup's `keygrip` commands. A running service watches the set and takes a change in by
+# itself (ADR-065), so rotate, retire and undo restart nothing: they wait until `keygrip status` shows every service on the
+# new version. A change is refused while a service is down or behind. Only a new KEK, which comes from the environment,
+# needs restarts: the verifiers first, the signer of new logins last.
 #
-# Exit codes: 0 done · 1 usage · 2 refused · 5 a service did not come back healthy · 7 the command failed · 9 busy
+# Exit codes: 0 done · 1 usage · 2 refused · 5 a service is not healthy or not on the new set · 7 the command failed · 9 busy
 set -uo pipefail
 
 PROG=keygrip
@@ -26,8 +30,12 @@ ORDER=(
 	qpanel-public-authorization
 )
 
+# The services poll every 10 seconds and write what they hold: twelve looks, five seconds apart, cover several polls.
+QPANEL_RELOAD_ATTEMPTS="${QPANEL_RELOAD_ATTEMPTS:-12}"
+QPANEL_RELOAD_DELAY="${QPANEL_RELOAD_DELAY:-5}"
+
 usage() {
-	die "$EX_USAGE" 'usage: keygrip.sh <staging|prod> seed|rotate|retire <id>|restart'
+	die "$EX_USAGE" 'usage: keygrip.sh <staging|prod> seed|status|rotate|retire <id>|undo|rewrap|restart'
 }
 
 [ "$#" -ge 2 ] || usage
@@ -36,7 +44,7 @@ STEP="$2"
 shift 2
 ID=''
 case "$STEP" in
-seed | rotate | restart)
+seed | status | rotate | undo | rewrap | restart)
 	[ "$#" -eq 0 ] || usage
 	;;
 retire)
@@ -53,34 +61,46 @@ keygrip_tool() {
 	run_db_tool "$RELEASE" "$QPANEL_KEY_USER" "$SHARED_ENV" '' keygrip "$@"
 }
 
-restart_readers() {
-	local service
-	local -a done_services=()
+# behind <output of keygrip status>: prints the services that read the set and are not proven on its version: each needs a
+# holder line, and none of its instances may name another one. Fails when the output is not the expected one.
+behind() {
+	local version service held
+	version=$(sed -n 's/^Key set: version \([0-9][0-9]*\), .*$/\1/p' <<< "$1")
+	[ -n "$version" ] || return 1
 	for service in "${ORDER[@]}"; do
-		if ! restart_service "$service"; then
-			warn "on the new key set: ${done_services[*]:-none}. Not proven on it: $service and the services after it"
-			die "$EX_UNHEALTHY" "fix $service and run keygrip.sh $ENV_NAME restart; do not rotate again before that"
-		fi
-		done_services+=("$service")
+		held=$(sed -n "s/^  $service (instance [^)]*): version \([0-9][0-9]*\), .*\$/\1/p" <<< "$1" | sort -u)
+		[ "$held" = "$version" ] || printf '%s ' "$service"
 	done
-	unmark keygrip-restart-pending
 }
 
-# A change of the set: not while an earlier one is only half applied, and not while a service is already down.
+# Waits until every service that reads the set is on the version stored now.
+wait_reloaded() {
+	local attempt output late=''
+	for ((attempt = 1; attempt <= QPANEL_RELOAD_ATTEMPTS; attempt++)); do
+		output=$(keygrip_tool status) || die "$EX_TOOL" 'keygrip status failed: nothing shows which set the services hold'
+		late=$(behind "$output") || die "$EX_TOOL" 'the output of keygrip status is not the expected one'
+		[ -n "$late" ] || return 0
+		[ "$attempt" -eq "$QPANEL_RELOAD_ATTEMPTS" ] || sleep "$QPANEL_RELOAD_DELAY"
+	done
+	printf '%s\n' "$output"
+	die "$EX_UNHEALTHY" "not on the new key set: ${late% }. Run keygrip.sh $ENV_NAME restart, then keygrip.sh $ENV_NAME status"
+}
+
+# A change of the set: not while a service is down, and not while one is still behind the last change.
 change_keys() {
-	local service
-	[ ! -e "$STATE/keygrip-restart-pending" ] \
-		|| die "$EX_REFUSED" "an earlier change is not on every service yet: run keygrip.sh $ENV_NAME restart"
+	local service output late
 	for service in "${ORDER[@]}"; do
 		if ! systemctl is-active --quiet "$(unit_of "$service")" || ! healthy "$(service_port "$service")"; then
 			die "$EX_REFUSED" "$service is not healthy now; repair it before changing the keys"
 		fi
 	done
-	# Marked before the command: if it fails half-way it may have written, and a restart is right either way.
-	mark keygrip-restart-pending "$*"
+	output=$(keygrip_tool status) || die "$EX_TOOL" 'keygrip status failed (its message is above); no key was changed'
+	late=$(behind "$output") || die "$EX_TOOL" 'the output of keygrip status is not the expected one; no key was changed'
+	[ -z "$late" ] \
+		|| die "$EX_REFUSED" "not on the current key set: ${late% }. Run keygrip.sh $ENV_NAME restart before changing it"
 	keygrip_tool "$@" || die "$EX_TOOL" "keygrip $1 failed (its message is above). If it was refused, nothing changed. \
-Run keygrip.sh $ENV_NAME restart before trying again: it is safe either way"
-	restart_readers
+Look at keygrip.sh $ENV_NAME status before trying again"
+	wait_reloaded
 }
 
 case "$STEP" in
@@ -88,16 +108,36 @@ seed)
 	keygrip_tool seed || die "$EX_TOOL" 'keygrip seed failed'
 	say 'seeded. The services read it when they start.'
 	;;
+status)
+	keygrip_tool status || die "$EX_TOOL" 'keygrip status failed (its message is above)'
+	;;
 rotate)
 	change_keys rotate
-	say 'rotated, and every service that signs or verifies the cookie runs the new set.'
+	say 'rotated, and every service that signs or verifies the cookie holds the new set.'
 	;;
 retire)
 	change_keys retire "$ID"
-	say "retired $ID, and every service that signs or verifies the cookie runs the new set."
+	say "retired $ID, and every service that signs or verifies the cookie holds the new set."
+	;;
+undo)
+	change_keys undo
+	say "undone: the previous key signs again. Retire the newer one, once it must not verify, with keygrip.sh $ENV_NAME retire <id>."
+	;;
+rewrap)
+	new_env="$(env_dir)/keygrip-new.env"
+	reason=$(file_problem "$new_env" root) || die "$EX_REFUSED" "$new_env $reason"
+	grep -qE '^KEYGRIP_KEK_NEW=.' "$new_env" || die "$EX_REFUSED" "$new_env does not set KEYGRIP_KEK_NEW"
+	DB_TOOL_EXTRA_ENV_FILE="$new_env" keygrip_tool rewrap \
+		|| die "$EX_TOOL" 'keygrip rewrap failed (its message is above). If it was refused, nothing changed'
+	say "re-wrapped. NOW, with no other change in between: set KEYGRIP_KEK to the new value (shared.env, or Infisical), run \
+keygrip.sh $ENV_NAME restart, then keygrip.sh $ENV_NAME status, and remove $new_env. A service that starts with the old KEK \
+does not start."
 	;;
 restart)
-	restart_readers
-	say 'every service that signs or verifies the cookie was restarted and is healthy.'
+	for service in "${ORDER[@]}"; do
+		restart_service "$service" || die "$EX_UNHEALTHY" "fix $service and run keygrip.sh $ENV_NAME restart again; do not change the keys before that"
+	done
+	wait_reloaded
+	say 'every service that signs or verifies the cookie was restarted, is healthy and holds the current set.'
 	;;
 esac
