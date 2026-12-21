@@ -70,6 +70,9 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
   fails the run. The API checks the shape of the workflow: no `env`, `defaults`, `container`, `services` or `run:` in
   that job, and only the actions it approves. Its `Fuzzing` check sees fast-check only in `*.ts` / `*.tsx` files, so the
   property tests of a package are `test/property/*.property.test.ts`, kept out of the mutation run.
+- **The web app mutates in parts** (ADR-067): `qpanel-admin`'s `gates.yml` has the jobs `checks` (every gate but mutation), `mutation`
+  (one job per part of `src/` named in `scripts/mutation-shards.mjs`, each at 100) and `gates`, which reads their results and stays the
+  required check. Its `pre-push` still mutates `src/` in one run.
 - **Repository settings** (ADR-046, ADR-058), on all eight: the ruleset `main-protection` (a pull request with no required
   approval, no deletion, no non-fast-forward push, no bypass) and private vulnerability reporting.
 - **OpenSSF Best Practices** (`bestpractices.dev`): the project is registered on the root repository, and
