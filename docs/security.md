@@ -65,19 +65,21 @@
 
 ## The service host (ADR-025)
 
-- The services run as `qpanel`, which cannot write their code. Another user, `qpanel-deploy`, fetches and builds it;
-  whoever controls that user controls what reads the master key at the next restart.
+- Each service, and the daily domain expiry reminder, runs as a system user of its own (ADR-066), which cannot write its
+  code. Another user, `qpanel-deploy`, fetches and builds it; whoever controls that user controls what reads the master key
+  at the next restart.
 - Root runs the deploy and rotation scripts, and Node, from folders only root can write to, and runs, writes and removes
   nothing as itself in a folder the deploy user can write to.
 - Env files are root's, mode 600, read by systemd. No script reads a value; each unit drops what its service does not
-  read, and only the resource service sees the key folder.
+  read, and only the resource service's user may read the key folder (mode 700, checked by the preflight). The key commands
+  run as that user.
 - With Infisical (ADR-040, optional) a file may hold the machine identity's client secret instead of the secrets
   themselves. Whoever reads it reads every folder that identity may, and whoever administers the Infisical host can read
   and change what is kept there. The master key is never put there.
-- The four services run as one user, so each unit has its own user namespace (`PrivateUsers=yes`): none can reach
-  another's environment, memory or file system through `/proc`. Signals cross namespaces, so Node runs with
-  `--disable-sigusr1`, in the services and in the key commands; a compromised service can still stop another. A deploy is
-  refused while the master key ring has no backup as it is.
+- With users of their own, a compromised service cannot signal, stop or read another. The units keep a user namespace each
+  (`PrivateUsers=yes`) and Node keeps `--disable-sigusr1`, in the services and in the key commands, as a second wall: a
+  compromised resource service shares its user with a key command while one runs. A deploy is refused while the master key
+  ring has no backup as it is.
 - Rotations: [`ops/rotate/README.md`](../ops/rotate/README.md). A master key rotation re-wraps data keys and does not
   protect a value already exposed: after a suspected leak, change the stored secrets at their sources.
 

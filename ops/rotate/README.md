@@ -9,7 +9,7 @@ Two sets of keys can be rotated on a service host laid out as [`ops/deploy/`](..
 
 The key operations are `qpanel-db-setup`'s `master-key` and `keygrip` commands
 ([its README](../../BEs/qpanel-db-setup/README.md#master-key-and-keygrip)), taken from the running release and run in a
-transient systemd unit as `qpanel`; systemd hands them the env file. The scripts add the order, the backups, the restarts
+transient systemd unit as `qpanel-resource`, the key folder's owner; systemd hands them the env file. The scripts add the order, the backups, the restarts
 and the checks. They never read or print a key or an env value.
 
 ⚠️ **No rotation has run against a real environment** ([what was never run](#never-run-for-real)). Rehearse on

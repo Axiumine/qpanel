@@ -34,7 +34,6 @@ QPANEL_UNIT_DIR="${QPANEL_UNIT_DIR:-/etc/systemd/system}"
 QPANEL_CERT_DIR="${QPANEL_CERT_DIR:-/etc/nginx/certs}"
 QPANEL_NODE_DIR="${QPANEL_NODE_DIR:-/opt/qpanel-node}"
 QPANEL_BUILD_PATH="${QPANEL_BUILD_PATH:-$QPANEL_NODE_DIR/bin:/usr/local/bin:/usr/bin:/bin}"
-QPANEL_RUN_USER="${QPANEL_RUN_USER:-qpanel}"
 QPANEL_DEPLOY_USER="${QPANEL_DEPLOY_USER:-qpanel-deploy}"
 QPANEL_DEPLOY_HOME="${QPANEL_DEPLOY_HOME:-/var/lib/qpanel-deploy}"
 QPANEL_REPO_URL="${QPANEL_REPO_URL:-https://github.com/Axiumine/qpanel.git}"
@@ -51,6 +50,28 @@ SERVICES=(
 	qpanel-admin-authenticated-resource
 	qpanel-authenticated-logout
 )
+
+# The daily domain expiry reminder: a oneshot unit and its timer, running the resource service's code.
+REMINDERS=qpanel-domain-reminders
+
+# The unit files a host installs from ops/deploy/systemd.
+UNIT_FILES=("${SERVICES[@]/%/@.service}" "$REMINDERS@.service" "$REMINDERS@.timer")
+
+# One system user per unit (ADR-066): none can signal, stop or read another. These are the units' `User=`, and the deploy
+# self-test holds the two together. Linux caps a user name at 32 characters, so they are short.
+service_user() {
+	case "$1" in
+	qpanel-public-authorization) echo qpanel-public ;;
+	qpanel-admin-authenticated-authorization) echo qpanel-refresh ;;
+	qpanel-admin-authenticated-resource) echo qpanel-resource ;;
+	qpanel-authenticated-logout) echo qpanel-logout ;;
+	"$REMINDERS") echo qpanel-reminders ;;
+	*) return 1 ;;
+	esac
+}
+
+# The key folder is the resource service's alone, so the key commands, which write the ring, run as its user.
+QPANEL_KEY_USER="$(service_user qpanel-admin-authenticated-resource)"
 
 # What a release installs: the services, the migration and key tool, the SPA. qpanel-common is not here: the others
 # install it from the registry.
@@ -212,6 +233,15 @@ dir_problem() {
 	fi
 }
 
+# private_dir_problem <path> <owner>: a folder as dir_problem wants it, with nothing for its group or for others either.
+private_dir_problem() {
+	dir_problem "$1" "$2" || return 1
+	if [ $((8#$FOUND_MODE & 8#077)) -ne 0 ]; then
+		echo "grants permissions to its group or to others (mode $FOUND_MODE)"
+		return 1
+	fi
+}
+
 # Whether `GET /health` on the loopback port answers 200.
 healthy() {
 	local code
@@ -279,8 +309,8 @@ run_db_tool() {
 	)
 	[ -z "$env_file" ] || command+=(-p "EnvironmentFile=$env_file")
 	[ -z "$writable" ] || command+=(-p "ReadWritePaths=$writable")
-	# `--disable-sigusr1`: the services run as the same user as the key commands, and a signal from one of them would
-	# otherwise open an inspector in this process, which holds the key.
+	# `--disable-sigusr1`: the resource service runs as the same user as the key commands, and a signal from it would
+	# otherwise open an inspector in this process.
 	"${command[@]}" -- "$QPANEL_NODE_DIR/bin/node" --disable-sigusr1 src/bin.mts "$@"
 }
 

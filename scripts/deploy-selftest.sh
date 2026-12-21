@@ -73,7 +73,7 @@ edit() { sed -i "$1" "$2"; }
 
 preflight_fails 'a missing env file' 'shared.env is missing' eval 'rm "$(shared)"'
 preflight_fails 'an env file others can read' 'grants permissions' eval 'chmod 644 "$(shared)"'
-preflight_fails 'an env file of another owner' 'is owned by qpanel, not by root' eval 'order "$(shared) qpanel" owner'
+preflight_fails 'an env file of another owner' 'is owned by qpanel-resource, not by root' eval 'order "$(shared) qpanel-resource" owner'
 preflight_fails 'an env file that is a link' 'is a symbolic link' eval 'mv "$(shared)" "$(shared).real"; ln -s "$(shared).real" "$(shared)"'
 preflight_fails 'a missing variable' 'does not set KEYGRIP_KEK' eval 'edit "s/^KEYGRIP_KEK=.*/KEYGRIP_KEK=/" "$(shared)"'
 preflight_fails 'no signing key for the sessions' 'does not set SESSION_SIGNING_KEY' eval 'edit "s/^SESSION_SIGNING_KEY=.*/SESSION_SIGNING_KEY=/" "$(shared)"'
@@ -93,9 +93,13 @@ preflight_fails 'a wrong port' 'must set PORT=4143' eval 'edit "s/^PORT=.*/PORT=
 preflight_fails 'no TRUST_PROXY behind nginx' 'must set TRUST_PROXY=1' eval 'edit "/^TRUST_PROXY/d" "$(service_env qpanel-public-authorization)"'
 preflight_fails 'NODE_ENV of development' 'sets NODE_ENV' eval 'echo NODE_ENV=development >> "$(service_env qpanel-authenticated-logout)"'
 preflight_fails 'a key file the group can read' 'master-key.json grants permissions' eval 'chmod 640 "$KEY_FILE"'
-preflight_fails 'a key file of root' 'is owned by root, not by qpanel' eval 'order "$KEY_FILE root" owner'
+preflight_fails 'a key file of root' 'is owned by root, not by qpanel-resource' eval 'order "$KEY_FILE root" owner'
 preflight_fails 'no key file' 'master-key.json is missing' eval 'rm "$KEY_FILE"'
 preflight_fails 'a key folder others can write to' 'is writable by its group' eval 'chmod 770 "$HOST/etc/qpanel/keys/prod"'
+# Only the resource service may read the key folder (ADR-066).
+preflight_fails 'a key folder others can list' 'grants permissions to its group or to others (mode 755)' eval 'chmod 755 "$HOST/etc/qpanel/keys/prod"'
+preflight_fails 'a key folder of another service' 'is owned by qpanel-public, not by qpanel-resource' \
+	eval 'order "$HOST/etc/qpanel/keys/prod qpanel-public" owner'
 preflight_fails 'a ring that was never backed up' 'master-key.json as it is now has no backup' \
 	eval 'rm "$QPANEL_STATE_DIR/prod/ring-backed-up"'
 preflight_fails 'a ring changed since its backup' 'run ops/rotate/master-key.sh prod backup' eval 'fake_ring 2 "1, 2"'
@@ -107,8 +111,12 @@ check 'a Node that is not safe is not run' output_has 'was not run'
 preflight_fails 'an old Node' "is '26.12.0'" eval 'order v26.12.0 node-version'
 preflight_fails 'Node 27' "is '27.0.0'" eval 'order v27.0.0 node-version'
 preflight_fails 'an old nginx' "nginx is '1.24.0'" eval 'order 1.24.0 nginx-version'
-preflight_fails 'no service user' 'is missing or is root' eval 'order qpanel no-user'
-preflight_fails 'services run as the deploy user' 'must not run as the deploy user' eval 'order qpanel-deploy same-uid'
+for user in qpanel-public qpanel-refresh qpanel-resource qpanel-logout qpanel-reminders; do
+	preflight_fails "no user $user" "the service user $user is missing or is root" eval "order $user no-user"
+done
+preflight_fails 'a service that runs as the deploy user' 'qpanel-logout must not be the deploy user' eval 'order "qpanel-logout 991" uid-of'
+preflight_fails 'two services that are one user' 'qpanel-logout and qpanel-public are one user' eval 'order "qpanel-logout 981" uid-of'
+preflight_fails 'a service user that is root' 'qpanel-refresh is missing or is root' eval 'order "qpanel-refresh 0" uid-of'
 preflight_fails 'scripts that others can write to' 'writable by root only' eval 'order "$OPS_REAL/deploy/deploy.sh 775" mode'
 preflight_fails 'scripts of another owner' 'owned by root' eval 'order "$OPS_REAL qpanel-deploy" owner'
 preflight_fails 'a releases folder of root' 'is owned by root' eval 'order "$QPANEL_ROOT/releases root" owner'
@@ -159,6 +167,15 @@ preflight_fails 'a Node script of the backup folder that others can write to' 'w
 preflight_fails 'no certificate' 'qpanel.crt is missing' eval 'rm "$HOST/certs/qpanel.crt"'
 preflight_fails 'a TLS key others can read' 'qpanel.key grants permissions' eval 'chmod 644 "$HOST/certs/qpanel.key"'
 preflight_fails 'a unit that is not installed' 'is not installed' eval 'rm "$HOST/units/$RESOURCE@.service"'
+preflight_fails 'a reminder timer that is not installed' 'qpanel-domain-reminders@.timer is not installed' \
+	eval 'rm "$HOST/units/qpanel-domain-reminders@.timer"'
+make_fixture
+run deploy/preflight.sh prod
+check 'a host with no mail settings passes, and is told what that means' equals "$RC" 0
+check 'the reminder would fail' output_has 'qpanel-domain-reminders@prod would fail every day'
+printf 'EMAIL_FROM=panel@example.test\nAPP_DOMAIN=panel.example.test\n' >> "$(service_env "$RESOURCE")"
+run deploy/preflight.sh prod
+refute 'with mail settings it says nothing' output_has 'would fail every day'
 PREFLIGHT_OPTIONS=--migrate preflight_fails 'no migrator file with --migrate' 'migrator.env is missing' eval 'rm "$HOST/etc/qpanel/prod/migrator.env"'
 PREFLIGHT_OPTIONS=--migrate preflight_fails 'an app role in the migrator file' 'the role qpanel_prod_migrator' \
 	eval 'edit "s/qpanel_prod_migrator/qpanel_prod_app/" "$HOST/etc/qpanel/prod/migrator.env"'
@@ -371,6 +388,15 @@ deploy "$V2" prod v1.1.0
 check 'changed scripts and units are reported, not installed' equals "$RC" 0
 check 'the scripts' output_has 'update the operations checkout'
 check 'the unit' output_has "$RESOURCE@.service of v1.1.0 differs from the installed unit"
+
+make_fixture
+first_deploy
+echo '# changed' >> "$HOST/units/qpanel-domain-reminders@.timer"
+order qpanel-domain-reminders disabled
+deploy "$V2" prod v1.1.0
+check 'a changed timer and a timer not enabled are only notes' equals "$RC" 0
+check 'the timer file' output_has 'qpanel-domain-reminders@.timer of v1.1.0 differs from the installed unit'
+check 'the timer not enabled' output_has 'qpanel-domain-reminders@prod.timer is not enabled'
 
 # --- migrations that were skipped stay on record until they are applied ------------------------------------------------
 echo "$TEST_NAME: skipped migrations"
@@ -653,18 +679,20 @@ has_line() {
 	grep -qxF -- "$2" "$1"
 }
 
-check 'the units are for the four services' equals "$(cd "$OPS_REAL/deploy/systemd" && ls | tr '\n' ' ')" \
-	"$(printf '%s@.service\n' "${SERVICES[@]}" | sort | tr '\n' ' ')"
+check 'the units are the four services and the reminder' equals "$(cd "$OPS_REAL/deploy/systemd" && ls | LC_ALL=C sort | tr '\n' ' ')" \
+	"$(printf '%s\n' "${UNIT_FILES[@]}" | LC_ALL=C sort | tr '\n' ' ')"
+check 'each unit has a user of its own' equals "$(cat "$OPS_REAL"/deploy/systemd/*.service | grep -c '^User=')" \
+	"$(cat "$OPS_REAL"/deploy/systemd/*.service | grep '^User=' | sort -u | grep -c .)"
 for service in "${SERVICES[@]}"; do
 	unit="$OPS_REAL/deploy/systemd/$service@.service"
-	for line in User=qpanel Group=qpanel NoNewPrivileges=yes ProtectSystem=strict ProtectHome=yes PrivateTmp=yes \
+	for line in "User=$(service_user "$service")" "Group=$(service_user "$service")" NoNewPrivileges=yes ProtectSystem=strict ProtectHome=yes PrivateTmp=yes \
 		PrivateDevices=yes CapabilityBoundingSet= UMask=0077 'SystemCallFilter=@system-service' Restart=on-failure \
 		'Environment=NODE_ENV=production' "WorkingDirectory=/opt/qpanel/current/BEs/$service" \
 		'EnvironmentFile=/etc/qpanel/%i/shared.env' "EnvironmentFile=/etc/qpanel/%i/$service.env" PrivateUsers=yes; do
 		check "$service: $line" has_line "$unit" "$line"
 	done
 	refute "$service: no W^X, which kills Node" grep -qE '^MemoryDenyWriteExecute=' "$unit"
-	# A signal crosses user namespaces: SIGUSR1 would open Node's inspector to a sibling running as the same user.
+	# The second wall behind the separate users (ADR-066): SIGUSR1 opens Node's inspector to whoever may signal the process.
 	check "$service: no sibling can open an inspector in it" grep -qE '^ExecStart=/opt/qpanel-node/bin/node --disable-sigusr1 ' "$unit"
 	check "$service: no value is written in the unit" equals "$(grep -c '^Environment=' "$unit")" 1
 	check "$service: the migrator URL never reaches it" grep -qE '^UnsetEnvironment=.*DATABASE_MIGRATOR_URL' "$unit"
@@ -697,5 +725,20 @@ for service in "${SERVICES[@]}"; do
 	declared=$(sed -n 's/^PORT=\([0-9]*\)$/\1/p' "$REPO/BEs/$service/env.example")
 	[ -z "$declared" ] || check "$service: the port of its template" equals "$(service_port "$service")" "$declared"
 done
+
+unit="$OPS_REAL/deploy/systemd/$REMINDERS@.service"
+for line in Type=oneshot "User=$(service_user "$REMINDERS")" "Group=$(service_user "$REMINDERS")" NoNewPrivileges=yes \
+	ProtectSystem=strict ProtectHome=yes PrivateTmp=yes PrivateDevices=yes CapabilityBoundingSet= UMask=0077 PrivateUsers=yes \
+	'SystemCallFilter=@system-service' 'Environment=NODE_ENV=production' 'InaccessiblePaths=-/etc/qpanel' \
+	"WorkingDirectory=/opt/qpanel/current/BEs/$RESOURCE" \
+	'ExecStart=/opt/qpanel-node/bin/node --disable-sigusr1 src/cli/domainReminders.mts'; do
+	check "reminder: $line" has_line "$unit" "$line"
+done
+for name in QPANEL_MASTER_KEY_PATH KEYGRIP_KEK SESSION_SIGNING_KEY REDIS_PASSWORD DATABASE_MIGRATOR_URL DATABASE_BACKUP_URL; do
+	check "reminder: $name never reaches it" grep -qE "^UnsetEnvironment=(.* )?$name( |\$)" "$unit"
+done
+timer="$OPS_REAL/deploy/systemd/$REMINDERS@.timer"
+check 'reminder: every day' grep -qE '^OnCalendar=\*-\*-\* ' "$timer"
+check 'reminder: a missed run is made up' has_line "$timer" 'Persistent=true'
 
 finish

@@ -101,13 +101,14 @@ make_fixture() {
 		"$HOST/srv/qpanel-admin/releases" "$HOST/etc/qpanel/prod" "$HOST/etc/qpanel/keys/prod" "$HOST/units" "$HOST/certs" \
 		"$HOST/home" "$HOST/node/bin"
 	printf '%s\n' "$OPS_REAL" > "$FIX/ctl/ops-real"
+	chmod 700 "$HOST/etc/qpanel/keys/prod"
 
 	export QPANEL_ROOT="$HOST/opt/qpanel" QPANEL_WEB_ROOT="$HOST/srv/qpanel-admin" QPANEL_ETC="$HOST/etc/qpanel" \
 		QPANEL_STATE_DIR="$HOST/state" QPANEL_UNIT_DIR="$HOST/units" QPANEL_CERT_DIR="$HOST/certs" \
 		QPANEL_NODE_DIR="$HOST/node" QPANEL_BUILD_PATH="$HOST/node/bin:$FIX/bin:/usr/bin:/bin" \
 		QPANEL_DEPLOY_HOME="$HOST/home" QPANEL_REPO_URL='https://github.example.test/qpanel.git' \
 		QPANEL_HEALTH_ATTEMPTS=2 QPANEL_HEALTH_DELAY=0 QPANEL_SETTLE_SECONDS=0 QPANEL_BACKUP_GAP_SECONDS=0
-	unset QPANEL_RUN_USER QPANEL_DEPLOY_USER QPANEL_RELEASE QPANEL_RELEASE_STAMP QPANEL_KEEP_RELEASES QPANEL_YARN_VERSION \
+	unset QPANEL_DEPLOY_USER QPANEL_RELEASE QPANEL_RELEASE_STAMP QPANEL_KEEP_RELEASES QPANEL_YARN_VERSION \
 		VITE_SENTRY_DSN VITE_SENTRY_ENVIRONMENT
 
 	write_shims
@@ -125,9 +126,7 @@ BACKUP_AGE_RECIPIENTS=age1$(printf 'q%.0s' {1..58})"
 	mark_ring_backed_up
 	printf 'certificate\n' > "$HOST/certs/qpanel.crt"
 	secret_file "$HOST/certs/qpanel.key" 'not a key'
-	for service in "${SERVICE_NAMES[@]}"; do
-		cp "$OPS_REAL/deploy/systemd/$service@.service" "$HOST/units/"
-	done
+	cp "$OPS_REAL"/deploy/systemd/* "$HOST/units/"
 	printf '20260101000000-first.mts\n20260102000000-second.mts\n' > "$FIX/ctl/migrations"
 }
 
@@ -248,8 +247,19 @@ write_shims() {
 		fi
 		if [ "$#" -eq 2 ] && [ "$1" = -u ]; then
 			ordered no-user "$2" && exit 1
-			if ordered same-uid "$2"; then echo 990; exit 0; fi
-			case "$2" in qpanel) echo 990 ;; qpanel-deploy) echo 991 ;; *) exit 1 ;; esac
+			# `ctl/uid-of` holds `<user> <uid>` lines that win over the table: two names can be made one user.
+			if [ -f "$FIX/ctl/uid-of" ]; then
+				while read -r user uid; do [ "$user" = "$2" ] && { echo "$uid"; exit 0; }; done < "$FIX/ctl/uid-of"
+			fi
+			case "$2" in
+			qpanel-public) echo 981 ;;
+			qpanel-refresh) echo 982 ;;
+			qpanel-resource) echo 983 ;;
+			qpanel-logout) echo 984 ;;
+			qpanel-reminders) echo 985 ;;
+			qpanel-deploy) echo 991 ;;
+			*) exit 1 ;;
+			esac
 			exit 0
 		fi
 		exec /usr/bin/id "$@"
@@ -271,7 +281,7 @@ write_shims() {
 			fi
 			if [ -z "$owner" ]; then
 				case "$path" in
-				"$FIX/host/etc/qpanel/keys/"*) owner=qpanel ;;
+				"$FIX/host/etc/qpanel/keys/"*) owner=qpanel-resource ;;
 				"$FIX/host/opt/"* | "$FIX/host/srv/"* | "$FIX/host/home/"*) owner=qpanel-deploy ;;
 				*) owner=root ;;
 				esac

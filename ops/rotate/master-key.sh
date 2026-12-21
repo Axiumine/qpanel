@@ -58,7 +58,7 @@ KEY="$(key_file)"
 
 require_ring() {
 	local reason
-	reason=$(file_problem "$KEY" "$QPANEL_RUN_USER") || die "$EX_REFUSED" "$KEY $reason"
+	reason=$(file_problem "$KEY" "$QPANEL_KEY_USER") || die "$EX_REFUSED" "$KEY $reason"
 }
 
 require_backed_up() {
@@ -77,10 +77,10 @@ back_up() {
 	local before reason settings
 	require_ring
 	settings="$(ring_backup_settings)"
-	reason=$(file_problem "$settings" "$QPANEL_RUN_USER") || die "$EX_REFUSED" "$settings $reason"
+	reason=$(file_problem "$settings" "$QPANEL_KEY_USER") || die "$EX_REFUSED" "$settings $reason"
 	sleep "$QPANEL_BACKUP_GAP_SECONDS"
 	before="$(ring_signature)"
-	(cd / && exec runuser -u "$QPANEL_RUN_USER" -- env -i HOME=/nonexistent PATH="$QPANEL_BUILD_PATH" LANG=C.UTF-8 \
+	(cd / && exec runuser -u "$QPANEL_KEY_USER" -- env -i HOME=/nonexistent PATH="$QPANEL_BUILD_PATH" LANG=C.UTF-8 \
 		QPANEL_MASTER_KEY_PATH="$KEY" QPANEL_MASTER_KEY_BACKUP_ENV_FILE="$settings" "$BACKUP_SCRIPT" "$ENV_NAME") \
 		|| return 1
 	[ "$(ring_signature)" = "$before" ] || return 1
@@ -91,7 +91,7 @@ back_up() {
 key_tool() {
 	local env_file="$1" writable="$2"
 	shift 2
-	run_db_tool "$RELEASE" "$QPANEL_RUN_USER" "$env_file" "$writable" master-key "$@"
+	run_db_tool "$RELEASE" "$QPANEL_KEY_USER" "$env_file" "$writable" master-key "$@"
 }
 
 restart_and_remember() {

@@ -51,7 +51,7 @@ refute 'no version was added' test -e "$FIX/log/tool.log"
 
 master backup
 check 'backup writes one encrypted copy' equals "$RC/$(backups)" 0/1
-check 'with the real backup script, as the key owner' logged runuser 'qpanel: env -i'
+check 'with the real backup script, as the key owner' logged runuser 'qpanel-resource: env -i'
 check 'for the key this host rotates' logged runuser "QPANEL_MASTER_KEY_PATH=$KEY_FILE"
 check 'it says to take the copy offline' output_has 'two offline places'
 
@@ -60,7 +60,7 @@ master add
 check 'add succeeds' equals "$RC" 0
 check 'the ring has the new version' equals "$(ring_field current)" 2
 check 'with qpanel-db-setup, on that file' logged tool "master-key add-version --path $KEY_FILE"
-check 'as the owner of the key' logged systemd-run '--uid=qpanel --gid=qpanel'
+check 'as the owner of the key' logged systemd-run '--uid=qpanel-resource --gid=qpanel-resource'
 check 'with no inspector on a signal' logged systemd-run '/bin/node --disable-sigusr1 src/bin.mts master-key add-version'
 check 'nor in the ring check of the backup' logged ring-check '--disable-sigusr1'
 check 'which may write the key folder only' logged systemd-run "ReadWritePaths=$QPANEL_ETC/keys/prod"

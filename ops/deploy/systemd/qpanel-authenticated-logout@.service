@@ -12,8 +12,8 @@ StartLimitBurst=5
 
 [Service]
 Type=simple
-User=qpanel
-Group=qpanel
+User=qpanel-logout
+Group=qpanel-logout
 WorkingDirectory=/opt/qpanel/current/BEs/qpanel-authenticated-logout
 EnvironmentFile=/etc/qpanel/%i/shared.env
 EnvironmentFile=/etc/qpanel/%i/qpanel-authenticated-logout.env
@@ -32,9 +32,8 @@ UMask=0077
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 AmbientCapabilities=
-# The four services run as one user. Each gets a user namespace of its own, so that none can read another's
-# environment, memory or file system through /proc, and with it the key (ADR-025). Signals still cross namespaces:
-# `--disable-sigusr1` above keeps one from opening Node's inspector in another.
+# Each unit has a system user of its own, so that no service can signal, stop or read another (ADR-066). The user
+# namespace and `--disable-sigusr1` above stay as a second wall.
 PrivateUsers=yes
 ProtectSystem=strict
 ProtectHome=yes

@@ -1,0 +1,59 @@
+# qpanel-domain-reminders@<env>.service — one run of the domain expiry reminder; <env> is staging or prod.
+# qpanel-domain-reminders@<env>.timer starts it every day. It mails the admin the domains that expire within 30, 7 or 1
+# days and were not reported yet for that threshold, records them, and ends. It exits 1 when the mail was not accepted (the
+# next run tries again) and 2 when the run could not be done: the unit is then failed and `systemctl --failed` names it.
+#
+# Install: ops/deploy/README.md. The code is the resource service's, of the release /opt/qpanel/current points at.
+[Unit]
+Description=qPanel domain expiry reminders (%i)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=qpanel-reminders
+Group=qpanel-reminders
+WorkingDirectory=/opt/qpanel/current/BEs/qpanel-admin-authenticated-resource
+EnvironmentFile=/etc/qpanel/%i/shared.env
+# The mail settings are the resource service's, written once.
+EnvironmentFile=/etc/qpanel/%i/qpanel-admin-authenticated-resource.env
+Environment=NODE_ENV=production
+# Least privilege: it reads the database and sends mail. No key, no Redis.
+UnsetEnvironment=QPANEL_MASTER_KEY_PATH KEYGRIP_KEK SESSION_SIGNING_KEY REDIS_PASSWORD DATABASE_MIGRATOR_URL DATABASE_BACKUP_URL
+ExecStart=/opt/qpanel-node/bin/node --disable-sigusr1 src/cli/domainReminders.mts
+# A run that hangs must not stand in the way of the next one.
+TimeoutStartSec=10min
+
+# --- hardening ---
+# ⚠️ Never MemoryDenyWriteExecute=yes: Node compiles to machine code at run time and would die.
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+# Each unit has a system user of its own, so that no service can signal, stop or read another (ADR-066). The user
+# namespace and `--disable-sigusr1` above stay as a second wall.
+PrivateUsers=yes
+ProtectSystem=strict
+ProtectHome=yes
+# It reads no key and no env file: systemd hands it its environment.
+InaccessiblePaths=-/etc/qpanel
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+# A call outside the list fails with an error instead of killing the process: libuv probes for io_uring and falls back.
+SystemCallErrorNumber=EPERM
