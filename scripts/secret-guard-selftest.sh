@@ -63,6 +63,8 @@ NPM_VALUE="npm_$(run_of A 36)"
 KEY_VALUE="$(run_of Q 43)="
 AGE_VALUE="AGE-SECRET-KEY-1$(run_of Q 58)"
 AGE_PQ_VALUE="AGE-SECRET-KEY-PQ-1$(run_of Q 58)"
+# The shape Infisical generates a client secret in: 64 hex characters.
+INFISICAL_VALUE="$(run_of a 64)"
 
 mkdir -p "$HOOKS" || die 'the hooks folder'
 cp "$ROOT/.githooks/pre-commit" "$ROOT/.githooks/env-file.sh" "$HOOKS/" || die 'the hooks'
@@ -101,7 +103,7 @@ commit_unguarded() {
 # No made-up value may reach the output: a hook that prints what it found prints the secret.
 quiet_about_values() {
 	local value
-	for value in "$NPM_VALUE" "$KEY_VALUE" "$AGE_VALUE" "$AGE_PQ_VALUE"; do
+	for value in "$NPM_VALUE" "$KEY_VALUE" "$AGE_VALUE" "$AGE_PQ_VALUE" "$INFISICAL_VALUE"; do
 		if grep -aqF -- "$value" "$LOG"; then
 			fail "$1: a value was printed"
 			return 1
@@ -166,6 +168,12 @@ refuses_file 'a master key ring under another name' 'ring.txt' '{' '  "current":
 refuses_file 'a master key ring on one line' 'ring.txt' "{\"current\":2,\"keys\":{\"2\":\"$KEY_VALUE\"}}"
 refuses_file 'an age secret key' 'notes.txt' "$AGE_VALUE"
 refuses_file 'a post-quantum age secret key' 'notes.txt' "# restore with $AGE_PQ_VALUE"
+refuses_file 'an Infisical client secret on a dotenv line' 'notes.txt' "INFISICAL_CLIENT_SECRET=$INFISICAL_VALUE"
+refuses_file 'an Infisical client secret in double quotes on a dotenv line' 'notes.txt' "INFISICAL_CLIENT_SECRET=\"$INFISICAL_VALUE\""
+refuses_file 'an Infisical client secret exported by a script' 'run.sh' "export INFISICAL_CLIENT_SECRET=$INFISICAL_VALUE"
+refuses_file 'an Infisical client secret as a quoted literal' 'config.mts' "const INFISICAL_CLIENT_SECRET = '$INFISICAL_VALUE'"
+refuses_file 'an Infisical client secret in JSON' 'config.json' "{ $(printf '"%s": "%s"' INFISICAL_CLIENT_SECRET "$INFISICAL_VALUE") }"
+refuses_file 'an Infisical client secret unquoted in YAML' 'ci.yml' "  INFISICAL_CLIENT_SECRET: $INFISICAL_VALUE"
 
 printf '\nsecret guard: a path git would quote\n\n'
 
@@ -250,6 +258,11 @@ accepts_file 'an ordinary file' 'notes.txt'
 accepts_file 'an ordinary file with a non-ASCII name' 'città/perché.txt'
 accepts_file 'a placeholder template' 'env.example' 'DATABASE_URL=postgres://qpanel_dev_app:<password>@postgres.example:5432/qpanel_dev' \
 	'REDIS_PASSWORD='
+accepts_file 'an Infisical client secret left empty in the template' 'env.shared.example' 'INFISICAL_CLIENT_SECRET='
+accepts_file 'an Infisical client secret referred to or described' 'ci.yml' 'INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}' \
+	'export INFISICAL_CLIENT_SECRET="$IDENTITY_PASSWORD_FILE_CONTENT"' '# set INFISICAL_CLIENT_SECRET=<the client secret of the identity>'
+accepts_file 'the made-up Infisical value of the test fixtures' 'infisical.test.mts' "  INFISICAL_CLIENT_SECRET: 'made-up identity password'," \
+	'  INFISICAL_CLIENT_SECRET: CREDENTIAL,'
 accepts_file 'a public age recipient' 'recipients.txt' "age1$(run_of q 58)"
 accepts_file 'the vendored semgrep secrets ruleset' 'semgrep/vendor/secrets.yml' "$NPM_VALUE"
 accepts_file 'the vendored semgrep typescript ruleset' 'semgrep/vendor/typescript.yml' "$NPM_VALUE"
@@ -307,6 +320,8 @@ scan() {
 scan 'a clean history passes' 0 'nothing secret'
 scan 'a committed master key ring is found' 1 "{\"current\":1,\"keys\":{\"1\":\"$KEY_VALUE\"}}"
 scan 'a committed age secret key is found' 1 "$AGE_VALUE"
+scan 'a committed Infisical client secret is found' 1 "INFISICAL_CLIENT_SECRET=$INFISICAL_VALUE"
+scan 'the made-up Infisical value of a test fixture is not' 0 "  INFISICAL_CLIENT_SECRET: 'made-up identity password',"
 
 printf '\n'
 if [ "$FAILED" -eq 0 ]; then
