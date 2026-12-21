@@ -484,7 +484,7 @@ report_problems() {
 
 check_sources() {
 	local file
-	for file in guard.sh job-completed.sh systemd/qpanel-runner-guard.service systemd/qpanel-runner-docker.service \
+	for file in guard.sh job-completed.sh stop-leftovers.sh systemd/qpanel-runner-guard.service systemd/qpanel-runner-docker.service \
 		systemd/10-hardening.conf.in; do
 		[ -r "$HERE/$file" ] || problem "$HERE/$file is missing: run the installer from a complete checkout"
 		grep -q "$MARKER" "$HERE/$file" 2> /dev/null || problem "$HERE/$file lacks the marker '$MARKER'"
@@ -496,7 +496,7 @@ check_sources() {
 # Everything this installer writes as its own, checked before the first change: one file that is not ours refuses the whole run.
 check_ownership() {
 	local file
-	for file in "$LIBEXEC/guard.sh" "$LIBEXEC/job-completed.sh" "$CONF_DIR/guard.conf" "$UNIT_DIR/$GUARD_UNIT" \
+	for file in "$LIBEXEC/guard.sh" "$LIBEXEC/job-completed.sh" "$LIBEXEC/stop-leftovers.sh" "$CONF_DIR/guard.conf" "$UNIT_DIR/$GUARD_UNIT" \
 		"$UNIT_DIR/$UNIT.d/$DROPIN" "$USER_UNIT_DIR/$DOCKER_UNIT"; do
 		claim "$file"
 	done
@@ -597,6 +597,7 @@ step_files() {
 	make_dir "$CONF_DIR" 0755 root:root
 	write_file "$LIBEXEC/guard.sh" 0755 root:root < "$HERE/guard.sh"
 	write_file "$LIBEXEC/job-completed.sh" 0755 root:root < "$HERE/job-completed.sh"
+	write_file "$LIBEXEC/stop-leftovers.sh" 0755 root:root < "$HERE/stop-leftovers.sh"
 	write_file "$CONF_DIR/guard.conf" 0644 root:root < "$conf_candidate"
 	write_file "$UNIT_DIR/$GUARD_UNIT" 0644 root:root < "$HERE/systemd/qpanel-runner-guard.service"
 	make_dir "$UNIT_DIR/$UNIT.d" 0755 root:root
@@ -933,7 +934,7 @@ do_status() {
 	[ -n "$UNIT" ] || discover_unit
 	say "unit:        $UNIT (user $RUNNER_USER)"
 	for item in "$UNIT_DIR/$UNIT.d/$DROPIN" "$UNIT_DIR/$GUARD_UNIT" "$USER_UNIT_DIR/$DOCKER_UNIT" "$CONF_DIR/guard.conf" \
-		"$LIBEXEC/guard.sh" "$LIBEXEC/job-completed.sh"; do
+		"$LIBEXEC/guard.sh" "$LIBEXEC/job-completed.sh" "$LIBEXEC/stop-leftovers.sh"; do
 		if [ -e "$(p "$item")" ]; then say "installed:   $item"; else say "MISSING:     $item"; fi
 	done
 	if mock; then

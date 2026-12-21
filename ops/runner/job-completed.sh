@@ -5,7 +5,7 @@
 # /usr/local/libexec/qpanel-runner/job-completed.sh, root's and read-only for the runner; the unit sets the variable, so a job
 # cannot unset it for the next one.
 #
-# It empties the work folder after every job: the checkout, the downloaded actions (`_actions`) and the tool cache (`_tool`),
+# It first stops what the job left running in the runner service (stop-leftovers.sh, beside it), then empties the work folder after every job: the checkout, the downloaded actions (`_actions`) and the tool cache (`_tool`),
 # which a later job would otherwise run. `_temp` stays because the runner is still writing there; it empties it itself when the
 # next job starts. Nothing else is touched: not the runner's own folders, not the caches under the home.
 #
@@ -16,6 +16,9 @@
 # An entry that cannot be removed (a file a container created under a mapped uid of the rootless Docker) is reported and the
 # hook ends normally: it is stale, not a danger, and a red job for it would only hide real failures.
 set -euo pipefail
+
+# A leftover may hold files of the work folder open, and its memory would starve the next job: stopped first, and never a reason to fail.
+"${BASH_SOURCE[0]%/*}/stop-leftovers.sh" || echo 'job-completed.sh: the leftovers could not be stopped' >&2
 
 dir="${QPANEL_RUNNER_DIR:-}"
 work="${QPANEL_RUNNER_WORK:-}"
