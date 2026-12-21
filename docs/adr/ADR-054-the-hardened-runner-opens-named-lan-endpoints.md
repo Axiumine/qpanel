@@ -1,6 +1,6 @@
 # ADR-054 — The hardened runner opens named LAN endpoints, one address and one port each
 
-**Status:** accepted · **Date:** 2026-12-15 · **Deciders:** owner (2026-12-15, for the CLA repository's CI); Claude for the mechanism · **Plan:** — · **Supersedes:** — · **Superseded by:** —
+**Status:** superseded · **Date:** 2026-12-15 · **Deciders:** owner (2026-12-15, for the CLA repository's CI); Claude for the mechanism · **Plan:** — · **Supersedes:** — · **Superseded by:** [ADR-061](./ADR-061-the-runner-has-no-network-guard.md)
 
 Amends ADR-051, whose guard blocks the whole LAN and the host's own services for every job of the hardened runner.
 

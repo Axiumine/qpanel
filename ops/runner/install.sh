@@ -2,39 +2,34 @@
 # qpanel-runner-managed (the installer replaces only files that carry this marker, ADR-051)
 #
 # install.sh — hardens the EXISTING GitHub Actions runner of this host in place, so that a job of a public repository cannot
-# read the owner's other projects, become root, or reach the LAN and the host's own services (ADR-051, S-02, S-03).
+# read the owner's other projects or become root (ADR-051, S-02, S-03). It filters no network: the guard it once installed is
+# gone, and `install` removes it from a host that still has it (ADR-061).
 # Run it as root from a checkout of the repository; it copies its helper files from beside itself. What it does, what it
 # changes and how to undo it: ops/runner/README.md.
 #
 #   install.sh install  [options]   install or update; safe to run again, and it changes nothing the second time
-#   install.sh rollback [--all]     undo the last install (--all: every install recorded in the manifest)
+#   install.sh rollback [--all]     undo the last install (--all: every install recorded in the manifest); never brings the guard back
 #   install.sh status               what is installed and running
 #
-# Options of install (the first two are not optional):
-#   --lan-cidr CIDR           REQUIRED, repeatable. A network of the owner's LAN, IPv4 or IPv6 (the private ranges are blocked
-#                             anyway: this is for a LAN that is not in them). It is never written in the repository.
+# Options of install (none is required while trivy is installed at the pinned version):
 #   --trivy-sha256 HEX        REQUIRED while trivy is not installed at the pinned version: the SHA-256 of the release archive,
 #                             from the release's checksums file. The installer fails without it and with a wrong one.
 #   --dry-run                 print everything it would do, change nothing, and check only what can be checked without root
 #   --root DIR                test mode: write only under DIR (a copy of the host's folders) and skip everything that needs the
 #                             real system (systemctl, nft, gpasswd, docker, the downloads)
 #   --runner-user USER        the user the runner runs as, default runner
-#   --unit NAME               the runner's systemd unit (actions.runner.<org>.<name>.service); default: the one such unit the host has
-#   --allow-host-port PORT    repeatable, PORT or A-B: a port of the host's own addresses a job may reach; default none
-#   --allow-lan-endpoint ADDR:PORT
-#                             repeatable: one TCP endpoint of the owner's LAN a job may reach, `IPV4:PORT` or `[IPV6]:PORT`, one
-#                             port each (never a range, never an address of this host). The guard opens that port of that address
-#                             and nothing else of it, and the drop-in's IPAddressAllow= names the address. Default none. Like
-#                             --lan-cidr it is the owner's address and never written in the repository (README, "A LAN endpoint")
-#   --host-service-port PORT  repeatable: a port that is never reachable on the host, added to the built-in list
+#   --unit NAME               the runner's systemd unit (actions.runner.<org>.<name>.service); default: the one such unit the host
+#                             has, or with several the first that already has the installer's drop-in. Every unit that has it gets
+#                             its drop-in rewritten in the same run, with this run's --hide-path and --writable-runner
 #   --hide-path PATH          repeatable: another folder the unit hides from the runner (an absolute path)
-#   --dns IP                  repeatable: the resolvers a job may use; default the nameservers of the host
 #   --semgrep-version V       default 1.190.0 (pipx install semgrep==V into ~/.local of the runner user)
 #   --trivy-version V         default 0.76.2
 #   --trivy-tarball FILE      use this archive instead of downloading it (its SHA-256 is still checked)
 #   --skip-tools              do not install semgrep and trivy
 #   --writable-runner         leave the runner's own programs writable, so that it can update itself (see the README)
 #   --no-restart              write and enable everything, but do not restart the runner (it picks the drop-in up at its next start)
+#   --lan-cidr, --allow-lan-endpoint, --allow-host-port, --host-service-port, --dns
+#                             options of the removed network guard (ADR-061): accepted with their value, and ignored
 set -euo pipefail
 umask 022
 
@@ -49,27 +44,22 @@ CONF_DIR=/etc/qpanel-runner
 UNIT_DIR=/etc/systemd/system
 USER_UNIT_DIR=/etc/systemd/user
 BACKUP_ROOT=/var/backups/qpanel-runner
+# What the removed network guard left on a host (ADR-061): only ever taken away.
 GUARD_UNIT=qpanel-runner-guard.service
+GUARD_TABLE=qpanel_runner_guard
+NFT=/usr/sbin/nft
 DOCKER_UNIT=qpanel-runner-docker.service
 MARKER=qpanel-runner-managed
 DROPIN=10-hardening.conf
 DOCKER_GROUP=docker
-
-# The ports of the host's own services that no job may reach, even inside the range the runner's Docker publishes from:
-# PostgreSQL, Redis (nodes and cluster bus), Aximem, its metrics, Axiworker, the four qPanel services, the web app, Ollama.
-HOST_SERVICE_PORTS_DEFAULT='5432 6379-6381 16379-16381 8020 8090 8091 4141-4144 3141 11434'
 
 COMMAND=''
 DRY_RUN=0
 ROOT=''
 RUNNER_USER=runner
 UNIT=''
-LAN_CIDRS=()
-ALLOW_PORTS=()
-ALLOW_ENDPOINTS=()
-EXTRA_SERVICE_PORTS=()
+RETIRED=()
 HIDE_PATHS=()
-DNS_ADDRS=()
 SEMGREP_VERSION=1.190.0
 TRIVY_VERSION=0.76.2
 TRIVY_SHA256=''
@@ -84,6 +74,10 @@ BACKUP_DIR=''
 RUN_STAMP="$(date -u +%Y%m%dT%H%M%SZ)-$$"
 TEMP_ITEMS=()
 INSTALLED_TOOLS=()
+# The drop-ins of this run, the named unit's last: the unit, and the file that holds the new text.
+DROPIN_UNITS=()
+DROPIN_FILES=()
+ONLY_GUARD_LIFTED=0
 
 # Filled by resolve_context.
 RUNNER_HOME=''
@@ -91,7 +85,6 @@ RUNNER_UID=''
 RUNNER_DIR=''
 WORK=''
 UNIT_FILE=''
-DOCKER_PORTS=''
 
 die() {
 	echo "install.sh: $*" >&2
@@ -150,16 +143,16 @@ parse_arguments() {
 		--writable-runner) WRITABLE_RUNNER=1 ;;
 		--no-restart) RESTART=0 ;;
 		--all) ALL=1 ;;
-		--lan-cidr | --allow-host-port | --allow-lan-endpoint | --host-service-port | --hide-path | --dns | --root | --runner-user | --unit | \
+		--lan-cidr | --allow-host-port | --allow-lan-endpoint | --host-service-port | --dns)
+			[ "$#" -ge 2 ] || die "$1 needs a value"
+			RETIRED+=("$1")
+			shift
+			;;
+		--hide-path | --root | --runner-user | --unit | \
 			--semgrep-version | --trivy-version | --trivy-sha256 | --trivy-tarball)
 			[ "$#" -ge 2 ] || die "$1 needs a value"
 			case "$1" in
-			--lan-cidr) LAN_CIDRS+=("$2") ;;
-			--allow-host-port) ALLOW_PORTS+=("$2") ;;
-			--allow-lan-endpoint) ALLOW_ENDPOINTS+=("$2") ;;
-			--host-service-port) EXTRA_SERVICE_PORTS+=("$2") ;;
 			--hide-path) HIDE_PATHS+=("$2") ;;
-			--dns) DNS_ADDRS+=("$2") ;;
 			--root) ROOT="${2%/}" ;;
 			--runner-user) RUNNER_USER="$2" ;;
 			--unit) UNIT="$2" ;;
@@ -181,45 +174,15 @@ parse_arguments() {
 		*) die '--root must be an absolute path' ;;
 		esac
 	fi
-}
-
-# The --allow-lan-endpoint values, by the guard's own parser (one place says what an endpoint is): the plain characters here keep a
-# newline or a blank out of the settings file, the guard refuses the rest (a range, a loopback or multicast address, no port).
-validate_endpoints() {
-	local item conf
-	[ "${#ALLOW_ENDPOINTS[@]}" -gt 0 ] || return 0
-	for item in "${ALLOW_ENDPOINTS[@]}"; do
-		[[ "$item" =~ ^[][0-9A-Fa-f:.]+$ ]] || refuse "--allow-lan-endpoint '$item' is not an endpoint (IPV4:PORT or [IPV6]:PORT)"
-	done
-	conf="$(mktemp)"
-	TEMP_ITEMS+=("$conf")
-	printf 'ALLOW_LAN_ENDPOINTS=%s\n' "${ALLOW_ENDPOINTS[*]}" > "$conf"
-	[ -x "$HERE/guard.sh" ] || die "$HERE/guard.sh is missing or not executable"
-	QPANEL_GUARD_CONF="$conf" "$HERE/guard.sh" allow-addrs > /dev/null || refuse '--allow-lan-endpoint: the guard refuses it (see above): nothing was changed'
+	[ "${#RETIRED[@]}" -eq 0 ] ||
+		say "ignored: $(printf '%s\n' "${RETIRED[@]}" | sort -u | paste -sd' '): the network guard was removed (ADR-061)"
 }
 
 # What the arguments alone can say is wrong, before the host is looked at. A refusal, not a problem: nothing is checked yet.
 validate_arguments() {
-	local item first last
-	[ "${#LAN_CIDRS[@]}" -gt 0 ] ||
-		refuse '--lan-cidr is required: the egress guard needs the ranges of the owner'"'"'s LAN, and they are never written in the repository (for example --lan-cidr 192.0.2.0/24)'
-	for item in "${LAN_CIDRS[@]}"; do
-		[[ "$item" =~ ^[0-9A-Fa-f:.]+/[0-9]{1,3}$ ]] || refuse "--lan-cidr '$item' is not a network (ADDRESS/BITS)"
-		[ "${item#*/}" -ne 0 ] || refuse "--lan-cidr '$item' covers everything: it would block the Internet too"
-		[[ "$item" != *.*/* ]] || [ "${item#*/}" -ge 8 ] || refuse "--lan-cidr '$item' is wider than a /8"
-	done
-	for item in "${ALLOW_PORTS[@]+"${ALLOW_PORTS[@]}"}" "${EXTRA_SERVICE_PORTS[@]+"${EXTRA_SERVICE_PORTS[@]}"}"; do
-		[[ "$item" =~ ^[0-9]{1,5}(-[0-9]{1,5})?$ ]] || refuse "'$item' is not a port or a range of ports (PORT or A-B)"
-		first="${item%-*}"
-		last="${item#*-}"
-		{ [ "$first" -ge 1 ] && [ "$last" -le 65535 ] && [ "$first" -le "$last" ]; } || refuse "'$item' is not a valid port range"
-	done
-	validate_endpoints
+	local item
 	for item in "${HIDE_PATHS[@]+"${HIDE_PATHS[@]}"}"; do
 		[[ "$item" =~ ^/[A-Za-z0-9._/-]*$ ]] && [[ "$item" != *..* ]] && [ "$item" != / ] || refuse "--hide-path '$item' is not a plain absolute path"
-	done
-	for item in "${DNS_ADDRS[@]+"${DNS_ADDRS[@]}"}"; do
-		[[ "$item" =~ ^[0-9A-Fa-f:.]+$ ]] || refuse "--dns '$item' is not an address"
 	done
 	[[ "$RUNNER_USER" =~ ^[a-z_][a-z0-9_-]*$ ]] || refuse "--runner-user '$RUNNER_USER' is not a user name"
 	case "$RUNNER_USER" in
@@ -342,7 +305,6 @@ check_system() {
 	for tool in systemctl loginctl runuser gpasswd getent id pgrep; do
 		need_command "$tool" 'systemd, util-linux, passwd, libc-bin, procps'
 	done
-	need_command nft 'apt install nftables'
 	[ "$SKIP_TOOLS" -eq 1 ] || need_command pipx 'apt install pipx'
 	[ "$SKIP_TOOLS" -eq 1 ] || [ -n "$TRIVY_TARBALL" ] || need_command curl 'apt install curl'
 	need_command docker 'apt install docker-ce-cli'
@@ -372,20 +334,53 @@ discover_unit() {
 	for item in "${found[@]+"${found[@]}"}"; do
 		case "$item" in *aximem*) ;; *) candidates+=("$item") ;; esac
 	done
+	# Several runners: those already hardened are all rewritten by one run, so the first of them can stand for --unit.
+	if [ "${#candidates[@]}" -gt 1 ]; then
+		while IFS= read -r name; do
+			for item in "${candidates[@]}"; do
+				if [ "$item" = "$name" ]; then
+					UNIT="$name"
+					return 0
+				fi
+			done
+		done < <(marked_units)
+	fi
 	[ "${#candidates[@]}" -eq 1 ] || refuse "--unit is needed: the host has ${#candidates[@]} GitHub Actions runner units, and this installer hardens one"
 	UNIT="${candidates[0]}"
+}
+
+# True when the file at this path of the host is there and carries the installer's marker.
+ours() {
+	grep -q "$MARKER" "$(p "$1")" 2> /dev/null
+}
+
+# The runner units whose drop-in is this installer's, one per line. The Aximem runner's is never one.
+marked_units() {
+	local file unit
+	for file in "$(p "$UNIT_DIR")"/actions.runner.*.service.d/"$DROPIN"; do
+		unit="${file%.d/"$DROPIN"}"
+		unit="${unit##*/}"
+		[[ "$unit" =~ ^actions\.runner\.[A-Za-z0-9_.-]+\.service$ ]] && [[ "$unit" != *aximem* ]] || continue
+		if ours "$UNIT_DIR/$unit.d/$DROPIN"; then printf '%s\n' "$unit"; fi
+	done
+}
+
+# The file a unit is defined in: what systemd says, else the usual place.
+unit_file_of() {
+	local file=''
+	mock || file="$(systemctl show -p FragmentPath --value "$1" 2> /dev/null || true)"
+	[ -n "$file" ] || file="$(p "$UNIT_DIR/$1")"
+	printf '%s' "$file"
 }
 
 # Works out what the unit, the runner and the user are. A unit that is not a qPanel runner's is refused here.
 resolve_context() {
 	local user_field exec_field working
+	UNIT_FILE="$(unit_file_of "$UNIT")"
 	if mock; then
-		UNIT_FILE="$(p "$UNIT_DIR/$UNIT")"
 		RUNNER_HOME="/home/$RUNNER_USER"
 		RUNNER_UID="${QPANEL_INSTALL_FAKE_UID:-1003}"
 	else
-		UNIT_FILE="$(systemctl show -p FragmentPath --value "$UNIT" 2> /dev/null || true)"
-		[ -n "$UNIT_FILE" ] || UNIT_FILE="$UNIT_DIR/$UNIT"
 		if getent passwd "$RUNNER_USER" > /dev/null 2>&1; then
 			RUNNER_HOME="$(getent passwd "$RUNNER_USER" | cut -d: -f6)"
 			RUNNER_UID="$(id -u "$RUNNER_USER")"
@@ -420,7 +415,6 @@ resolve_context() {
 	RUNNER_DIR="${working%/}"
 	[ "$(awk -F/ '{ print NF - 1 }' <<< "$RUNNER_DIR")" -ge 3 ] || problem "the runner folder $RUNNER_DIR is too close to the root"
 	resolve_work
-	resolve_docker_ports
 	if mock && [ ! -d "$(p "$RUNNER_DIR")" ]; then problem "$RUNNER_DIR does not exist"; fi
 	return 0
 }
@@ -443,36 +437,6 @@ resolve_work() {
 	fi
 }
 
-# The range the rootless Docker publishes random ports from: the kernel's ephemeral range.
-resolve_docker_ports() {
-	local file low high
-	file="$(p /proc/sys/net/ipv4/ip_local_port_range)"
-	DOCKER_PORTS='32768-60999'
-	if [ -r "$file" ]; then
-		read -r low high < "$file" || true
-		if [[ "${low:-}" =~ ^[0-9]+$ ]] && [[ "${high:-}" =~ ^[0-9]+$ ]]; then DOCKER_PORTS="$low-$high"; fi
-	fi
-}
-
-# The resolvers of the host: --dns, else the nameservers of /etc/resolv.conf and of systemd-resolved's own file (the stub at
-# 127.0.0.53 is not reachable from a container, so its upstream servers count too).
-resolve_dns() {
-	local file address seen=' '
-	if [ "${#DNS_ADDRS[@]}" -gt 0 ]; then return 0; fi
-	for file in /etc/resolv.conf /run/systemd/resolve/resolv.conf; do
-		[ -r "$(p "$file")" ] || continue
-		while read -r keyword address _; do
-			[ "$keyword" = nameserver ] || continue
-			[[ "$address" =~ ^[0-9A-Fa-f:.]+$ ]] || continue
-			case "$seen" in *" $address "*) continue ;; esac
-			seen="$seen$address "
-			DNS_ADDRS+=("$address")
-		done < "$(p "$file")"
-	done
-	[ "${#DNS_ADDRS[@]}" -gt 0 ] || problem '/etc/resolv.conf names no nameserver: pass --dns ADDRESS'
-	return 0
-}
-
 report_problems() {
 	if [ "${#PROBLEMS[@]}" -gt 0 ]; then
 		echo 'install.sh: the preconditions are not met:' >&2
@@ -484,8 +448,7 @@ report_problems() {
 
 check_sources() {
 	local file
-	for file in guard.sh job-completed.sh stop-leftovers.sh systemd/qpanel-runner-guard.service systemd/qpanel-runner-docker.service \
-		systemd/10-hardening.conf.in; do
+	for file in job-completed.sh stop-leftovers.sh systemd/qpanel-runner-docker.service systemd/10-hardening.conf.in; do
 		[ -r "$HERE/$file" ] || problem "$HERE/$file is missing: run the installer from a complete checkout"
 		grep -q "$MARKER" "$HERE/$file" 2> /dev/null || problem "$HERE/$file lacks the marker '$MARKER'"
 	done
@@ -496,35 +459,12 @@ check_sources() {
 # Everything this installer writes as its own, checked before the first change: one file that is not ours refuses the whole run.
 check_ownership() {
 	local file
-	for file in "$LIBEXEC/guard.sh" "$LIBEXEC/job-completed.sh" "$LIBEXEC/stop-leftovers.sh" "$CONF_DIR/guard.conf" "$UNIT_DIR/$GUARD_UNIT" \
-		"$UNIT_DIR/$UNIT.d/$DROPIN" "$USER_UNIT_DIR/$DOCKER_UNIT"; do
+	for file in "$LIBEXEC/job-completed.sh" "$LIBEXEC/stop-leftovers.sh" "$UNIT_DIR/$UNIT.d/$DROPIN" "$USER_UNIT_DIR/$DOCKER_UNIT"; do
 		claim "$file"
 	done
 }
 
 # ---- what is written ------------------------------------------------------------------------------------------------------------
-service_ports() {
-	local item list="$HOST_SERVICE_PORTS_DEFAULT"
-	for item in "${EXTRA_SERVICE_PORTS[@]+"${EXTRA_SERVICE_PORTS[@]}"}"; do list="$list $item"; done
-	printf '%s' "$list"
-}
-
-guard_conf_text() {
-	cat << EOF
-# $MARKER (the installer replaces only files that carry this marker, ADR-051)
-# Settings of guard.sh, written by ops/runner/install.sh. Read by guard.sh, never sourced. Change them by running the installer
-# again: a hand edit is kept only until then.
-TABLE=qpanel_runner_guard
-RUNNER_USER=$RUNNER_USER
-LAN_CIDRS=${LAN_CIDRS[*]}
-DNS_ADDRS=${DNS_ADDRS[*]}
-HOST_SERVICE_PORTS=$(service_ports)
-ALLOW_HOST_PORTS=${ALLOW_PORTS[*]-}
-ALLOW_LAN_ENDPOINTS=${ALLOW_ENDPOINTS[*]-}
-DOCKER_PORTS=$DOCKER_PORTS
-EOF
-}
-
 # What the unit hides inside the home or the host: the lists of the drop-in, one item per word.
 read_only_paths() {
 	local item
@@ -546,23 +486,12 @@ inaccessible_paths() {
 	done
 }
 
-# The networks of IPAddressDeny=: the guard's own list, so that the two layers say the same (loopback stays open here).
-ip_deny_list() {
-	local file="$1"
-	QPANEL_GUARD_CONF="$file" QPANEL_GUARD_UID="$RUNNER_UID" "$HERE/guard.sh" deny-list | paste -sd' '
-}
-
-# The addresses of the LAN endpoints, on one line, for IPAddressAllow=: the guard's own list, like the deny list.
-endpoint_addrs() {
-	local file="$1"
-	QPANEL_GUARD_CONF="$file" QPANEL_GUARD_UID="$RUNNER_UID" "$HERE/guard.sh" allow-addrs | paste -sd' '
-}
-
-# render_dropin CONF: the drop-in, from its template; CONF is the settings file the guard will read.
+# render_dropin: the drop-in of $UNIT, from its template.
 render_dropin() {
-	local text addrs
+	local text
 	text="$(< "$HERE/systemd/10-hardening.conf.in")"
 	text="${text//@UNIT@/$UNIT}"
+	text="${text//@RUNNER_USER@/$RUNNER_USER}"
 	text="${text//@UID@/$RUNNER_UID}"
 	text="${text//@HOME@/$RUNNER_HOME}"
 	text="${text//@RUNNER_DIR@/$RUNNER_DIR}"
@@ -570,47 +499,72 @@ render_dropin() {
 	text="${text//@LIBEXEC@/$LIBEXEC}"
 	text="${text//@READ_ONLY@/$(read_only_paths)}"
 	text="${text//@INACCESSIBLE@/$(inaccessible_paths | sed 's/ $//')}"
-	text="${text//@DNS_ADDRS@/${DNS_ADDRS[*]}}"
-	text="${text//@IP_DENY@/$(ip_deny_list "$1")}"
-	# No endpoint, no line: an empty `IPAddressAllow=` would reset the list, localhost and the resolvers with it.
-	addrs="$(endpoint_addrs "$1")"
-	if [ -n "$addrs" ]; then
-		text="${text//@IP_ALLOW_ENDPOINTS@/IPAddressAllow=$addrs}"
-	else
-		text="${text//$'\n'@IP_ALLOW_ENDPOINTS@/}"
-	fi
 	printf '%s\n' "$text"
+}
+
+# The new drop-in of $UNIT, in a temporary file. Everything that can refuse it happens here, before the first change.
+prepare_dropin() {
+	local candidate
+	resolve_context
+	[ "${#PROBLEMS[@]}" -eq 0 ] || return 0
+	candidate="$(mktemp)"
+	TEMP_ITEMS+=("$candidate")
+	render_dropin > "$candidate"
+	DROPIN_UNITS+=("$UNIT")
+	DROPIN_FILES+=("$candidate")
+}
+
+# One drop-in for the named unit and one for every other unit that already has the installer's: each from its own unit file (user,
+# runner folder). The named unit is last, so that RUNNER_* and WORK stay its own for the steps that follow.
+prepare_dropins() {
+	local named_unit="$UNIT" named_user="$RUNNER_USER" unit
+	while IFS= read -r unit; do
+		[ "$unit" != "$named_unit" ] || continue
+		UNIT="$unit"
+		UNIT_FILE="$(unit_file_of "$unit")"
+		if [ ! -r "$UNIT_FILE" ]; then
+			problem "$UNIT_DIR/$unit.d/$DROPIN is this installer's but the unit $unit is not there: remove that folder, then run again"
+			continue
+		fi
+		RUNNER_USER="$(unit_field User)"
+		[[ "$RUNNER_USER" =~ ^[a-z_][a-z0-9_-]*$ ]] && [ "$RUNNER_USER" != root ] && [[ "$RUNNER_USER" != aximem* ]] ||
+			refuse "the unit $unit has this installer's drop-in but runs as '${RUNNER_USER:-root}': nothing was changed"
+		prepare_dropin
+	done < <(marked_units)
+	UNIT="$named_unit"
+	RUNNER_USER="$named_user"
+	prepare_dropin
+}
+
+# What of a drop-in a restart would apply, the lines of the removed guard and of its successor left out.
+restart_lines() {
+	grep -vE '^[[:space:]]*(#|$)|qpanel-runner-guard|guard\.sh|^IPAddress(Allow|Deny)=|^ExecStartPre=\+/bin/sh ' "$1" || true
 }
 
 # ---- the steps ----------------------------------------------------------------------------------------------------------------------
 step_files() {
-	local conf_candidate dropin_candidate other
+	local i unit dropin other
 	say 'files:'
-	# The settings are checked by the guard's own parser before anything is written: a bad range fails here, not at the boot.
-	conf_candidate="$(mktemp)"
-	TEMP_ITEMS+=("$conf_candidate")
-	guard_conf_text > "$conf_candidate"
-	if ! QPANEL_GUARD_CONF="$conf_candidate" QPANEL_GUARD_UID="${RUNNER_UID:-1003}" "$HERE/guard.sh" render > /dev/null; then
-		die 'the guard refuses these settings (see above): nothing was written'
+	dropin="$(p "$UNIT_DIR/$UNIT.d/$DROPIN")"
+	# A host that is only losing the guard needs no restart: the running runner is left alone (ADR-061).
+	if guard_present && [ -f "$dropin" ] &&
+		[ "$(restart_lines "$dropin")" = "$(restart_lines "${DROPIN_FILES[${#DROPIN_FILES[@]} - 1]}")" ]; then
+		ONLY_GUARD_LIFTED=1
 	fi
 	make_dir "$LIBEXEC" 0755 root:root
-	make_dir "$CONF_DIR" 0755 root:root
-	write_file "$LIBEXEC/guard.sh" 0755 root:root < "$HERE/guard.sh"
 	write_file "$LIBEXEC/job-completed.sh" 0755 root:root < "$HERE/job-completed.sh"
 	write_file "$LIBEXEC/stop-leftovers.sh" 0755 root:root < "$HERE/stop-leftovers.sh"
-	write_file "$CONF_DIR/guard.conf" 0644 root:root < "$conf_candidate"
-	write_file "$UNIT_DIR/$GUARD_UNIT" 0644 root:root < "$HERE/systemd/qpanel-runner-guard.service"
-	make_dir "$UNIT_DIR/$UNIT.d" 0755 root:root
-	dropin_candidate="$(mktemp)"
-	TEMP_ITEMS+=("$dropin_candidate")
-	render_dropin "$conf_candidate" > "$dropin_candidate"
-	write_file "$UNIT_DIR/$UNIT.d/$DROPIN" 0644 root:root < "$dropin_candidate"
+	for i in "${!DROPIN_UNITS[@]}"; do
+		unit="${DROPIN_UNITS[$i]}"
+		make_dir "$UNIT_DIR/$unit.d" 0755 root:root
+		write_file "$UNIT_DIR/$unit.d/$DROPIN" 0644 root:root < "${DROPIN_FILES[$i]}"
+		other="$(find "$(p "$UNIT_DIR/$unit.d")" -maxdepth 1 -type f ! -name "$DROPIN" -printf '%f ' 2> /dev/null || true)"
+		if [ -n "$other" ]; then
+			say "  note: other drop-ins of $unit: $other- those that sort after $DROPIN can override it"
+		fi
+	done
 	make_dir "$USER_UNIT_DIR" 0755 root:root
 	write_file "$USER_UNIT_DIR/$DOCKER_UNIT" 0644 root:root < "$HERE/systemd/qpanel-runner-docker.service"
-	other="$(find "$(p "$UNIT_DIR/$UNIT.d")" -maxdepth 1 -type f ! -name "$DROPIN" -printf '%f ' 2> /dev/null || true)"
-	if [ -n "$other" ]; then
-		say "  note: other drop-ins of $UNIT: $other- those that sort after $DROPIN can override it"
-	fi
 }
 
 # Puts the runner's tool folder first in the `.path` file of its folder (the runner takes the PATH of a job from there when it
@@ -801,19 +755,70 @@ step_docker_group() {
 	say "  $RUNNER_USER is in no group named $DOCKER_GROUP"
 }
 
+# ---- the removed network guard (ADR-061) ----------------------------------------------------------------------------------------------
+# Its files that are on this host and ours, one per line. A file without the marker is somebody else's and stays.
+guard_files() {
+	local file
+	for file in "$UNIT_DIR/$GUARD_UNIT" "$LIBEXEC/guard.sh" "$CONF_DIR/guard.conf"; do
+		if ours "$file"; then printf '%s\n' "$file"; fi
+	done
+}
+
+guard_table_loaded() {
+	! mock && [ -x "$NFT" ] && "$NFT" list table inet "$GUARD_TABLE" > /dev/null 2>&1
+}
+
+guard_present() {
+	[ -n "$(guard_files)" ] || guard_table_loaded
+}
+
+# Takes the guard off the host. ⚠️ Only after the drop-ins that `Requires=` it are rewritten or gone AND `daemon-reload` has run:
+# stopping its unit before that stops every runner that requires it.
+remove_guard() {
+	local file holders=''
+	local -a files=()
+	guard_present || return 0
+	say 'network guard (removed, ADR-061):'
+	mapfile -t files < <(guard_files)
+	if ours "$UNIT_DIR/$GUARD_UNIT"; then
+		if real; then holders="$(systemctl show -p RequiredBy --value "$GUARD_UNIT" 2> /dev/null || true)"; fi
+		if [ -n "$holders" ]; then
+			echo "install.sh: $holders still require $GUARD_UNIT: stopping it would stop them, so the guard is left as it is" >&2
+			exit "$EX_FAILED"
+		fi
+		sys systemctl disable --now "$GUARD_UNIT"
+	fi
+	# Stopping the unit removes the table; this covers a table with no unit left to stop.
+	if ! real || guard_table_loaded; then sys "$NFT" delete table inet "$GUARD_TABLE"; fi
+	for file in "${files[@]+"${files[@]}"}"; do
+		if [ "$DRY_RUN" -eq 1 ]; then
+			say "  would remove $file"
+		else
+			rm -f -- "$(p "${file:?}")"
+			say "  removed    $file"
+		fi
+	done
+	if [ "$DRY_RUN" -eq 0 ]; then
+		rmdir -- "$(p "$CONF_DIR")" "$(p "$LIBEXEC")" 2> /dev/null || true
+	fi
+	sys systemctl daemon-reload
+}
+
 step_units() {
+	local unit
 	say 'units:'
 	sys systemctl daemon-reload
-	sys systemctl enable --now "$GUARD_UNIT"
-	# `enable --now` starts a unit that is not active and does nothing for one that is (the guard unit is a oneshot that stays
-	# active): a changed setting would sit in guard.conf until the next boot. `up` swaps the table in one nft transaction and
-	# touches no unit, so the runner, and the job it may be running, are not restarted.
-	sys "$LIBEXEC/guard.sh" up
+	if guard_present; then
+		# The unit's IP filter is attached to the running cgroup, and a reload that only drops the lines may leave it there. An
+		# allow-all for this boot replaces it at once; no runner is stopped or restarted.
+		for unit in "${DROPIN_UNITS[@]}"; do
+			sys systemctl set-property --runtime "$unit" IPAddressAllow=any ||
+				say "  note: $unit may keep its IP filter until its next restart"
+		done
+		remove_guard
+	fi
 	if real; then
-		"$LIBEXEC/guard.sh" check > /dev/null || die 'the guard table is not loaded after starting its unit'
-		record "enabled $GUARD_UNIT"
-		say '  the egress guard is loaded'
-		systemd-analyze verify "$UNIT_DIR/$GUARD_UNIT" "$UNIT" 2>&1 | sed 's/^/  systemd-analyze: /' || true
+		systemd-analyze verify "${DROPIN_UNITS[@]}" 2>&1 | sed 's/^/  systemd-analyze: /' || true
 	fi
 }
 
@@ -823,6 +828,10 @@ runner_job_running() {
 
 step_restart() {
 	say 'runner:'
+	if [ "$ONLY_GUARD_LIFTED" -eq 1 ]; then
+		say "  not restarted: removing the network guard needs no restart"
+		return 0
+	fi
 	if [ "$RESTART" -eq 0 ]; then
 		say "  not restarted (--no-restart): the hardening applies from its next start: systemctl restart $UNIT"
 		return 0
@@ -849,12 +858,11 @@ do_install() {
 	check_system
 	check_sources
 	resolve_context
-	resolve_dns
+	prepare_dropins
 	report_problems
 	check_ownership
 	check_tools_inputs
 	say "hardening $UNIT (user $RUNNER_USER, uid $RUNNER_UID, runner folder $RUNNER_DIR, work folder $WORK)"
-	say "  LAN ranges blocked: ${LAN_CIDRS[*]}; resolvers kept: ${DNS_ADDRS[*]}; host ports open: ${ALLOW_PORTS[*]:-none}; LAN endpoints open: ${ALLOW_ENDPOINTS[*]:-none}"
 	[ "$DRY_RUN" -eq 0 ] || say '  DRY RUN: nothing below is done'
 	step_files
 	step_path_file
@@ -883,8 +891,43 @@ plain_absolute() {
 	esac
 }
 
+# True when a drop-in (or a saved copy of one) still depends on the removed guard or filters addresses.
+needs_guard() {
+	grep -qE '^(Requires|After)=.*qpanel-runner-guard|^ExecStartPre=.*guard\.sh|^IPAddress(Allow|Deny)=' "$1" 2> /dev/null
+}
+
+guard_path() {
+	case "$1" in
+	"$UNIT_DIR/$GUARD_UNIT" | "$LIBEXEC/guard.sh" | "$CONF_DIR/guard.conf") return 0 ;;
+	*) return 1 ;;
+	esac
+}
+
+# Some unit of the host cannot start without the guard unit.
+guard_required() {
+	local file
+	for file in "$(p "$UNIT_DIR")"/*.service.d/*.conf; do
+		if grep -qE "^Requires=.*$GUARD_UNIT" "$file" 2> /dev/null; then return 0; fi
+	done
+	return 1
+}
+
+# The unit a path of the manifest is the drop-in of, if it is one.
+dropin_unit() {
+	case "$1" in
+	"$UNIT_DIR"/*.service.d/"$DROPIN")
+		local unit="${1#"$UNIT_DIR"/}"
+		printf '%s\n' "${unit%.d/"$DROPIN"}"
+		;;
+	*) ;;
+	esac
+}
+
+# ⚠️ Nothing of the guard is ever brought back: not its files, not its unit, not a drop-in that depends on it (ADR-061). What a
+# rollback removes of it goes as a whole, at the end, once no unit requires it.
 do_rollback() {
-	local manifest first_line line action rest path saved user group
+	local manifest first_line line action rest path saved user group unit
+	local -a touched=()
 	manifest="$(manifest_file)"
 	[ -r "$manifest" ] || die "no manifest at $manifest: nothing to roll back"
 	first_line="$(grep -n '^run ' "$manifest" | cut -d: -f1 | tail -n 1)"
@@ -900,11 +943,18 @@ do_rollback() {
 			saved="${rest#* }"
 			plain_absolute "$path" || die "the manifest holds a path that is not plain: $path"
 			plain_absolute "$saved" || die "the manifest holds a path that is not plain: $saved"
+			if guard_path "$path" || needs_guard "$saved"; then
+				say "  kept       $path (the network guard is not brought back)"
+				continue
+			fi
 			if [ "$DRY_RUN" -eq 1 ]; then say "  would restore $path"; else cp -p -- "$saved" "$(p "$path")" && say "  restored   $path"; fi
+			touched+=("$(dropin_unit "$path")")
 			;;
 		created)
 			plain_absolute "$rest" || die "the manifest holds a path that is not plain: $rest"
+			! guard_path "$rest" || continue
 			if [ "$DRY_RUN" -eq 1 ]; then say "  would remove $rest"; else rm -f -- "$(p "$rest")" && say "  removed    $rest"; fi
+			touched+=("$(dropin_unit "$rest")")
 			;;
 		dir)
 			plain_absolute "$rest" || die "the manifest holds a path that is not plain: $rest"
@@ -916,7 +966,7 @@ do_rollback() {
 			sys gpasswd -a "$user" "$group"
 			;;
 		linger-enabled) sys loginctl disable-linger "$rest" ;;
-		enabled) sys systemctl disable --now "$rest" ;;
+		enabled) [ "$rest" = "$GUARD_UNIT" ] || sys systemctl disable --now "$rest" ;;
 		user-enabled)
 			user="${rest%% *}"
 			sys systemctl --user --machine="$user@.host" disable --now "${rest#* }"
@@ -925,7 +975,19 @@ do_rollback() {
 		esac
 	done < <(tail -n +"$first_line" "$manifest" | tac)
 	sys systemctl daemon-reload
-	if [ "$RESTART" -eq 1 ]; then sys systemctl restart "$UNIT"; fi
+	if ! guard_required; then
+		remove_guard
+	elif [ "$DRY_RUN" -eq 1 ]; then
+		say 'the network guard goes too, if no unit requires it once the above is done'
+	else
+		say 'the network guard stays as it is: a unit still requires it (install.sh install removes it)'
+	fi
+	# Restarted: --unit, and every unit whose drop-in changed.
+	if [ "$RESTART" -eq 1 ]; then
+		while IFS= read -r unit; do
+			[ -z "$unit" ] || sys systemctl restart "$unit"
+		done < <(printf '%s\n' "$UNIT" "${touched[@]+"${touched[@]}"}" | sort -u)
+	fi
 	say "kept: the rootless Docker data of $RUNNER_USER (~/.local/share/docker), semgrep and trivy in ~/.local, the backups in $BACKUP_ROOT"
 }
 
@@ -933,10 +995,15 @@ do_status() {
 	local item
 	[ -n "$UNIT" ] || discover_unit
 	say "unit:        $UNIT (user $RUNNER_USER)"
-	for item in "$UNIT_DIR/$UNIT.d/$DROPIN" "$UNIT_DIR/$GUARD_UNIT" "$USER_UNIT_DIR/$DOCKER_UNIT" "$CONF_DIR/guard.conf" \
-		"$LIBEXEC/guard.sh" "$LIBEXEC/job-completed.sh" "$LIBEXEC/stop-leftovers.sh"; do
+	for item in "$UNIT_DIR/$UNIT.d/$DROPIN" "$USER_UNIT_DIR/$DOCKER_UNIT" "$LIBEXEC/job-completed.sh" "$LIBEXEC/stop-leftovers.sh"; do
 		if [ -e "$(p "$item")" ]; then say "installed:   $item"; else say "MISSING:     $item"; fi
 	done
+	while IFS= read -r item; do
+		[ "$item" = "$UNIT" ] || say "installed:   $UNIT_DIR/$item.d/$DROPIN"
+	done < <(marked_units)
+	if guard_present; then
+		say "WARNING:     the removed network guard is still here ($(guard_files | paste -sd' ')): install.sh install takes it away"
+	fi
 	if mock; then
 		for item in semgrep trivy; do
 			if [ -e "$(p "/home/$RUNNER_USER/.local/bin/$item")" ]; then say "tool:        $item present"; else say "tool:        $item not installed"; fi
@@ -946,8 +1013,6 @@ do_status() {
 	RUNNER_HOME="$(getent passwd "$RUNNER_USER" | cut -d: -f6)"
 	RUNNER_UID="$(id -u "$RUNNER_USER")"
 	say "runner:      $(systemctl is-active "$UNIT" 2> /dev/null || true), $(systemctl is-enabled "$UNIT" 2> /dev/null || true)"
-	say "guard unit:  $(systemctl is-active "$GUARD_UNIT" 2> /dev/null || true), $(systemctl is-enabled "$GUARD_UNIT" 2> /dev/null || true)"
-	if "$LIBEXEC/guard.sh" check 2> /dev/null; then :; else say 'egress guard: NOT LOADED'; fi
 	say "groups:      $(id -nG "$RUNNER_USER")"
 	if user_in_group "$RUNNER_USER" "$DOCKER_GROUP"; then say "WARNING:     $RUNNER_USER is still in the group $DOCKER_GROUP"; fi
 	say "linger:      $([ -e "/var/lib/systemd/linger/$RUNNER_USER" ] && echo yes || echo no)"

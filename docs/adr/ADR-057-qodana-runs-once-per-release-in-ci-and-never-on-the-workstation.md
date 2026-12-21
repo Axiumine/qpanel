@@ -66,3 +66,4 @@ an `INFISICAL_*` setting outside its last step, or a package script run in that 
   ruleset), so both tags stay. Two things the first run taught: `success()` is false when a job earlier in the chain was skipped
   (`approval` is skipped on a tag), so the job reads `needs.gates.result`; and the runner's Docker is rootless, so the scan runs with
   `--user 0:0` (root in the container is the runner's own user) and its cache and config live under the job's temp folder.
+- 2026-12-21: ADR-061 removed the runner's network guard: the Infisical server needs no option of the installer.
