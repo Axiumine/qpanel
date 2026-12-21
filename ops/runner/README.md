@@ -165,7 +165,7 @@ pgrep -u runner -f 'Runner\.Worker' || sudo systemctl restart actions.runner.<or
 
 ```bash
 sudo /usr/local/libexec/qpanel-runner/guard.sh check                       # "open, LAN endpoints: <address>:5432 ..."
-sudo nft list chain inet qpanel_runner_guard output | grep 'LAN endpoint'   # one rule per endpoint, each with one tcp dport
+sudo nft list chain inet qpanel_runner_guard runner_egress | grep 'LAN endpoint'   # one rule per endpoint, each with one tcp dport
 ops/runner/prove-isolation.sh --lan-host <a LAN host> --allow-lan-endpoint <postgres address>:5432   # from a job: the endpoint is open
                                                                           # and the same address on 22 and 65000 is refused
 ```

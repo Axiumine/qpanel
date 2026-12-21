@@ -45,3 +45,6 @@ The third option.
 ## Notes
 
 - 2026-12-15: written with the change. The owner applies it on the machine with `sudo` (ops/runner/README.md, "A LAN endpoint for another repository's CI"); until then the runner's guard is the one of ADR-051.
+- 2026-12-21: since 2026-12-17 the rules are in the chain `runner_egress`; the chain `output` only jumps there for the runner's uids, so that
+  the kernel's own packets are never filtered. The command of Compliance that lists the endpoint rules is now
+  `nft list chain inet qpanel_runner_guard runner_egress`. The decision does not change.
