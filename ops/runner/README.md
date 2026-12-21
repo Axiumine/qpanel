@@ -13,7 +13,8 @@ guard's rules on a pretend network and the hook; nothing in it starts systemd, r
 |---|---|---|
 | `install.sh` | `install`, `rollback`, `status` | on the runner host, as root |
 | `guard.sh` | the nft egress guard (table `inet qpanel_runner_guard`) | installed to `/usr/local/libexec/qpanel-runner/`, run by the guard unit |
-| `job-completed.sh` | empties the runner's work folder after each job | installed there too, run by the runner |
+| `job-completed.sh` | after each job: stops the leftovers, then empties the runner's work folder | installed there too, run by the runner |
+| `stop-leftovers.sh` | stops what a job left running in the cgroup of the runner service | installed there too, run by the hook |
 | `prove-isolation.sh` | the check of ADR-051 item 5, from inside a job | in a CI job; `--selftest` runs it against fakes |
 | `systemd/` | the guard unit, the rootless Docker user unit, the drop-in template | copied or rendered by `install.sh` |
 
@@ -41,7 +42,10 @@ guard's rules on a pretend network and the hook; nothing in it starts systemd, r
    decision of 2026-12-19: the latest release (1.190.0) everywhere, see "Updating semgrep".
 5. **The work folder is emptied after each job** by `job-completed.sh` (`ACTIONS_RUNNER_HOOK_JOB_COMPLETED`): the checkout, the
    downloaded actions and the tool cache, which a later job would otherwise run. It refuses to delete anything it cannot prove is the
-   runner's own work folder.
+   runner's own work folder. Before that it runs `stop-leftovers.sh`: a process that detached from the runner, or a tool that ignored
+   the cancellation of its job, keeps its memory and leaves the next job in a service already at its limit, whose worker is then killed
+   before it reads its job (seen on 2026-12-21, on a runner outside this repository). The script stops only the processes of the
+   `actions.runner.*.service` cgroup it runs in, never the runner's own, and elsewhere it does nothing.
 
 It never touches another runner: it refuses `--unit`/`--runner-user` that look like Aximem's, a unit that does not run
 `runsvc.sh` as the runner user, and any file at its paths that does not carry the marker `qpanel-runner-managed`. Its nft table is
@@ -172,7 +176,7 @@ ops/runner/prove-isolation.sh --lan-host <a LAN host> --allow-lan-endpoint <post
 
 | Where | What | Undone by `rollback` |
 |---|---|---|
-| `/usr/local/libexec/qpanel-runner/` | `guard.sh`, `job-completed.sh` (root's, the runner cannot edit them) | removed |
+| `/usr/local/libexec/qpanel-runner/` | `guard.sh`, `job-completed.sh`, `stop-leftovers.sh` (root's, the runner cannot edit them) | removed |
 | `/etc/qpanel-runner/guard.conf` | the guard's settings: your LAN ranges, the resolvers, the ports, the LAN endpoints | removed |
 | `/etc/systemd/system/qpanel-runner-guard.service` | loads the nft table, enabled | disabled, removed |
 | `/etc/systemd/system/<unit>.d/10-hardening.conf` | the drop-in | removed |

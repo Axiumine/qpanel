@@ -618,7 +618,7 @@ cp -p "$(unit_path "$RUNNER_UNIT")" "$FIX/unit.original"
 before="$(snapshot "$ROOT_DIR")"
 inst
 check 'the install succeeds' equals "$RC" 0
-for f in guard.sh job-completed.sh; do
+for f in guard.sh job-completed.sh stop-leftovers.sh; do
 	check "$f is installed, root's and executable" test -x "$ROOT_DIR/usr/local/libexec/qpanel-runner/$f"
 	check "$f is a copy of the source" cmp -s "$RUNNER_OPS/$f" "$ROOT_DIR/usr/local/libexec/qpanel-runner/$f"
 done
@@ -1013,6 +1013,12 @@ refute 'a bad setting never reached nft' test -s "$G/nft.log"
 
 # ---- 7. the hook that empties the work folder ---------------------------------------------------------------------------------------------------
 echo "$TEST_NAME: job-completed.sh"
+# ⚠️ On CI this selftest runs inside a runner service: the hook would take that service for its own and stop the job's processes. Every
+# run of the hook here reads a cgroup that is not a runner's, and the section of stop-leftovers.sh gives it a pretend one.
+NOT_A_RUNNER="$(TMPDIR="$BASE_TMPDIR" mktemp -d)"
+FIXTURES+=("$NOT_A_RUNNER")
+printf '0::/user.slice/user-1000.slice/session-1.scope\n' > "$NOT_A_RUNNER/self.cgroup"
+export QPANEL_LEFTOVER_SELF_CGROUP="$NOT_A_RUNNER/self.cgroup"
 hook_host() {
 	FIX="$(TMPDIR="$BASE_TMPDIR" mktemp -d)"
 	FIX="$(cd "$FIX" && pwd -P)"
@@ -1080,7 +1086,59 @@ hook_host
 QPANEL_RUNNER_DIR='' QPANEL_RUNNER_WORK='' "$HOOK" > "$FIX/out" 2>&1
 check 'refused: no variables at all' test "$?" -ne 0
 
-# ---- 8. prove-isolation.sh -------------------------------------------------------------------------------------------------------------------------
+# ---- 8. the script that stops what a job left running ----------------------------------------------------------------------------------------
+echo "$TEST_NAME: stop-leftovers.sh"
+STOP="$RUNNER_OPS/stop-leftovers.sh"
+LEFT="$(TMPDIR="$BASE_TMPDIR" mktemp -d)"
+FIXTURES+=("$LEFT")
+UNIT_CG=system.slice/actions.runner.Axiumine.example-runner.service
+mkdir -p "$LEFT/cg/$UNIT_CG/sub"
+printf '0::/%s\n' "$UNIT_CG" > "$LEFT/runner.cgroup"
+# Real processes, so that they can be stopped: a job's leftover, one that ignores SIGTERM, one in a sub-group, and the runner's own.
+sleep 300 &
+leftover=$!
+bash -c 'trap "" TERM; exec sleep 301' &
+stubborn=$!
+sleep 302 &
+nested=$!
+bash -c 'exec -a /opt/runner/bin/Runner.Listener sleep 303' &
+listener=$!
+bash -c 'exec -a /opt/runner/bin/Runner.Worker sleep 304' &
+worker=$!
+bash -c 'exec -a runsvc.sh sleep 305' &
+wrapper=$!
+sleep 1
+printf '%s\n' "$leftover" "$stubborn" "$listener" "$worker" "$wrapper" > "$LEFT/cg/$UNIT_CG/cgroup.procs"
+printf '%s\n' "$nested" > "$LEFT/cg/$UNIT_CG/sub/cgroup.procs"
+alive() { kill -0 "$1" 2> /dev/null && ! grep -q '^State:.*Z' "/proc/$1/status" 2> /dev/null; }
+gone() { ! alive "$1"; }
+stop_run() {
+	QPANEL_LEFTOVER_CGROUP_ROOT="$LEFT/cg" QPANEL_LEFTOVER_SELF_CGROUP="$1" QPANEL_LEFTOVER_GRACE=2 bash "$STOP" > "$LEFT/out" 2>&1
+	RC=$?
+}
+# Outside a runner service: the listed processes are left alone.
+stop_run "$NOT_A_RUNNER/self.cgroup"
+check 'outside a runner service it ends with status 0' equals "$RC" 0
+check 'outside a runner service nothing is stopped' alive "$leftover"
+# Inside one.
+stop_run "$LEFT/runner.cgroup"
+check 'it ends with status 0' equals "$RC" 0
+check 'it stops a process the job left' gone "$leftover"
+check 'it kills one that ignores SIGTERM' gone "$stubborn"
+check 'it stops one in a sub-group of the unit' gone "$nested"
+check 'it keeps the runner'"'"'s listener' alive "$listener"
+check 'it keeps the runner'"'"'s worker' alive "$worker"
+check 'it keeps the service wrapper' alive "$wrapper"
+check 'it keeps the shell that runs it and this one' alive "$$"
+check 'it says how many it stopped' grep -q '^stop-leftovers: 3 process(es) stopped$' "$LEFT/out"
+check 'it prints names, never a command line' grep -q '^stop-leftovers: stopping sleep (pid ' "$LEFT/out"
+refute 'no argument of a stopped process is printed' grep -qE 'sleep 30[0-9]' "$LEFT/out"
+stop_run "$LEFT/runner.cgroup"
+check 'a second run finds nothing left' grep -q '^stop-leftovers: nothing left running$' "$LEFT/out"
+kill "$listener" "$worker" "$wrapper" 2> /dev/null
+wait 2> /dev/null
+
+# ---- 9. prove-isolation.sh -------------------------------------------------------------------------------------------------------------------------
 echo "$TEST_NAME: prove-isolation.sh"
 run runner/prove-isolation.sh --selftest
 check 'its own selftest passes (fakes: a hardened runner passes, each broken promise fails)' equals "$RC" 0
@@ -1090,7 +1148,7 @@ check 'with no --lan-host it refuses to run (status 2)' equals "$RC" 2
 run runner/prove-isolation.sh --lan-host 192.0.2.50 --host-port 70000
 check 'a bad port is refused (status 2)' equals "$RC" 2
 
-# ---- 9. the guard against a pretend network ---------------------------------------------------------------------------------------------------------
+# ---- 10. the guard against a pretend network ---------------------------------------------------------------------------------------------------------
 echo "$TEST_NAME: the egress guard on a pretend network"
 net_section() {
 	if ! command -v unshare > /dev/null 2>&1 || ! command -v ip > /dev/null 2>&1 || ! command -v setpriv > /dev/null 2>&1 \
