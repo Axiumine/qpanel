@@ -170,9 +170,9 @@ done
 if [ -d "$RELEASE/ops" ] && ! diff -rq "$RELEASE/ops" "$(dirname "$HERE")" > /dev/null 2>&1; then
 	warn "note: ops/ of $TAG differs from the scripts running now; update the operations checkout (README, \"Updating the scripts\")"
 fi
-for service in "${SERVICES[@]}"; do
-	unit="ops/deploy/systemd/$service@.service"
-	[ ! -f "$RELEASE/$unit" ] || cmp -s "$RELEASE/$unit" "$QPANEL_UNIT_DIR/$service@.service" \
+for unit_file in "${UNIT_FILES[@]}"; do
+	unit="ops/deploy/systemd/$unit_file"
+	[ ! -f "$RELEASE/$unit" ] || cmp -s "$RELEASE/$unit" "$QPANEL_UNIT_DIR/$unit_file" \
 		|| warn "note: $unit of $TAG differs from the installed unit; install it and run systemctl daemon-reload"
 done
 
@@ -311,6 +311,8 @@ for service in "${SERVICES[@]}"; do
 	systemctl is-enabled --quiet "$(unit_of "$service")" \
 		|| warn "note: $(unit_of "$service") is not enabled, so it would not start at boot (systemctl enable)"
 done
+systemctl is-enabled --quiet "$REMINDERS@$ENV_NAME.timer" \
+	|| warn "note: $REMINDERS@$ENV_NAME.timer is not enabled, so no expiry reminder is sent (systemctl enable --now)"
 
 # --- pruning ---------------------------------------------------------------------------------------------------------
 # The newest QPANEL_KEEP_RELEASES stay, and so do the release running now and the one it replaced. Only names this

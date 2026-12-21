@@ -1,0 +1,14 @@
+# qpanel-domain-reminders@<env>.timer — runs qpanel-domain-reminders@<env>.service every day.
+#
+#   systemctl enable --now qpanel-domain-reminders@prod.timer
+[Unit]
+Description=Daily qPanel domain expiry reminders (%i)
+
+[Timer]
+OnCalendar=*-*-* 06:00:00 UTC
+RandomizedDelaySec=15min
+# A host that was off at that hour sends when it comes back.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

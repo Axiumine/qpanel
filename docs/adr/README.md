@@ -67,3 +67,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [059](./ADR-059-the-services-stay-on-sentry-node-10.md) | The services stay on `@sentry/node` 10 | — | accepted |
 | [060](./ADR-060-cheap-ci-jobs-run-on-the-app1-org-runner.md) | The CodeQL and approval jobs run on the `app1` org runner, a fork's pull request on a GitHub-hosted one | amends ADR-014 and ADR-051 | accepted |
 | [061](./ADR-061-the-runner-has-no-network-guard.md) | The hardened runner has no network guard | supersedes ADR-054, and ADR-051 in part | accepted |
+| [066](./ADR-066-one-system-user-per-service.md) | One system user per service | amends ADR-025 | accepted |

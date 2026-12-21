@@ -102,13 +102,25 @@ if command -v nginx > /dev/null 2>&1; then
 fi
 
 # --- users -----------------------------------------------------------------------------------------------------------
-run_uid=$(id -u "$QPANEL_RUN_USER" 2> /dev/null) || run_uid=''
 deploy_uid=$(id -u "$QPANEL_DEPLOY_USER" 2> /dev/null) || deploy_uid=''
-if [ -n "$run_uid" ] && [ "$run_uid" != 0 ]; then ok; else bad "the service user $QPANEL_RUN_USER is missing or is root"; fi
 if [ -n "$deploy_uid" ] && [ "$deploy_uid" != 0 ]; then ok; else bad "the deploy user $QPANEL_DEPLOY_USER is missing or is root"; fi
-if [ -n "$run_uid" ] && [ "$run_uid" = "$deploy_uid" ]; then
-	bad 'the services must not run as the deploy user, which owns the code'
-fi
+# Each unit has a user of its own (ADR-066): two names that are one user would let a service signal or read the other.
+declare -A user_of_uid=()
+for service in "${SERVICES[@]}" "$REMINDERS"; do
+	user=$(service_user "$service")
+	uid=$(id -u "$user" 2> /dev/null) || uid=''
+	if [ -z "$uid" ] || [ "$uid" = 0 ]; then
+		bad "the service user $user is missing or is root"
+		continue
+	fi
+	ok
+	if [ "$uid" = "$deploy_uid" ]; then bad "the service user $user must not be the deploy user, which owns the code"; fi
+	if [ -n "${user_of_uid[$uid]:-}" ]; then
+		bad "$user and ${user_of_uid[$uid]} are one user: each service needs its own"
+	else
+		user_of_uid[$uid]=$user
+	fi
+done
 
 # --- these scripts ---------------------------------------------------------------------------------------------------
 # Root runs them: whoever can write to them is root.
@@ -277,7 +289,7 @@ fi
 
 # --- the master key ring and its backup settings ----------------------------------------------------------------------
 if [ "$PREPARE" -eq 0 ]; then
-	if reason=$(file_problem "$(key_file)" "$QPANEL_RUN_USER"); then
+	if reason=$(file_problem "$(key_file)" "$QPANEL_KEY_USER"); then
 		ok
 		# A deploy restarts the resource service, which loads the ring as it is. A key version that exists in this file
 		# only would then wrap new secrets: losing the host would lose them.
@@ -290,23 +302,29 @@ if [ "$PREPARE" -eq 0 ]; then
 		bad "$(key_file) $reason"
 	fi
 fi
-if reason=$(dir_problem "$(key_dir)" "$QPANEL_RUN_USER"); then ok; else bad "$(key_dir) $reason"; fi
-if reason=$(file_problem "$(ring_backup_settings)" "$QPANEL_RUN_USER"); then ok; else bad "$(ring_backup_settings) $reason"; fi
+# Only the resource service may read the key folder (ADR-066).
+if reason=$(private_dir_problem "$(key_dir)" "$QPANEL_KEY_USER"); then ok; else bad "$(key_dir) $reason"; fi
+if reason=$(file_problem "$(ring_backup_settings)" "$QPANEL_KEY_USER"); then ok; else bad "$(ring_backup_settings) $reason"; fi
 
 # --- the edge and the units -------------------------------------------------------------------------------------------
 if [ -f "$QPANEL_CERT_DIR/qpanel.crt" ]; then ok; else bad "$QPANEL_CERT_DIR/qpanel.crt is missing (nginx/README.md)"; fi
 if reason=$(file_problem "$QPANEL_CERT_DIR/qpanel.key" root); then ok; else bad "$QPANEL_CERT_DIR/qpanel.key $reason"; fi
 
-for service in "${SERVICES[@]}"; do
-	installed="$QPANEL_UNIT_DIR/$service@.service"
+for unit_file in "${UNIT_FILES[@]}"; do
+	installed="$QPANEL_UNIT_DIR/$unit_file"
 	if [ ! -f "$installed" ]; then
 		bad "$installed is not installed (ops/deploy/README.md)"
 		continue
 	fi
 	ok
-	cmp -s "$installed" "$HERE/systemd/$service@.service" \
-		|| warn "note: $installed differs from ops/deploy/systemd/$service@.service"
+	cmp -s "$installed" "$HERE/systemd/$unit_file" || warn "note: $installed differs from ops/deploy/systemd/$unit_file"
 done
+
+# The reminder mails the admin, with the resource service's mail settings. Mail is optional for the service, not for it.
+resource_env="$(env_dir)/qpanel-admin-authenticated-resource.env"
+if [ -f "$resource_env" ] && ! { env_defines "$resource_env" EMAIL_FROM && env_defines "$resource_env" APP_DOMAIN; }; then
+	warn "note: no mail settings in $resource_env: $REMINDERS@$ENV_NAME would fail every day (ops/deploy/README.md)"
+fi
 
 # --- what listens now (S-07) -----------------------------------------------------------------------------------------------
 # A service of the release that is running listens on the loopback and nowhere else; a LAN host that reached a port directly

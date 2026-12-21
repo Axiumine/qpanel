@@ -12,6 +12,7 @@ The four services and the SPA on **one Linux host of the LAN** (ADR-020), withou
 | `preflight.sh <env>` | checks versions, users, folders, env and key files; changes nothing, prints no content |
 | `deploy.sh <env> <tag> --commit <sha>` | builds a tagged release beside the running one (refusing a tag that names another commit than `<sha>`), switches to it, rolls back if it is not healthy |
 | `systemd/*@.service` | one unit per service; the instance name is the environment (`…@prod`) |
+| `systemd/qpanel-domain-reminders@.service`, `.timer` | once a day, mails the admin the domains about to expire ([below](#domain-expiry-reminders)) |
 | `lib.sh` | shared by these and by [`../rotate/`](../rotate/README.md) |
 
 `<env>` is `staging` or `prod`. One host runs one environment: ports, folders and the SPA's root are not per environment.
@@ -26,23 +27,27 @@ The four services and the SPA on **one Linux host of the LAN** (ADR-020), withou
 | `/srv/qpanel-admin` | `qpanel-deploy` 755 | `releases/<name>/`, and `dist`, the link nginx serves |
 | `/var/lib/qpanel-deploy` | `qpanel-deploy` 700 | at most a `.yarnrc.yml` with registry settings; **no credential** (S-09) |
 | `/etc/qpanel/<env>` | root 700 | `shared.env`, one file per service, `migrator.env`; each root 600 |
-| `/etc/qpanel/keys/<env>` | `qpanel` 700 | `master-key.json` and `master-key-backup.env`, each `qpanel` 600 |
+| `/etc/qpanel/keys/<env>` | `qpanel-resource` 700 | `master-key.json` and `master-key-backup.env`, each `qpanel-resource` 600 |
 | `/var/lib/qpanel-ops` | root | the lock, and what a rotation remembers between two steps |
-| `/var/backups/qpanel-keyring` | `qpanel` 700 | encrypted key ring backups, until they are taken offline |
+| `/var/backups/qpanel-keyring` | `qpanel-resource` 700 | encrypted key ring backups, until they are taken offline |
 
 | User | Is | May |
 |---|---|---|
-| `qpanel` | the four services, and the key commands | read the release, read the key ring |
+| `qpanel-public` | the public authorization service | read the release |
+| `qpanel-refresh` | the admin authenticated authorization service | read the release |
+| `qpanel-resource` | the admin authenticated resource service, and the key commands | read the release, read the key ring |
+| `qpanel-logout` | the logout service | read the release |
+| `qpanel-reminders` | the daily domain expiry reminder | read the release |
 | `qpanel-deploy` | git, Yarn, the builds, the migrations | write `/opt/qpanel` and `/srv/qpanel-admin` |
 | root | `preflight.sh`, `deploy.sh`, the rotation scripts | restart units, change user |
 
 - Build scripts and dependencies run as `qpanel-deploy`, never as root, so root never runs a file that user can change:
   not the ops scripts, not Node.
 - A service cannot write its own code.
-- The four services share the user `qpanel`, so each unit has a user namespace of its own (`PrivateUsers=yes`): without
-  it a service could read a sibling's environment, memory and key folder through `/proc`, whatever its unit hides. Signals
-  still cross, so Node runs with `--disable-sigusr1`: no signal opens an inspector in a service or in a key command. One
-  service can still stop another. Do not remove either setting.
+- **Each unit has a system user of its own** ([ADR-066](../../docs/adr/ADR-066-one-system-user-per-service.md)): no
+  service can signal, stop or read another, and only the resource service's user may read the key folder. The units keep a
+  user namespace of their own (`PrivateUsers=yes`) and Node keeps `--disable-sigusr1` as a second wall: the key commands run
+  as the resource service's user, and no signal may open an inspector in one. Do not remove either setting.
 - ⚠️ Whoever controls `qpanel-deploy` controls the code the services run, and with it, at the next restart, the key.
   Care for that account and its tokens as for the key.
 - Env files are read by **systemd**, as root, and handed to the process. No script reads a value, and the units remove
@@ -93,13 +98,15 @@ nginx must be 1.25.1 or later. The first deploy lets corepack download Yarn 4.18
 ### 2. Users and folders
 
 ```bash
-sudo useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin qpanel
+for user in qpanel-public qpanel-refresh qpanel-resource qpanel-logout qpanel-reminders; do
+	sudo useradd --system --user-group --home-dir /nonexistent --shell /usr/sbin/nologin "$user"
+done
 sudo useradd --system --create-home --home-dir /var/lib/qpanel-deploy --shell /usr/sbin/nologin qpanel-deploy
 sudo chmod 700 /var/lib/qpanel-deploy
 sudo install -d -o qpanel-deploy -g qpanel-deploy -m 755 /opt/qpanel /opt/qpanel/releases /srv/qpanel-admin /srv/qpanel-admin/releases
 sudo install -d -m 755 /etc/qpanel /etc/qpanel/keys
 sudo install -d -m 700 /etc/qpanel/prod
-sudo install -d -o qpanel -g qpanel -m 700 /etc/qpanel/keys/prod /var/backups/qpanel-keyring
+sudo install -d -o qpanel-resource -g qpanel-resource -m 700 /etc/qpanel/keys/prod /var/backups/qpanel-keyring
 ```
 
 ### 3. Credentials of the deploy user (the owner's)
@@ -126,7 +133,7 @@ sudo -H git -c credential.helper= \
 ### 5. The units
 
 ```bash
-sudo install -m 644 /opt/qpanel-ops/ops/deploy/systemd/*.service /etc/systemd/system/
+sudo install -m 644 /opt/qpanel-ops/ops/deploy/systemd/*.{service,timer} /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable qpanel-public-authorization@prod qpanel-admin-authenticated-authorization@prod \
 	qpanel-admin-authenticated-resource@prod qpanel-authenticated-logout@prod
@@ -198,7 +205,7 @@ own `INFISICAL_CLIENT_ID` and `INFISICAL_CLIENT_SECRET`, to give it an identity 
 The key ring's backup settings go in `/etc/qpanel/keys/prod/master-key-backup.env`:
 
 ```bash
-sudo install -o qpanel -g qpanel -m 600 /dev/null /etc/qpanel/keys/prod/master-key-backup.env
+sudo install -o qpanel-resource -g qpanel-resource -m 600 /dev/null /etc/qpanel/keys/prod/master-key-backup.env
 sudoedit /etc/qpanel/keys/prod/master-key-backup.env
 ```
 
@@ -234,7 +241,24 @@ sudo journalctl -u qpanel-public-authorization@prod -n 30
 It is printed once at every start while there is no admin; only the last one works. The journal holds it: set up the
 admin straight away, after which the token is worthless.
 
-Finally set up the nightly dumps ([`ops/backup/README.md`](../backup/README.md#nightly-dumps)).
+Finally set up the nightly dumps ([`ops/backup/README.md`](../backup/README.md#nightly-dumps)) and, if the resource service
+sends mail, the [expiry reminders](#domain-expiry-reminders).
+
+## Domain expiry reminders
+
+`qpanel-domain-reminders@<env>.timer` runs the resource service's `src/cli/domainReminders.mts` once a day: one message to the admin's address listing the domains that
+expire within 30, 7 or 1 days and were not reported yet for that threshold. It reads `shared.env` and the resource service's
+env file, so the mail settings are written once; it gets no key and no Redis password. It needs `SOCKETLABS_SERVER_ID`,
+`SOCKETLABS_SERVER_APIKEY`, `EMAIL_FROM`, `APP_DOMAIN`, the migration of `domain_reminder` and outbound HTTPS to SocketLabs.
+
+```bash
+sudo systemctl enable --now qpanel-domain-reminders@prod.timer
+sudo systemctl start qpanel-domain-reminders@prod.service   # one run by hand: it sends what is due
+journalctl -u qpanel-domain-reminders@prod -n 20
+```
+
+A run ends 0 when there was nothing to send or the mail was accepted, 1 when it was not (nothing is recorded, so the next
+run tries again) and 2 when the run could not be done. A failed run leaves the unit failed: `systemctl --failed` names it.
 
 ## A deploy
 
@@ -339,7 +363,7 @@ cd /opt/qpanel-ops
 sudo -H git -c credential.helper= fetch --depth 1 origin tag v1.1.0
 sudo git diff HEAD v1.1.0 -- ops
 sudo git checkout --detach v1.1.0
-sudo install -m 644 ops/deploy/systemd/*.service /etc/systemd/system/    # if a unit changed
+sudo install -m 644 ops/deploy/systemd/*.{service,timer} /etc/systemd/system/    # if a unit changed
 sudo systemctl daemon-reload                                            # then restart the units that changed
 ```
 
@@ -372,7 +396,9 @@ their start commands and ports.
   restrictions, `PrivateUsers=yes` among them, with Node 26 in a transient **user** unit. They have never run as system
   units: if a service cannot start, the journal names the restriction.
 - That one service cannot read another's `/proc` entries was proven with `unshare -U` and user units only. On the first
-  host, check it: as `qpanel`, from inside one running unit, the resource service's `/proc/<pid>/environ` must be refused.
+  host, check it: as `qpanel-public`, the resource service's `/proc/<pid>/environ` must be refused, and so must a signal
+  to it (`kill -0 <pid>`) and a listing of `/etc/qpanel/keys/<env>`.
+- The reminder unit and its timer have never run on a host.
 - `systemd-run` with an `EnvironmentFile=` for the migrations and the key commands, `corepack` as the deploy user, the
   credential helper under `runuser`, and `qpanel-db-setup` against a staging or production datastore.
 

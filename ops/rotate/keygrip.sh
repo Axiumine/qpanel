@@ -50,7 +50,7 @@ esac
 rotation_setup
 
 keygrip_tool() {
-	run_db_tool "$RELEASE" "$QPANEL_RUN_USER" "$SHARED_ENV" '' keygrip "$@"
+	run_db_tool "$RELEASE" "$QPANEL_KEY_USER" "$SHARED_ENV" '' keygrip "$@"
 }
 
 restart_readers() {

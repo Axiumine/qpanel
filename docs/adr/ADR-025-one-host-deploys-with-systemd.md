@@ -101,3 +101,5 @@ command run with the migrator's URL.
   and later deploys are refused without `--migrate` or `--skip-migrations` until they are applied. A deploy is refused
   while the master key ring differs from the one last backed up, or none is on record. A unit's start limit is reset
   before each restart, so that a rollback can start the previous release after a crash loop.
+- 2026-12-21 — **One user per service** ([ADR-066](./ADR-066-one-system-user-per-service.md)): `qpanel` is replaced by a user per unit, and
+  the key folder and the key commands belong to the resource service's.
