@@ -1,0 +1,31 @@
+# Throwaway probe (never merged): do the runners of the groups `odroid` and `app1` have what the qPanel gates need? It prints core
+# and memory figures and whether each tool exists, nothing about the host, its users or its network: the logs are public.
+name: Runner probe
+on:
+  pull_request:
+    paths: ['.github/workflows/db-runner-probe.yml']
+permissions: {}
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {group: odroid, n: 1}
+          - {group: odroid, n: 2}
+          - {group: odroid, n: 3}
+          - {group: app1, n: 1}
+    runs-on:
+      group: ${{ matrix.group }}
+    timeout-minutes: 10
+    steps:
+      - name: What the gates need
+        run: |
+          echo "arch $(uname -m), cores $(nproc), RAM total $(awk '/MemTotal/{printf "%.0f", $2/1048576}' /proc/meminfo) GB, available $(awk '/MemAvailable/{printf "%.0f", $2/1048576}' /proc/meminfo) GB"
+          for tool in docker node corepack npm semgrep trivy python3 git curl jq; do
+            if command -v "$tool" > /dev/null 2>&1; then echo "$tool: yes"; else echo "$tool: NO"; fi
+          done
+          if docker info > /dev/null 2>&1; then echo 'docker daemon: reachable'; else echo 'docker daemon: NOT reachable'; fi
+          if docker run --rm -p 127.0.0.1:0:1 alpine:3 true > /dev/null 2>&1; then echo 'docker run with a published loopback port: ok'; else echo 'docker run: FAILED'; fi
+          echo "free disk in the workspace: $(df -BG --output=avail . | tail -1 | tr -d ' ')"
+          sleep 40
