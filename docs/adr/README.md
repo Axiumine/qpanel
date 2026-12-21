@@ -72,3 +72,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [064](./ADR-064-domain-expiry-reminders.md) | The admin is mailed about domains about to expire | — | accepted |
 | [065](./ADR-065-services-reload-the-keygrip-keys-while-running.md) | The services reload the Keygrip keys while running | amends ADR-025 | accepted |
 | [066](./ADR-066-one-system-user-per-service.md) | One system user per service | amends ADR-025 | accepted |
+| [067](./ADR-067-the-web-app-mutates-in-parts-in-ci.md) | The web app mutates its source in parts in CI | — | accepted |
