@@ -74,11 +74,13 @@ docker | podman)
 
 	echo "Testing $NGINX_DIR in $IMAGE ($ENGINE)"
 	# The folder is mounted read-only; the image's alpine gets the three tools the suite needs.
+	# Each is pinned to its line in that alpine (S-40): a patch release still installs, another line does not. Raise the pins with the
+	# image's.
 	exec "$ENGINE" run --rm \
 		-v "$NGINX_DIR":/src:ro \
 		-e NGINX_BIN=nginx \
 		"$IMAGE" \
-		sh -c 'apk add --no-cache bash curl openssl >/dev/null && exec bash /src/test/suite.sh'
+		sh -c 'apk add --no-cache "bash~=5.3" "curl~=8" "openssl~=3.5" >/dev/null && exec bash /src/test/suite.sh'
 	;;
 *)
 	echo "run.sh: NGINX_TEST_ENGINE must be native, docker or podman (got '$ENGINE')." >&2
