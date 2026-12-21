@@ -902,6 +902,14 @@ guard() {
 guard render
 check 'render works with neither root nor nft' equals "$RC" 0
 check 'it keys every rule on the uid of the runner and its subuid range' output_has 'meta skuid { 1003, 296608-362143 } jump runner_egress'
+# A packet with no socket (neighbour discovery, MLD, ICMP errors) has no uid: `skuid !=` does not match it any more than `skuid` does.
+# The guard therefore jumps on a match and never accepts on a mismatch.
+no_uid_mismatch() { ! grep -Eq 'skuid[[:space:]]*!=' "$FIX/out"; }
+check 'no rule matches on another uid, which a packet with no socket never does' no_uid_mismatch
+cp "$FIX/out" "$FIX/out.keep"
+printf '\t\tmeta skuid != { 1003 } accept\n' >> "$FIX/out"
+refute 'negative control: a ruleset with a uid mismatch fails that check' quiet no_uid_mismatch
+cp "$FIX/out.keep" "$FIX/out"
 check 'it names the LAN range' output_has "$LAN4"
 check 'and the IPv6 one' output_has "$LAN6"
 check 'it answers "administratively prohibited"' output_has 'reject with icmp type admin-prohibited'
