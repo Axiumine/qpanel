@@ -4,13 +4,11 @@
 # move. Every package's own dependencies are updated in its own repository.
 #
 # ⚠️ READ THIS BEFORE MERGING ANY DEPENDABOT PULL REQUEST — GREEN IS NOT ENOUGH.
-# qPanel has no pull-request workflow: a Dependabot pull request is the one the owner sees, and
-# the owner approves it by hand. .github/workflows/gates.yml runs the cross-repo self-tests on it,
-# and nothing else: fetch the branch, check it out and let pre-push run for real before merging.
+# Its pull requests wait for the owner and are not chased (ADR-058). .github/workflows/gates.yml runs the cross-repo
+# self-tests and the edge suite on one, after an approval (ADR-051).
 #
-# ⚠️ Dependabot runs on GitHub's own infrastructure unless the organisation setting moves it to the
-# self-hosted runners. The `uses:` it proposes to move are pinned by commit SHA, and a bump is only
-# as good as the SHA it carries: read the diff.
+# ⚠️ Dependabot's own update jobs run on GitHub's runners. The `uses:` it proposes to move are pinned by commit SHA,
+# and a bump is only as good as the SHA it carries: read the diff.
 #
 # ⚠️ YAML forbids tabs.
 version: 2

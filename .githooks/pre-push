@@ -14,8 +14,8 @@
 # `git config core.hooksPath .githooks`), or this hook and the secret guard in
 # pre-commit are both simply off.
 #
-# No supply-chain posture gate lives here: the repos are private on a free GitHub plan,
-# where there is no branch protection and no code scanning for it to grade.
+# No supply-chain posture gate lives here: the repos are public (ADR-044) and OpenSSF Scorecard grades them on GitHub
+# (`.github/workflows/scorecard.yml`, ADR-046). There is no score floor (owner, 2026-11-27).
 set -uo pipefail
 
 ROOT="$(git rev-parse --show-toplevel)"

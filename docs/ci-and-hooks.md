@@ -1,14 +1,18 @@
 # CI, hooks and gates
 
-What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md`; read it before you touch a hook, `gates.yml`, a runner setting, Dependabot or a documentation-only change. Why: ADR-011, ADR-014, ADR-029, ADR-032.
+What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md`; read it before you touch a hook, `gates.yml`, a runner setting, Dependabot or a documentation-only change. Why: ADR-011, ADR-014, ADR-029, ADR-032, ADR-058, ADR-060, ADR-061.
 
-
+- **`main` changes only through a merged pull request** (ADR-058), in all eight repositories: branch `<type>/<slug>` in a worktree, push
+  (the pre-push hook runs its gates), `gh pr create`, wait for the `gates` check, `gh pr merge --rebase --delete-branch`, then
+  `git pull --ff-only` in the main checkout. The ruleset refuses a direct push. It asks for no approval and names no required check, so
+  waiting for `gates` is the author's job.
 - ⚠️ **CI runs only on the owner's self-hosted runners, never on GitHub-hosted ones** (owner,
   2026-11-25). Every job declares `runs-on: [self-hosted, Linux, X64]` — never `ubuntu-latest` or any
   other GitHub-hosted image.
   **Two exceptions**, both on `ubuntu-24.04`. (1) Owner, 2026-11-28, ADR-027: the job `publish` of `release.yml` in
   `qpanel-common` and `qpanel-db-setup`, because npm trusted publishing accepts no self-hosted runner. It checks out
-  nothing, installs nothing and holds no secret. (2) Owner, 2026-12-03, ADR-046: the job `analysis` of `scorecard.yml`
+  nothing, installs nothing and holds no secret. With it, the job `build` of the same file (ADR-052): the published tarball is built
+  on a VM that exists for that job alone, with no `id-token`, no secret and no dependency script. (2) Owner, 2026-12-03, ADR-046: the job `analysis` of `scorecard.yml`
   in all eight repositories, because `api.scorecard.dev` accepts no other runner. It reads public code, has no `run:`
   step and no secret of the owner's. Any other GitHub-hosted job needs a new decision. ⚠️ Never give a self-hosted
   runner a GitHub-hosted label: it would take these jobs.
@@ -59,38 +63,37 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
 - **Documentation-only changes skip the slow gates** (ADR-032): a root `*.md` or a `docs/**/*.md`, added or
   edited. A package's `pre-push` and `gates.yml` then run semgrep, trivy and lint only; CI judges since the latest
   successful run on `main`; any doubt runs every gate. `.githooks/docs-only.sh` stays byte-identical in all 8 repos.
-- **CodeQL and OpenSSF Scorecard** (`codeql.yml`, `scorecard.yml`) skip every job while a repo is
-  private (`if: !github.event.repository.private`). The org is on GitHub's free plan, which refuses code
-  scanning on private repos. There is no Scorecard floor in pre-push (owner, 2026-11-27).
+- **CodeQL and OpenSSF Scorecard** (`codeql.yml`, `scorecard.yml`) run on all eight repositories, which are public
+  (ADR-044). Their jobs still carry `if: !github.event.repository.private`, since GitHub's free plan refuses code scanning on a
+  private repository. There is no Scorecard floor in pre-push (owner, 2026-11-27).
 - **Scorecard publishes** to `api.scorecard.dev` on every push to `main` and weekly (ADR-046), and a refused publish
   fails the run. The API checks the shape of the workflow: no `env`, `defaults`, `container`, `services` or `run:` in
   that job, and only the actions it approves. Its `Fuzzing` check sees fast-check only in `*.ts` / `*.tsx` files, so the
   property tests of a package are `test/property/*.property.test.ts`, kept out of the mutation run.
-- **Repository settings** (ADR-046), on all eight: the ruleset `main-protection` (no deletion, no non-fast-forward
-  push, no bypass) and private vulnerability reporting.
+- **Repository settings** (ADR-046, ADR-058), on all eight: the ruleset `main-protection` (a pull request with no required
+  approval, no deletion, no non-fast-forward push, no bypass) and private vulnerability reporting.
 - **OpenSSF Best Practices** (`bestpractices.dev`): the project is registered on the root repository, and
   `.bestpractices.json` there proposes its answers. Change an answer in that file when the fact behind it changes.
 - **Dependabot is on** (owner, 2026-11-27). It covers GitHub Actions and the public npm packages, the
-  owner approves its pull requests, and every consumer ignores `@axiumine/qpanel-common` (its range moves by hand). Its jobs run on the
-  self-hosted runners too:
-  - Every runner carries the `dependabot` label.
-  - Every repo's Dependabot runner setting is `labeled` / `dependabot` (2026-11-27). A new repo needs the
-    same, through `gh api -X PUT repos/Axiumine/<repo>/dependabot/runner-settings` with
-    `{"runner_type":"labeled","runner_labels":["dependabot"]}`.
+  owner approves its pull requests, and every consumer ignores `@axiumine/qpanel-common` (its range moves by hand). Its own update
+  jobs run on GitHub's runners (every repository's Dependabot runner setting read `standard` on 2026-12-21); the `gates` run of its
+  pull request runs on the self-hosted ones, after the approval below.
 
   To merge one of its pull requests (only when the owner asks, ADR-058): look at its branch as below, wait for its `gates` check, then
   `gh pr merge --rebase`. If `main` has moved, comment `@dependabot rebase` first.
 - **Dependabot waits a week** (S-10): every update entry of the eight `dependabot.yml` has a `cooldown` (7 days, 21 for a major, 10 for a
   minor, 7 for a patch of the npm packages), so a release that was published and pulled within days never becomes a pull request. A security
   update is not delayed. **Look at a bot's branch without secrets before you run it**: its install scripts and its toolchain run on your
-  machine under your hooks, so check it out in a throwaway container with no mount of your home and no network to the LAN, for example
-  `docker run --rm -it -v "$PWD:/w" -w /w --network none node:26 sh -c 'yarn install --immutable --mode=skip-build && yarn test:unit'`, and only then
-  `git fetch` it into the repository the hooks run in.
-- **A pull request waits for an Axiumine developer** (owner, 2026-12-14, ADR-051): every `pull_request` run of the eight `gates.yml` starts
-  with the job `approval`, which sits in the environment `pr-approval`, and `gates` needs it, so no job reaches a runner before a reviewer of
-  that environment approves; Dependabot's runs wait there too. The reviewers are a setting of the repository, made by the owner
-  (`gh api -X PUT repos/Axiumine/<repo>/environments/pr-approval` with the reviewers' ids); until it is made the job passes at once. A push to
-  `main` and a tag skip the job. A new push to a pull request cancels the older run of the same pull request (`concurrency`); a push to `main` never
+  machine under your hooks, so check it out in a folder of its own and run it in throwaway containers that mount no home: install with
+  no dependency script, then run the tests with no network at all. Only then `git fetch` it into the repository the hooks run in.
+
+      docker run --rm -v "$PWD:/w" -w /w node:26.13.1 sh -c 'npm i -g corepack && corepack yarn install --immutable --mode=skip-build'
+      docker run --rm -v "$PWD:/w" -w /w --network none node:26.13.1 npm run test:unit
+- **A pull request from outside waits for an Axiumine developer** (owner, 2026-12-14, ADR-051, narrowed by ADR-058): for a pull request
+  from a fork and for Dependabot's, `gates.yml` starts with the job `approval`, which sits in the environment `pr-approval`, and `gates`
+  needs it, so no job reaches a runner before a reviewer of that environment approves. A pull request from a branch of the repository
+  itself is by someone with write access and skips it, as do a push to `main` and a tag. The reviewers are a setting of the repository,
+  made by the owner (`gh api -X PUT repos/Axiumine/<repo>/environments/pr-approval` with the reviewers' ids). A new push to a pull request cancels the older run of the same pull request (`concurrency`); a push to `main` never
   cancels another.
 - **Fork pull requests** (owner, 2026-11-27): the org requires approval for all external contributors,
   which now takes effect: all eight repos are public (ADR-044). Check one with
