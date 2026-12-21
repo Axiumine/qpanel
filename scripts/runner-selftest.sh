@@ -783,7 +783,15 @@ sleep 1
 printf '%s\n' "$leftover" "$stubborn" "$listener" "$worker" "$wrapper" > "$LEFT/cg/$UNIT_CG/cgroup.procs"
 printf '%s\n' "$nested" > "$LEFT/cg/$UNIT_CG/sub/cgroup.procs"
 alive() { kill -0 "$1" 2> /dev/null && ! grep -q '^State:.*Z' "/proc/$1/status" 2> /dev/null; }
-gone() { ! alive "$1"; }
+# SIGKILL is not synchronous: a killed process may take a moment to leave the process table.
+gone() {
+	local i
+	for i in {1..20}; do
+		alive "$1" || return 0
+		sleep 0.1
+	done
+	return 1
+}
 stop_run() {
 	QPANEL_LEFTOVER_CGROUP_ROOT="$LEFT/cg" QPANEL_LEFTOVER_SELF_CGROUP="$1" QPANEL_LEFTOVER_GRACE=2 bash "$STOP" > "$LEFT/out" 2>&1
 	RC=$?
