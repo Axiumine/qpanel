@@ -73,3 +73,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [065](./ADR-065-services-reload-the-keygrip-keys-while-running.md) | The services reload the Keygrip keys while running | amends ADR-025 | accepted |
 | [066](./ADR-066-one-system-user-per-service.md) | One system user per service | amends ADR-025 | accepted |
 | [067](./ADR-067-the-web-app-mutates-in-parts-in-ci.md) | The web app mutates its source in parts in CI | — | accepted |
+| [068](./ADR-068-heavy-checks-run-at-a-release-tag.md) | Heavy checks run at a release tag; the git hooks stay light | supersedes ADR-011 in part | accepted |

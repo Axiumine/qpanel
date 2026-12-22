@@ -161,7 +161,7 @@ How often to rotate is not decided; the procedures work at any time.
 
 ## Tests
 
-`scripts/rotate-selftest.sh` runs in the root repo's `pre-push` hook and in CI, against a pretend host with stand-ins for
+`scripts/rotate-selftest.sh` runs in the root repo's CI, against a pretend host with stand-ins for
 systemd, the user switch, `qpanel-db-setup` and `age`; the key ring backup it runs is the real one, on a made-up file.
 No database, no Redis, no key.
 

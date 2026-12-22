@@ -27,8 +27,8 @@ By contributing you agree that your contribution is licensed AGPL-3.0-or-later, 
 - **Coding standard:** the ESLint and Prettier configuration of the repository (`yarn lint:check`), TypeScript in strict mode
   (`yarn typecheck`). Two spaces, no semicolons, single quotes, lines of at most 129 characters; shell scripts use tabs.
 - **Tests:** new behaviour and every bug fix come with automated tests in the same pull request. `yarn test:cov` must stay at
-  100% of statements, branches, functions and lines, and the mutation score at 100 (the `pre-push` hook and CI run it; do not
-  start it by hand). Never lower a threshold or remove a gate. Code that handles outside input also gets a property test
+  100% of statements, branches, functions and lines: run it before you push, no hook does. CI runs it on every pull request, and
+  mutation testing, at a score of 100, on a `v*` tag (do not start it by hand). Never lower a threshold or remove a gate. Code that handles outside input also gets a property test
   under `test/property/`.
 - **Security:** no secret, host name or address of a private network in any file; no value that reveals a secret in a log or an
   error. The rules are in [`docs/secrets-and-auth-rules.md`](./docs/secrets-and-auth-rules.md).

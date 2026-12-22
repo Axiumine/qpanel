@@ -20,7 +20,8 @@ of mutants grows with the app. An exceeded `timeout-minutes` reads as `cancelled
 The third option. `scripts/mutation-shards.mjs` names four parts (`pages`, `records`, `machines`, `core`), each with a break threshold of
 100. In `gates.yml` the job `checks` runs every gate but mutation, `mutation` is a matrix over the parts, and `gates`, which only reads their
 results, stays the required check. A test and the workflow's planning step fail when a file Stryker mutates is in no part or in two.
-`.githooks/pre-push` still mutates all of `src/` in one run.
+The parts run on a `v*` tag only, and no hook mutates
+(ADR-068).
 
 ## Consequences
 

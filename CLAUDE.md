@@ -28,7 +28,7 @@ Vitest 5, Stryker 10, ESLint 10 + Prettier.
 ## Always
 
 - **Never commit or push on `main`: it changes only through a merged pull request** (ADR-058; the ruleset refuses a direct push). Branch
-  (`git switch -c <type>/<slug>`) in a worktree, commit, `git push -u origin <branch>` (the pre-push hook runs its gates), `gh pr create`, wait
+  (`git switch -c <type>/<slug>`) in a worktree, commit, `git push -u origin <branch>` (the pre-push hook runs its light gates), `gh pr create`, wait
   for the `gates` check, `gh pr merge --rebase --delete-branch`, then `git pull --ff-only` in the main checkout. Dependabot's pull requests
   wait for the owner and are not chased.
 - **One logical change = N+1 commits**: one per affected sub-repo, plus one in the parent bumping the pointers. Land dependencies
@@ -36,7 +36,8 @@ Vitest 5, Stryker 10, ESLint 10 + Prettier.
 - ⚠️ **`qpanel-common` reaches a consumer only by being published** (public npm package `@axiumine/qpanel-common`, ADR-045). Never `yarn link`, `file:`, `portal:`,
   `cp` or `rsync` a build into a consumer's `node_modules`. No npm token on GitHub, ever.
 - **Never lower a coverage or mutation threshold and never remove a gate.** Target: 100% coverage on all four metrics, mutation
-  score 100. Never start `yarn test:mutation` or `stryker` by hand: `pre-push` and CI are its callers.
+  score 100. No hook runs a test (ADR-068):
+  run `yarn test:cov` before a push. Never start `yarn test:mutation` or `stryker` by hand: CI runs it on a `v*` tag.
 - **Never echo or commit a secret-bearing file** (`.env`, `.env.shared`, `.npmrc`, `.yarnrc.yml`, `*.pem`, the master key file).
   You may read and edit them to set this machine up (owner, 2026-12-17); no value goes into output, a log, a commit or an outside
   service. Templates: `env.example` (per repo), `env.shared.example`, `envrc`. To show what is set, print key names only:

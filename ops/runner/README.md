@@ -239,7 +239,7 @@ green self-test.
 ## Tests
 
 ```bash
-scripts/runner-selftest.sh          # also run by the pre-push hook and by gates.yml
+scripts/runner-selftest.sh          # also run by gates.yml
 ops/runner/prove-isolation.sh --selftest
 ```
 

@@ -181,10 +181,11 @@ choose the admin email and password.
 No npm token is stored on GitHub. CI runs on self-hosted runners on the owner's servers, the publish job of a
 release and the OpenSSF Scorecard job excepted. They do not use
 the LAN: they install straight from npmjs, with no token, and start their test
-PostgreSQL and Redis as Docker service containers. The same quality gates also run in the local git hooks.
+PostgreSQL and Redis as Docker service containers. The local git hooks run the light ones: tests run in CI, mutation testing on a `v*`
+tag ([ADR-068](./docs/adr/ADR-068-heavy-checks-run-at-a-release-tag.md)).
 
 A change to documentation only (a root `*.md` or a `docs/**/*.md`, added or edited) skips the slow gates in a
-package repository, in `pre-push` and in CI: SAST, the advisory scan and lint still run. In CI that is judged since
+package repository: SAST, the advisory scan and lint still run. In CI that is judged since
 the latest successful run on `main`, and anything in doubt runs every gate
 ([ADR-032](./docs/adr/ADR-032-documentation-only-changes-skip-the-slow-gates.md)).
 

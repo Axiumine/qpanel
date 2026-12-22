@@ -1,9 +1,9 @@
 # CI, hooks and gates
 
-What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md`; read it before you touch a hook, `gates.yml`, a runner setting, Dependabot or a documentation-only change. Why: ADR-011, ADR-014, ADR-029, ADR-032, ADR-058, ADR-060, ADR-061.
+What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md`; read it before you touch a hook, `gates.yml`, a runner setting, Dependabot or a documentation-only change. Why: ADR-011, ADR-014, ADR-029, ADR-032, ADR-058, ADR-060, ADR-061, ADR-068.
 
 - **`main` changes only through a merged pull request** (ADR-058), in all eight repositories: branch `<type>/<slug>` in a worktree, push
-  (the pre-push hook runs its gates), `gh pr create`, wait for the `gates` check, `gh pr merge --rebase --delete-branch`, then
+  (the pre-push hook runs its light gates), `gh pr create`, wait for the `gates` check, `gh pr merge --rebase --delete-branch`, then
   `git pull --ff-only` in the main checkout. The ruleset refuses a direct push. It asks for no approval and names no required check, so
   waiting for `gates` is the author's job.
 - ⚠️ **CI runs only on the owner's self-hosted runners, never on GitHub-hosted ones** (owner,
@@ -33,7 +33,7 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
   is in a root-equivalent group), semgrep and trivy on the runner's `PATH`, and the work folder emptied after each job.
   Install, verify, roll back and the open points: [`ops/runner/README.md`](../ops/runner/README.md). The check
   from inside a job is `ops/runner/prove-isolation.sh`; the installer's self-test is `scripts/runner-selftest.sh`, one of the
-  `scripts/*-selftest.sh` the pre-push hook and `gates.yml` run. Until the owner has run the installer the runners are as they were.
+  `scripts/*-selftest.sh` `gates.yml` runs. Until the owner has run the installer the runners are as they were.
 - ⚠️ **The runners have no network guard** (owner, 2026-12-21, ADR-061): a job, one of a public repository included once approved,
   and one of Dependabot's, reaches the LAN and the host's own services. Running the installer again removes the guard from a host
   that still has it, without restarting a runner.
@@ -42,8 +42,17 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
   hash tag fails in CI with `CROSSSLOT` instead of in production. CI runs `sql/bootstrap.sql` with
   `-v env=test -v migrator_password=… -v app_password=…` (throwaway values; `-v backup_password=…` too only where
   the job dumps the database, as db-setup's does). Runner hosts need Docker, Node 26.13.1, corepack, semgrep and trivy.
-- The gates run twice: in the local `pre-commit` / `pre-push` hooks (`.githooks/` in every repo) and in
-  `.github/workflows/gates.yml`. Ported from the blueprint on 2026-11-27.
+- The gates were ported from the blueprint on 2026-11-27. Since 2026-12-22 the local hooks (`.githooks/` in every repo) are light and
+  CI (`.github/workflows/gates.yml`) does the heavy work (ADR-068):
+
+| When | What runs |
+|---|---|
+| `pre-commit` | secret guard, lint and format of what is staged |
+| `pre-push` | semgrep, trivy, lint, types (and `qpanel-common`'s exports contract); in the root, that every shell file parses |
+| pull request and `main` | the same, plus the tests with 100% coverage; in the root, the self-tests and the nginx suite |
+| `v*` tag | all of that, plus mutation testing (100) and Qodana |
+
+  ⚠️ No hook runs a test: run `yarn test:cov` yourself before a push. A repository without a `v*` tag never runs mutation testing.
   - ⚠️ **Arm the hooks with `./scripts/bootstrap.sh`** after every clone. `core.hooksPath` is local git
     config, and an unarmed repo runs no hook at all.
   - Until a repo has a `package.json`, its hooks and `gates.yml` run only the secret guard and skip the
@@ -56,23 +65,23 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
     version), then runs every migration and the integration tests on it, and proves `redis/bootstrap-acl.sh`
     against a 3-master Redis 8.10.3 cluster. Locally its integration tests use the real `qpanel_test` database
     and start from a hard reset of schema `qpanel` (mutants can leave it in any state).
-  - The root's pre-push runs the `scripts/*-selftest.sh` self-tests. `./scripts/hooks-drift-check.sh`
+  - The root's CI runs the `scripts/*-selftest.sh` self-tests. `./scripts/hooks-drift-check.sh`
     checks the real tree when you run it: run it after changing any hook. `commit-msg` and the
     secret-guard rule lines and `env-file.sh` must stay byte-identical in all 8 repos, and the four
     services share one pair of hooks.
 - **Documentation-only changes skip the slow gates** (ADR-032): a root `*.md` or a `docs/**/*.md`, added or
-  edited. A package's `pre-push` and `gates.yml` then run semgrep, trivy and lint only; CI judges since the latest
+  edited. A package's `gates.yml` then runs semgrep, trivy and lint only, and its `pre-push` skips the type check; CI judges since the latest
   successful run on `main`; any doubt runs every gate. `.githooks/docs-only.sh` stays byte-identical in all 8 repos.
 - **CodeQL and OpenSSF Scorecard** (`codeql.yml`, `scorecard.yml`) run on all eight repositories, which are public
   (ADR-044). Their jobs still carry `if: !github.event.repository.private`, since GitHub's free plan refuses code scanning on a
-  private repository. There is no Scorecard floor in pre-push (owner, 2026-11-27).
+  private repository. There is no Scorecard floor (owner, 2026-11-27).
 - **Scorecard publishes** to `api.scorecard.dev` on every push to `main` and weekly (ADR-046), and a refused publish
   fails the run. The API checks the shape of the workflow: no `env`, `defaults`, `container`, `services` or `run:` in
   that job, and only the actions it approves. Its `Fuzzing` check sees fast-check only in `*.ts` / `*.tsx` files, so the
   property tests of a package are `test/property/*.property.test.ts`, kept out of the mutation run.
 - **The web app mutates in parts** (ADR-067): `qpanel-admin`'s `gates.yml` has the jobs `checks` (every gate but mutation), `mutation`
-  (one job per part of `src/` named in `scripts/mutation-shards.mjs`, each at 100) and `gates`, which reads their results and stays the
-  required check. Its `pre-push` still mutates `src/` in one run.
+  (one job per part of `src/` named in `scripts/mutation-shards.mjs`, each at 100, on a `v*` tag only) and `gates`, which reads their
+  results and stays the required check.
 - **Only listed actions run** (S-40, set by the owner's delivery of 2026-12-22 on all eight): GitHub's own actions,
   `ossf/scorecard-action` and `Axiumine`'s, each pinned by a full commit SHA, and Dependabot security updates are on. **A new
   third-party action must be added to that list first** (Settings › Actions › General), or the workflow that uses it does not start.
@@ -87,8 +96,8 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
 
   To merge one of its pull requests (only when the owner asks, ADR-058): look at its branch as below, wait for its `gates` check, then
   `gh pr merge --rebase`. If `main` has moved, comment `@dependabot rebase` first.
-- **Dependabot waits a week** (S-10): every update entry of the eight `dependabot.yml` has a `cooldown` (7 days, 21 for a major, 10 for a
-  minor, 7 for a patch of the npm packages), so a release that was published and pulled within days never becomes a pull request. A security
+- **Dependabot waits a week** (S-10): every update entry of the eight `dependabot.yml` has a `cooldown` (7 days, 10 for a minor and 7 for a patch
+  of the npm packages; no longer wait for a major since 2026-12-22, when the owner dropped it), so a release that was published and pulled within days never becomes a pull request. A security
   update is not delayed. **Look at a bot's branch without secrets before you run it**: its install scripts and its toolchain run on your
   machine under your hooks, so check it out in a folder of its own and run it in throwaway containers that mount no home: install with
   no dependency script, then run the tests with no network at all. Only then `git fetch` it into the repository the hooks run in. These two commands have not been run yet.
