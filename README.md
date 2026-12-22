@@ -96,7 +96,7 @@ keys (`qpanel_dev`, which the tests share, `qpanel_staging`, `qpanel_prod`). Gui
 | Layer | Choice |
 |---|---|
 | Runtime | Node 26.13.1, Yarn 4.18.1 (`node-modules` linker), ESM, TypeScript 6 strict |
-| Backend | Koa 3, Apollo Server 5, graphql 16, `@axiumine/koa-utils` 9 |
+| Backend | Koa 3, Apollo Server 5, graphql 16, `@axiumine/koa-utils` ^12 |
 | Data | PostgreSQL + `pg` + Kysely; Redis 7 via `redis` 6 |
 | Mail | SocketLabs through `@axiumine/koa-utils` |
 | Frontend | React 19, Vite 8, TanStack Router and Table, urql, GraphQL Codegen, Tailwind 4, Radix, react-hook-form, zod |
