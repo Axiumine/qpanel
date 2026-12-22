@@ -1,6 +1,6 @@
 # ADR-051 — Jobs of the public repositories run only on hardened runners
 
-**Status:** accepted · **Date:** 2026-12-14 · **Deciders:** owner (no dedicated CI machine, 2026-12-14); Claude for the mechanism, under the standing instruction to decide defaults · **Plan:** Phase 19 · **Supersedes:** — · **Superseded by:** [ADR-056](./ADR-056-no-dedicated-runner-group.md) in part (item 2, the runner group); [ADR-061](./ADR-061-the-runner-has-no-network-guard.md) in part (the egress guard of item 1, the LAN and loopback checks of item 5)
+**Status:** accepted · **Date:** 2026-12-14 · **Deciders:** owner (no dedicated CI machine, 2026-12-14); Claude for the mechanism, under the standing instruction to decide defaults · **Plan:** Phase 19 · **Supersedes:** — · **Superseded by:** [ADR-056](./ADR-056-no-dedicated-runner-group.md) in part (item 2, the runner group); [ADR-061](./ADR-061-the-runner-has-no-network-guard.md) in part (the egress guard of item 1, the LAN and loopback checks of item 5); [ADR-073](./ADR-073-dependabot-pull-requests-run-without-approval.md) in part (item 3, Dependabot's approval)
 
 Amends ADR-014 (CI on the owner's self-hosted runners only) and records what ADR-044 (the repositories are public) left open.
 

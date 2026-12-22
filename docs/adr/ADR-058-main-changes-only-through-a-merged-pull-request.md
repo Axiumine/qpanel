@@ -1,6 +1,6 @@
 # ADR-058 — `main` changes only through a merged pull request
 
-**Status:** accepted · **Date:** 2026-12-18 · **Deciders:** owner · **Plan:** — · **Supersedes:** [ADR-017](./ADR-017-branch-ff-merge-push-no-own-pull-requests.md) · **Superseded by:** —
+**Status:** accepted · **Date:** 2026-12-18 · **Deciders:** owner · **Plan:** — · **Supersedes:** [ADR-017](./ADR-017-branch-ff-merge-push-no-own-pull-requests.md) · **Superseded by:** [ADR-073](./ADR-073-dependabot-pull-requests-run-without-approval.md) in part (Dependabot's approval)
 
 ## Context
 
