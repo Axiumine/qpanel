@@ -290,6 +290,9 @@ A tag that names anything else is refused after the clone and before anything is
 | publish the SPA: a copy, then one rename of `dist` | the same rollback (5) |
 | warnings and pruning: the newest 5 releases stay, plus the running one and the one it replaced | a warning only |
 
+- ⚠️ **Every database needs the `qpanel-db-setup` migrations up to 0.12.1 before the new services start on it**: the resource service
+  selects `service.url`, `version` and `repository_url`. Deploy such a release with `--migrate`, never `--skip-migrations`, and run
+  `migrate up` on a development or testing database too.
 - A release with migration files that no deploy has applied is **refused** without `--migrate` or `--skip-migrations`:
   files the running release lacks, and files an earlier deploy skipped. The skipped ones are listed in
   `/var/lib/qpanel-ops/<env>/skipped-migrations` until a deploy with `--migrate` of a release that has them succeeds in

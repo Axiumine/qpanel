@@ -29,7 +29,7 @@ Vitest 5, Stryker 10, ESLint 10 + Prettier.
 
 - **Never commit or push on `main`: it changes only through a merged pull request** (ADR-058; the ruleset refuses a direct push). Branch
   (`git switch -c <type>/<slug>`) in a worktree, commit, `git push -u origin <branch>` (the pre-push hook runs its light gates), `gh pr create`, wait
-  for the `gates` check, `gh pr merge --rebase --delete-branch`, then `git pull --ff-only` in the main checkout. Dependabot's pull requests
+  for the required checks (`docs/ci-and-hooks.md`), `gh pr merge --rebase --delete-branch`, then `git pull --ff-only` in the main checkout. Dependabot's pull requests
   run CI with no approval (ADR-073), merge only when the owner asks and are not chased.
 - **One logical change = N+1 commits**: one per affected sub-repo, plus one in the parent bumping the pointers. Land dependencies
   first, say which repos you touched. ⚠️ `git submodule update` leaves a detached HEAD: `git submodule foreach 'git switch main'` first.

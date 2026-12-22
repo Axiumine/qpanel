@@ -19,7 +19,7 @@ connection string or client data: made-up values are enough.
 3. A change that crosses repositories is one pull request in each, named in the issue; the root only moves its pins to them.
 4. The maintainer reviews it. CI runs on the maintainer's own machines, so the workflows of an outside contributor wait for
    the maintainer's approval before they start.
-5. The maintainer merges it by rebase once the `gates` check passes: rebase on `main` when asked.
+5. The maintainer merges it by rebase once the required checks pass: rebase on `main` when asked.
 
 By contributing you agree that your contribution is licensed AGPL-3.0-or-later, as the repository is.
 

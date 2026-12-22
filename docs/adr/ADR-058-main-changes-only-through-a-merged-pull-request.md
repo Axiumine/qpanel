@@ -49,3 +49,5 @@ Option B, in all eight repositories.
 ## Notes
 
 Dated, newest last.
+- 2026-12-22: a second ruleset, `main: merge only with green CI`, requires `gates`, CodeQL and `pr-agent / Review` before a merge
+  ([`ci-and-hooks.md`](../ci-and-hooks.md)). This record's "no required check" no longer holds.
