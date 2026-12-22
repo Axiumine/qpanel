@@ -55,6 +55,7 @@ deploy a ring that has no backup.
 | `backup` | the backup (7) | nothing changed | fix the settings, `age` or the folder; run it again |
 | `add` | no backup, or the service is down (2) | nothing changed | do what it says first |
 | `add` | `add-version` (7) | the file is whole and unchanged | fix the cause; run it again |
+| `add`, `retire` | the command names a lock file (`master-key.json.lock`) (7) | another command is changing the ring, or one was killed | when no `master-key` command is running, delete the lock file and run it again |
 | `add` | **the backup after it** (7) | the ring holds a version that exists in one place only | **do not restart anything**; fix the backup, run `backup`, go on with `restart`. Do it at once: a crash or a reboot loads the new ring anyway. A deploy is refused until then |
 | `restart` | the service is not healthy (5) | the new ring is on disk and backed up | `journalctl -u qpanel-admin-authenticated-resource@prod`; fix; run `restart` again |
 | `rewrap` | a secret was skipped, or the run broke off (7) | whole batches are committed; every version is still in the ring, so every secret still opens | fix the cause; run `rewrap` again (it is resumable). **Retire nothing** |
