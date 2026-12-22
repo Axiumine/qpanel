@@ -1,4 +1,4 @@
-# qpanel-domain-reminders@<env>.timer — runs qpanel-domain-reminders@<env>.service every day.
+# qpanel-domain-reminders@<env>.timer — runs qpanel-domain-reminders@<env>.service every day (ADR-064).
 #
 #   systemctl enable --now qpanel-domain-reminders@prod.timer
 [Unit]

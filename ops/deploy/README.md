@@ -246,7 +246,8 @@ sends mail, the [expiry reminders](#domain-expiry-reminders).
 
 ## Domain expiry reminders
 
-`qpanel-domain-reminders@<env>.timer` runs the resource service's `src/cli/domainReminders.mts` once a day: one message to the admin's address listing the domains that
+`qpanel-domain-reminders@<env>.timer` runs the resource service's `src/cli/domainReminders.mts` once a day
+([ADR-064](../../docs/adr/ADR-064-domain-expiry-reminders.md)): one message to the admin's address listing the domains that
 expire within 30, 7 or 1 days and were not reported yet for that threshold. It reads `shared.env` and the resource service's
 env file, so the mail settings are written once; it gets no key and no Redis password. It needs `SOCKETLABS_SERVER_ID`,
 `SOCKETLABS_SERVER_APIKEY`, `EMAIL_FROM`, `APP_DOMAIN`, the migration of `domain_reminder` and outbound HTTPS to SocketLabs.
