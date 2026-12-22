@@ -31,6 +31,10 @@
 - Copying a stored password, alone or inside a connection output, is a reveal (ADR-035): the same call, audit row and
   rate limit. The value goes to the clipboard without being shown. qPanel does not empty the clipboard afterwards, so
   other programs and clipboard history tools can read it until something replaces it.
+- A generated `ssh` command never carries a user name with `\` or `$`, the target's or a jump host's: OpenSSH expands some of them
+  in a shell, so such a route goes by an alias of a `~/.ssh/config` block.
+- The port knock of a server can be sent by the resource service (ADR-071): only the stored sequence to the stored host, 10 a minute,
+  audited before the first packet.
 - SSH access (ADR-039): each kind of SSH secret has a purpose of its own in the AAD, so a ciphertext moved to another
   field does not decrypt. Public keys and certificates are stored in clear and must be one OpenSSH key line, which a
   private key is not. The commands built for a user hold no secret.
