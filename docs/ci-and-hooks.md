@@ -97,7 +97,7 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
   jobs run on GitHub's runners (every repository's Dependabot runner setting read `standard` on 2026-12-21); the `gates` run of its
   pull request runs on the self-hosted ones, with no approval (owner, 2026-12-22, ADR-073).
 
-  To merge one of its pull requests (only when the owner asks, ADR-058): look at its branch as below, wait for its `gates` check, then
+  To merge one of its pull requests (only when the owner asks, ADR-058): look at its branch as below, wait for its required checks, then
   `gh pr merge --rebase`. If `main` has moved, comment `@dependabot rebase` first.
 - **Dependabot waits a week** (S-10): every update entry of the eight `dependabot.yml` has a `cooldown` (7 days, 10 for a minor and 7 for a patch
   of the npm packages; no longer wait for a major since 2026-12-22, when the owner dropped it), so a release that was published and pulled within days never becomes a pull request. A security

@@ -132,8 +132,8 @@
   to Infisical with its own GitHub OIDC token as the project's read-only machine identity; its settings are on one step, a
   secret is never printed, and nothing fetched is written to disk.
 - Never commit or print a secret-bearing file (`.env`, `.env.shared`, `.npmrc`, `.yarnrc.yml` with
-  credentials, `*.pem`, the master key). The secret guard in `pre-commit` refuses them; CI runs semgrep's secret
-  rules.
+  credentials, `*.pem`, the master key). The secret guard in `pre-commit` refuses them; nothing in CI looks for such a
+  file, because semgrep's secret rules read only the code folders.
 - No npm token on GitHub (ADR-013). CI runs on the owner's runners (ADR-014), with the exceptions of
   [`ci-and-hooks.md`](./ci-and-hooks.md).
 
