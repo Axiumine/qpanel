@@ -21,7 +21,8 @@ cannot send packets.
 
 The second option. `knockServer(idServer, sequence: OPEN | CLOSE)` sends exactly the stored sequence to the stored SSH host: a TCP entry as a
 connection attempt dropped after 500 ms, a UDP entry as one empty datagram, with the stored delay between them. It answers `true` when the
-packets were sent, which does not prove that the port opened, and `false` when the name does not resolve or there is no route.
+packets were sent, which does not prove that the port opened, and `false` when the name does not resolve or this host could not send
+(a refused or reset connection, and an unreachable host, count as sent).
 
 **The risk** is that the service is made to open connections from inside the network. What limits it:
 
