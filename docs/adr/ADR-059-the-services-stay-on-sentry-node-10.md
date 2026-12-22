@@ -48,3 +48,6 @@ Option A (owner, 2026-12-19).
 ## Notes
 
 Dated, newest last.
+
+- 2026-12-22: the owner confirmed the decision for the services, and it now covers the web app too: `@sentry/react` goes back to 10. What this
+  record says about the admin web staying on 11 no longer holds.

@@ -45,3 +45,4 @@ config is a violation.
 - 2026-11-27 (owner): CodeQL and Scorecard workflows are ported, but every job is skipped while a repo is
   private (`if: !github.event.repository.private`), because the free plan refuses code scanning there. There
   is no Scorecard floor in `pre-push`: it would need Docker and a public repo.
+- 2026-12-22: [ADR-068](./ADR-068-heavy-checks-run-at-a-release-tag.md) moves the tests out of the hooks and mutation testing to the `v*` tags.

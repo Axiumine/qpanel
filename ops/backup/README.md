@@ -262,7 +262,7 @@ A recovery must keep them: they are what makes `audit_event` append-only.
 
 ## Tests
 
-`scripts/backup-selftest.sh` and `scripts/restore-drill-selftest.sh` run in the root repo's `pre-push` hook and in CI.
+`scripts/backup-selftest.sh` and `scripts/restore-drill-selftest.sh` run in the root repo's CI.
 They replace `pg_dump`, `pg_restore`, `psql` and `age` with stand-ins: no database, no network, no key of anyone. `ssh-keygen` is the
 real one: a signature is made and checked, with a throwaway key per fixture. Where
 `age` and `age-keygen` are on `PATH`, the drill's self-test also encrypts and decrypts with them, under throwaway

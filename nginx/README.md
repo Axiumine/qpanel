@@ -282,8 +282,8 @@ Nothing is installed on the machine and nothing is written to the repository; th
 fetched nginx. ⚠️ This proves the **configuration**: the
 certificate is a throwaway and every service is a stub.
 
-- **No nginx and none to fetch, no suite.** A run that cannot get an nginx fails with exit 127: the root repo's `pre-push`
-  hook calls `nginx/test/run.sh` and a gate that steps aside when it cannot run is not a gate. The workspace rule is no
+- **No nginx and none to fetch, no suite.** A run that cannot get an nginx fails with exit 127: CI calls
+  `nginx/test/run.sh` and a gate that steps aside when it cannot run is not a gate. The workspace rule is no
   Docker on a developer machine, so the container is never the default; it is opt-in (`NGINX_TEST_ENGINE`), and CI sets it.
 - **CI** (`.github/workflows/gates.yml`, step "Gate 2") runs it on the self-hosted runners in
   `nginx:1.30.8-alpine@sha256:…`, the digest written in `test/run.sh`. Dependabot cannot see that line: raise the pin by

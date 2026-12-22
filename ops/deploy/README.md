@@ -385,7 +385,7 @@ units.
 
 ## Tests
 
-`scripts/deploy-selftest.sh` runs in the root repo's `pre-push` hook and in CI. It runs `preflight.sh` and `deploy.sh`
+`scripts/deploy-selftest.sh` runs in the root repo's CI. It runs `preflight.sh` and `deploy.sh`
 against a pretend host in a temporary folder, with stand-ins for git, Yarn, Node, systemd, curl and the user switch: no
 network, no database, no real unit, no key. It also checks the units' text, and, where the submodules are checked out,
 their start commands and ports.

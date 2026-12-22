@@ -74,13 +74,13 @@
   "test_invocation_status": "Met",
   "test_invocation_justification": "yarn test",
   "test_most_status": "Met",
-  "test_most_justification": "The coverage gate requires 100% of statements, branches, functions and lines, and the mutation gate (Stryker) a score of 100.",
+  "test_most_justification": "The coverage gate requires 100% of statements, branches, functions and lines, and the mutation gate (Stryker), run at each release tag, a score of 100.",
   "test_continuous_integration_status": "Met",
   "test_continuous_integration_justification": "GitHub Actions (gates.yml) run the tests on every push and pull request to main: https://github.com/Axiumine/qpanel-common/actions/workflows/gates.yml",
   "test_policy_status": "Met",
   "test_policy_justification": "New behaviour and bug fixes come with automated tests: https://github.com/Axiumine/qpanel/blob/main/CONTRIBUTING.md#what-a-change-must-meet",
   "tests_are_added_status": "Met",
-  "tests_are_added_justification": "The 100% coverage and mutation gates in pre-push and CI reject a change whose behaviour no test covers.",
+  "tests_are_added_justification": "The 100% coverage gate in CI rejects a change whose behaviour no test covers, and the mutation gate runs at each release tag.",
   "tests_documented_added_status": "Met",
   "tests_documented_added_justification": "https://github.com/Axiumine/qpanel/blob/main/CONTRIBUTING.md#what-a-change-must-meet",
   "warnings_status": "Met",
@@ -126,7 +126,7 @@
   "static_analysis_common_vulnerabilities_status": "Met",
   "static_analysis_common_vulnerabilities_justification": "CodeQL security queries and semgrep security rules for JavaScript and TypeScript.",
   "static_analysis_fixed_status": "Met",
-  "static_analysis_fixed_justification": "The semgrep and Qodana gates fail on findings, so they are fixed before a push lands.",
+  "static_analysis_fixed_justification": "The semgrep gate fails on findings before a push lands, and the Qodana gate before a release.",
   "static_analysis_often_status": "Met",
   "static_analysis_often_justification": "On every commit pushed.",
   "dynamic_analysis_status": "Met",
@@ -136,5 +136,5 @@
   "dynamic_analysis_enable_assertions_status": "Met",
   "dynamic_analysis_enable_assertions_justification": "Unit, integration and property tests run with their assertions enabled.",
   "dynamic_analysis_fixed_status": "Met",
-  "dynamic_analysis_fixed_justification": "No medium or higher exploitable vulnerability has been found by dynamic analysis; a failing test blocks the push."
+  "dynamic_analysis_fixed_justification": "No medium or higher exploitable vulnerability has been found by dynamic analysis; a failing test blocks the merge."
 }

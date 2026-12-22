@@ -26,7 +26,7 @@
 #                      CLAUDE.md), so the container is never the silent fallback of the default.
 #
 # ⚠️ A run that cannot get an nginx FAILS (exit 127). A gate that steps aside when it cannot run
-# is not a gate: the pre-push hook of the root repo calls this file and relies on that.
+# is not a gate: CI (.github/workflows/gates.yml) calls this file and relies on that.
 #
 # ⚠️ The minimum is nginx 1.25.1 (`http2 on`), and 1.19.4 for `proxy_cookie_flags` and
 # `ssl_reject_handshake`. The image below is the stable branch; raise the pin on purpose, by
