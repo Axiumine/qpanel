@@ -1,8 +1,7 @@
 # Security
 
-> **Status (2026-11-27):** target design; the controls below are built in Phases 2–11. qPanel is a
-> credential vault: it holds every password the agency needs to reach its clients' databases. Decisions:
-> ADR-006 to ADR-010, ADR-015, ADR-016, ADR-020, ADR-035, ADR-039.
+> **Status (2026-12-22):** built and on `main`; nothing is deployed to a server yet. qPanel is a credential vault: it holds every
+> password the agency needs to reach its clients' databases. Decisions: ADR-006 to ADR-010, ADR-015, ADR-016, ADR-020, ADR-035, ADR-039.
 
 ## What is protected
 
@@ -130,7 +129,8 @@
   secret is never printed, and nothing fetched is written to disk.
 - Never commit or print a secret-bearing file (`.env`, `.env.shared`, `.npmrc`, `.yarnrc.yml` with
   credentials, `*.pem`, the master key). The secret guard in `pre-commit` and in CI refuses them.
-- No npm token on GitHub (ADR-013); CI runs only on the owner's runners (ADR-014).
+- No npm token on GitHub (ADR-013). CI runs on the owner's runners (ADR-014), with the exceptions of
+  [`ci-and-hooks.md`](./ci-and-hooks.md).
 
 ## Accepted risks
 
@@ -148,5 +148,5 @@ What the design knowingly leaves, so that nobody reads a protection into it that
 
 ## Open items
 
-No TOTP two-factor login (refused by the owner, 2026-12-14). A server-side admin password reset CLI and re-asking the password before a
-reveal after a period of inactivity are Phase 21 of the fix plan.
+No TOTP two-factor login (refused by the owner, 2026-12-14). The claims and their evidence are in
+[`assurance-case.md`](./assurance-case.md).

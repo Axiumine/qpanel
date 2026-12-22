@@ -224,12 +224,14 @@ The Redis names are fixed by `@axiumine/koa-utils`, whose session middleware ope
 ## Contributing and support
 
 Questions, bug reports and enhancement requests go to the [issue tracker](https://github.com/Axiumine/qpanel/issues).
-How to propose a change, and what a change must meet, is in [`CONTRIBUTING.md`](./CONTRIBUTING.md).
+How to propose a change, and what a change must meet, is in [`CONTRIBUTING.md`](./CONTRIBUTING.md). Who decides:
+[`docs/governance.md`](./docs/governance.md). What is planned: [`docs/roadmap.md`](./docs/roadmap.md). The
+[code of conduct](./CODE_OF_CONDUCT.md) applies.
 
 ## Security
 
 Report a vulnerability in private, as [`SECURITY.md`](./SECURITY.md) says. How qPanel protects what it stores:
-[`docs/security.md`](./docs/security.md).
+[`docs/security.md`](./docs/security.md), and why those claims are believed: [`docs/assurance-case.md`](./docs/assurance-case.md).
 
 ## License
 
