@@ -84,9 +84,9 @@ sudo nginx -t && sudo systemctl reload nginx     # after every change
 ⚠️ A **reload** keeps the rate-limit counters (a zone of the same name and size is reused); a **restart** resets them.
 That is also how to clear a lock-out while testing.
 
-⚠️ The services bind every interface. nginx on the same host reaches them on loopback, but nothing here closes their
-ports to the rest of the LAN: a host firewall that admits only loopback (or only nginx's host, if they move to other
-machines) is what does, and without it the edge's limits and the headers can be walked around.
+⚠️ The services listen on `127.0.0.1` unless `HOST` says otherwise (S-07), and nginx on the same host reaches them there.
+A host firewall that admits only loopback (or only nginx's host, if they move to other machines) is the second line: a
+service reached around nginx has none of the edge's limits and headers.
 
 ## Certificate
 

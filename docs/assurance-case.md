@@ -53,15 +53,15 @@ qPanel assumes a private network (ADR-020), one admin, and hosts whose root user
 | Broken authentication | opaque signed sessions with a life limit, one-time refresh rotation, rate limits, audit of failed logins |
 | Sensitive data exposure | AES-256-GCM per value with the row and purpose as authenticated data; no plaintext in logs, errors or lists |
 | Vulnerable components | Dependabot, `trivy` as a gate, semgrep, CodeQL |
-| Secrets in the repository | a secret guard in `pre-commit`; semgrep's secret rules in CI; a scan of the whole history, run by hand (`scripts/history-scan.sh`) |
+| Secrets in the repository | a secret guard in `pre-commit`, the only check of secret-bearing files; semgrep's secret rules over the code folders of the package repositories in CI; a scan of the whole history, run by hand (`scripts/history-scan.sh`) |
 
 ## Evidence
 
 On every pull request of a package repository: lint, type checks, tests at 100% coverage, property tests of the code that takes outside
 input, semgrep, trivy and CodeQL. On every pull request of the root repository: self-tests of the operations scripts and the edge, and
 CodeQL. On a version tag of a package repository: mutation testing at a score of 100 and Qodana ([`ci-and-hooks.md`](./ci-and-hooks.md)).
-⚠️ Only the two libraries are released by such a tag today: the four services and the web app have none, and a deploy of the root tag runs
-neither.
+⚠️ Only the two libraries are released by such a tag today: the four services and the web app have no release of their own, and a deploy of the
+root tag runs neither.
 
 ## Limits
 
