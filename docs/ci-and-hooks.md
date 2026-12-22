@@ -73,6 +73,9 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
 - **The web app mutates in parts** (ADR-067): `qpanel-admin`'s `gates.yml` has the jobs `checks` (every gate but mutation), `mutation`
   (one job per part of `src/` named in `scripts/mutation-shards.mjs`, each at 100) and `gates`, which reads their results and stays the
   required check. Its `pre-push` still mutates `src/` in one run.
+- **Only listed actions run** (S-40, set by the owner's delivery of 2026-12-22 on all eight): GitHub's own actions,
+  `ossf/scorecard-action` and `Axiumine`'s, each pinned by a full commit SHA, and Dependabot security updates are on. **A new
+  third-party action must be added to that list first** (Settings › Actions › General), or the workflow that uses it does not start.
 - **Repository settings** (ADR-046, ADR-058), on all eight: the ruleset `main-protection` (a pull request with no required
   approval, no deletion, no non-fast-forward push, no bypass) and private vulnerability reporting.
 - **OpenSSF Best Practices** (`bestpractices.dev`): the project is registered on the root repository, and
