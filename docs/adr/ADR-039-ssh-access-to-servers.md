@@ -60,3 +60,4 @@ carries a password, or a route that passes a server twice.
 ## Notes
 
 - 2026-12-21: [ADR-062](./ADR-062-ssh-access-grows.md) adds more addresses, host keys, shared identities, `gssapi-with-mic` and `hostbased`.
+- 2026-12-22: [ADR-071](./ADR-071-the-resource-service-can-send-the-port-knock.md) lets the resource service send the knock.

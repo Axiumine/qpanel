@@ -51,3 +51,7 @@ The first option.
 The resource service's tests cover each refusal. The web app's tests cover the names and roles of every pair, what is
 sent for the hidden fields, and the nodes the outputs name. A violation looks like: an engine's picker offering another
 engine's word, or a field saved on an engine that does not read it.
+
+## Notes
+
+- 2026-12-22: [ADR-070](./ADR-070-a-connection-string-may-choose-its-nodes-by-role.md) lets a connection output choose its nodes by role; this order stays the default.
