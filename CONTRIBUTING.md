@@ -1,7 +1,8 @@
 # Contributing to qPanel
 
 qPanel is eight repositories: this root and seven submodules (see [`README.md`](./README.md#architecture)). Everything is in
-English: issues, code, comments and commit messages.
+English: issues, code, comments and commit messages. The [code of conduct](./CODE_OF_CONDUCT.md) applies, and
+[`docs/governance.md`](./docs/governance.md) says who decides.
 
 ## Questions, bugs and ideas
 
@@ -18,7 +19,7 @@ connection string or client data: made-up values are enough.
 3. A change that crosses repositories is one pull request in each, named in the issue; the root only moves its pins to them.
 4. The maintainer reviews it. CI runs on the maintainer's own machines, so the workflows of an outside contributor wait for
    the maintainer's approval before they start.
-5. The maintainer lands it on `main` as a fast-forward: rebase on `main` when asked.
+5. The maintainer merges it by rebase once the `gates` check passes: rebase on `main` when asked.
 
 By contributing you agree that your contribution is licensed AGPL-3.0-or-later, as the repository is.
 

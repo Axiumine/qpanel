@@ -42,6 +42,12 @@ to run on a private network only: a report that assumes it is exposed to the int
 Only the latest state of `main` is supported, and the latest published release of the npm packages
 (`qpanel-common`, `qpanel-db-setup`). There are no maintained release branches.
 
+## Verifying a release
+
+The two npm packages are published with provenance from their release workflow: `npm audit signatures` checks the registry signature and
+the provenance of what you installed. Each release tag (`v*`) is signed with SSH, and GitHub shows it as *Verified*.
+
 ## Design
 
-How qPanel protects secrets and sessions: <https://github.com/Axiumine/qpanel/blob/main/docs/security.md>.
+How qPanel protects secrets and sessions: <https://github.com/Axiumine/qpanel/blob/main/docs/security.md>, and why the claims are
+believed: <https://github.com/Axiumine/qpanel/blob/main/docs/assurance-case.md>.
