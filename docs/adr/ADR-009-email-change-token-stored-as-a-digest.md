@@ -1,6 +1,6 @@
 # ADR-009 — Email-change tokens stored as SHA-256 digests
 
-**Status:** accepted · **Date:** 2026-11-25 · **Deciders:** owner · **Plan:** D9 · **Supersedes:** — · **Superseded by:** [031](./ADR-031-sessions-follow-the-credentials.md), the stored value only
+**Status:** accepted · **Date:** 2026-11-25 · **Deciders:** owner · **Plan:** D9 · **Supersedes:** — · **Superseded by:** [031](./ADR-031-sessions-follow-the-credentials.md), the stored value only; [075](./ADR-075-the-pending-email-change-is-kept-in-postgresql.md), where it is kept
 
 ## Context
 

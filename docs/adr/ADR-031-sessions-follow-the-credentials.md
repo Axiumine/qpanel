@@ -1,6 +1,6 @@
 # ADR-031 — Sessions and pending changes follow the credentials; open tabs share one refresh
 
-**Status:** accepted · **Date:** 2026-11-29 · **Deciders:** Claude, under the owner's standing instruction to decide defaults; the owner corrects · **Plan:** Phase 12 · **Supersedes:** [009](./ADR-009-email-change-token-stored-as-a-digest.md), the stored value only · **Superseded by:** —
+**Status:** accepted · **Date:** 2026-11-29 · **Deciders:** Claude, under the owner's standing instruction to decide defaults; the owner corrects · **Plan:** Phase 12 · **Supersedes:** [009](./ADR-009-email-change-token-stored-as-a-digest.md), the stored value only · **Superseded by:** [075](./ADR-075-the-pending-email-change-is-kept-in-postgresql.md), where a pending email change is kept
 
 ## Context
 

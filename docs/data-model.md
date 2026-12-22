@@ -49,6 +49,7 @@ secret ◄── (ssh_login, ssh_key)                       ├──id_ssh_user
                                                       └──id_ssh_user── ssh_user_identity ──id_ssh_identity──► ssh_identity ──► secret
 ssh_access ◄──id_server── ssh_address                                                                server ◄──id_server── ssh_host_key
 domain ◄──id_domain── domain_reminder
+admin ◄──id_admin── email_change
 ```
 
 ## Tables
@@ -56,6 +57,7 @@ domain ◄──id_domain── domain_reminder
 | Table | Key columns | Rules |
 |---|---|---|
 | `admin` | `id smallint` PK `CHECK (id = 1)`, `email citext` unique, `password_hash`, `password_changed_at` | one row ever (ADR-008); bcrypt, 14 rounds |
+| `email_change` | `id_admin smallint` PK and FK to `admin` (cascade), `token_digest` (SHA-256, hex), `old_email`, `new_email citext`, `password_changed_at`, `admin_updated_at`, `expires_at` | the pending email change, one row at most: a new request replaces it; deleted once the change is complete (ADR-075) |
 | `secret` | `purpose` (among them `service_credential.secret` and `ssh_identity.private_key`, `.passphrase`, `.pin`), `ciphertext`, `iv`, `auth_tag`, `wrapped_dek`, `key_version`, `rotated_at`, `value_changed_at` | AAD = `id` + `purpose`; never selected by list queries (ADR-007). `value_changed_at` is when the plaintext last changed (set by the resource service on create and change, never by a re-wrap, which moves `updated_at` and `rotated_at`); the "secrets older than 12 months" figure reads it (db-setup 0.2.0) |
 | `audit_event` | `id bigint` identity, `occurred_at`, `action`, `entity_type`, `entity_id`, `ip inet`, `user_agent`, `detail jsonb` | append-only for the app role; `detail` never holds a secret |
 | `registrar` | `name` unique, `website_url`, `icon_mime`, `icon_bytes bytea` | icon ≤ 128 KB, PNG, JPEG or WebP (no SVG: script risk) |
@@ -138,7 +140,6 @@ or Lua script touches together share a hash tag: `<REDIS_KEY>{<group>}:<rest>`. 
 |---|---|---|
 | sessions (access, refresh, session index) | as in the blueprint, keys are token digests; shapes fixed in Phase 3 | access 30–90 min, refresh up to the session cap |
 | `<REDIS_KEY>setup-token` | SHA-256 of the first-run setup token | 7 days (owner, 2026-11-27); a restart prints a new one |
-| `<REDIS_KEY>email-change:<sha256>` | JSON: the new address, and the address and password time the change was requested against (ADR-031) | 24 h |
 | `<REDIS_KEY>rl:<bucket>:<sha256 of the identity>` | rate-limit counter per IP, per email, per operation (`RATE_LIMITS` in `qpanel-common`; `email-confirm` and `password-change` are local to their service, marked `TODO(common)`, until 0.3.0) | the window |
 | `<REDIS_KEY>keygrip` | hash `version`, `wrapped` (the Keygrip keys under `KEYGRIP_KEK`, blueprint ADR-034), `fp`, `issued` (highest key number) | none: the one key without a TTL |
 | `<REDIS_KEY>keygrip-claim:<version>` | the claim of one change of the set (ADR-065) | 60 s |

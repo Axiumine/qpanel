@@ -67,8 +67,9 @@
 - Keygrip key rotation, retirement and undo take effect without a restart (ADR-065): each service that reads the keys polls the set,
   keeps the last good keys when a read fails, and signs with a new key only 60 seconds after it was made. A new `KEYGRIP_KEK` needs
   restarts. Until then a retired key still verifies for up to one poll (10 seconds).
-- Email change: current password, then a link to the new address (token stored as SHA-256, 24 h), then
-  every session ends. A pending link stops applying when the password or the address changed after the request (ADR-031).
+- Email change: current password, then a link to the new address then every session ends. The
+  pending change is one row of PostgreSQL that holds the SHA-256 of the token, for 24 h. A new request replaces it, so only the
+  newest link works. A link stops applying when the password or the address changed after the request (ADR-031, ADR-075).
 - Password change ends every other session, and a login that was running with the old password.
 - Logout ends the whole login, also when the browser's refresh cookie was already rotated.
 - Open tabs share one refresh: the access token passes between the tabs of the origin over a `BroadcastChannel` and
@@ -144,7 +145,6 @@ What the design knowingly leaves, so that nobody reads a protection into it that
 | Risk | Why it stays |
 |---|---|
 | The Redis `AUTH` password and the client data cross the LAN in clear (ADR-016) | The owner refused TLS to the datastores (2026-12-14). A Redis writer can delete keys (an outage) but cannot write a session: they are sealed (ADR-053) |
-| A pending email change is a Redis record that is not signed | A writer could change the admin's address and lock the admin out of the login (the password is still needed to get in); the CLI of Phase 21 recovers. Sealing it is a small second change |
 | A copied password stays on the clipboard until something replaces it | The SPA cannot empty a clipboard it does not own; clipboard history tools can read it (ADR-035) |
 | A browser's password manager may offer to save what the admin types, or a revealed value | The SPA marks its fields so that managers ignore them and draws a stored value as dots without a password input, but a manager that ignores the hints can still store it |
 | A CI job reaches the LAN and the runner host's services: a fork's once approved, Dependabot's with no approval (ADR-073), and whatever a dependency runs (ADR-061) | The owner removed the runner's network guard (2026-12-21): it cost repeated failures, and the LAN already runs code against the production database. Approval of fork pull requests, Dependabot's 7-day wait and the logins of the services are what is left |
