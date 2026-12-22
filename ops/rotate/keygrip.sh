@@ -15,7 +15,8 @@
 # new version. A change is refused while a service is down or behind. Only a new KEK, which comes from the environment,
 # needs restarts: the verifiers first, the signer of new logins last.
 #
-# Exit codes: 0 done · 1 usage · 2 refused · 5 a service is not healthy or not on the new set · 7 the command failed · 9 busy
+# Exit codes: 0 done · 1 usage · 2 refused · 5 a service is not healthy, or the change is written and not proven on every
+# service · 7 the command failed · 9 busy
 set -uo pipefail
 
 PROG=keygrip
@@ -73,17 +74,23 @@ behind() {
 	done
 }
 
-# Waits until every service that reads the set is on the version stored now.
+# wait_reloaded <what to say first>: waits until every service that reads the set is on the version stored now. A status
+# that fails is asked again: it says nothing about the set, which may have been written just before.
 wait_reloaded() {
-	local attempt output late=''
+	local attempt output='' late='' told=''
 	for ((attempt = 1; attempt <= QPANEL_RELOAD_ATTEMPTS; attempt++)); do
-		output=$(keygrip_tool status) || die "$EX_TOOL" 'keygrip status failed: nothing shows which set the services hold'
-		late=$(behind "$output") || die "$EX_TOOL" 'the output of keygrip status is not the expected one'
-		[ -n "$late" ] || return 0
+		if output=$(keygrip_tool status) && late=$(behind "$output"); then
+			told=1
+			[ -n "$late" ] || return 0
+		else
+			told=''
+		fi
 		[ "$attempt" -eq "$QPANEL_RELOAD_ATTEMPTS" ] || sleep "$QPANEL_RELOAD_DELAY"
 	done
 	printf '%s\n' "$output"
-	die "$EX_UNHEALTHY" "not on the new key set: ${late% }. Run keygrip.sh $ENV_NAME restart, then keygrip.sh $ENV_NAME status"
+	[ -n "$told" ] \
+		|| die "$EX_UNHEALTHY" "$1 keygrip status could not be read, so nothing shows which set the services hold: run keygrip.sh $ENV_NAME status"
+	die "$EX_UNHEALTHY" "$1 Not on the new key set: ${late% }. Run keygrip.sh $ENV_NAME restart, then keygrip.sh $ENV_NAME status"
 }
 
 # A change of the set: not while a service is down, and not while one is still behind the last change.
@@ -100,7 +107,7 @@ change_keys() {
 		|| die "$EX_REFUSED" "not on the current key set: ${late% }. Run keygrip.sh $ENV_NAME restart before changing it"
 	keygrip_tool "$@" || die "$EX_TOOL" "keygrip $1 failed (its message is above). If it was refused, nothing changed. \
 Look at keygrip.sh $ENV_NAME status before trying again"
-	wait_reloaded
+	wait_reloaded 'THE CHANGE IS WRITTEN, do not repeat it.'
 }
 
 case "$STEP" in
@@ -134,10 +141,14 @@ keygrip.sh $ENV_NAME restart, then keygrip.sh $ENV_NAME status, and remove $new_
 does not start."
 	;;
 restart)
+	# A service that restarts with a KEYGRIP_KEK that does not open the set stays down: prove that it does, first.
+	keygrip_tool status > /dev/null \
+		|| die "$EX_REFUSED" 'keygrip status failed (its message is above), so a service might not start: nothing was restarted. \
+Check KEYGRIP_KEK and Redis'
 	for service in "${ORDER[@]}"; do
 		restart_service "$service" || die "$EX_UNHEALTHY" "fix $service and run keygrip.sh $ENV_NAME restart again; do not change the keys before that"
 	done
-	wait_reloaded
+	wait_reloaded 'Every service was restarted.'
 	say 'every service that signs or verifies the cookie was restarted, is healthy and holds the current set.'
 	;;
 esac

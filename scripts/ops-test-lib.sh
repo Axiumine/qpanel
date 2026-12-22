@@ -422,6 +422,15 @@ write_shims() {
 			;;
 		'keygrip status')
 			ordered fail-tool 'keygrip status' && { echo 'KeygripError' >&2; exit 1; }
+			# After a change: `lost-status` fails every status, `flaky-status` the first one only.
+			if [ -e "$FIX/ctl/keygrip-changed" ]; then
+				[ -e "$FIX/ctl/lost-status" ] && { echo 'KeygripError' >&2; exit 1; }
+				if [ -e "$FIX/ctl/flaky-status" ]; then
+					rm "$FIX/ctl/flaky-status"
+					echo 'KeygripError' >&2
+					exit 1
+				fi
+			fi
 			version=$(cat "$FIX/ctl/keygrip-version" 2> /dev/null || echo 1)
 			echo 'Target: Redis namespace qpanel_prod:'
 			echo "Key set: version $version, fingerprint 0123456789ab, 2 key(s)."
