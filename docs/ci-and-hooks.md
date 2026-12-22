@@ -90,9 +90,9 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
 - **OpenSSF Best Practices** (`bestpractices.dev`): the project is registered on the root repository, and
   `.bestpractices.json` there proposes its answers. Change an answer in that file when the fact behind it changes.
 - **Dependabot is on** (owner, 2026-11-27). It covers GitHub Actions and the public npm packages, the
-  owner approves its pull requests, and every consumer ignores `@axiumine/qpanel-common` (its range moves by hand). Its own update
+  owner merges its pull requests, and every consumer ignores `@axiumine/qpanel-common` (its range moves by hand). Its own update
   jobs run on GitHub's runners (every repository's Dependabot runner setting read `standard` on 2026-12-21); the `gates` run of its
-  pull request runs on the self-hosted ones, after the approval below.
+  pull request runs on the self-hosted ones, with no approval (owner, 2026-12-22, ADR-073).
 
   To merge one of its pull requests (only when the owner asks, ADR-058): look at its branch as below, wait for its `gates` check, then
   `gh pr merge --rebase`. If `main` has moved, comment `@dependabot rebase` first.
@@ -104,10 +104,10 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
 
       docker run --rm -v "$PWD:/w" -w /w node:26.13.1 sh -c 'npm i -g corepack && corepack yarn install --immutable --mode=skip-build'
       docker run --rm -v "$PWD:/w" -w /w --network none node:26.13.1 npm run test:unit
-- **A pull request from outside waits for an Axiumine developer** (owner, 2026-12-14, ADR-051, narrowed by ADR-058): for a pull request
-  from a fork and for Dependabot's, `gates.yml` starts with the job `approval`, which sits in the environment `pr-approval`, and `gates`
+- **A pull request from a fork waits for an Axiumine developer** (owner, 2026-12-14, ADR-051, narrowed by ADR-058 and ADR-073): for
+  it, `gates.yml` starts with the job `approval`, which sits in the environment `pr-approval`, and `gates`
   needs it, so no job reaches a runner before a reviewer of that environment approves. A pull request from a branch of the repository
-  itself is by someone with write access and skips it, as do a push to `main` and a tag. The reviewers are a setting of the repository,
+  itself, Dependabot's included, skips it, as do a push to `main` and a tag. The reviewers are a setting of the repository,
   made by the owner (`gh api -X PUT repos/Axiumine/<repo>/environments/pr-approval` with the reviewers' ids). A new push to a pull request cancels the older run of the same pull request (`concurrency`); a push to `main` never
   cancels another.
 - **Fork pull requests** (owner, 2026-11-27): the org requires approval for all external contributors,

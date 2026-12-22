@@ -56,14 +56,14 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [048](./ADR-048-qpanel-db-setup-is-a-public-package.md) | `qpanel-db-setup` is the public package `@axiumine/qpanel-db-setup` | — | accepted |
 | [049](./ADR-049-login-limits-count-failures-per-email-and-network.md) | Login limits count failures, per email and network, with a slow ceiling per email | — | accepted |
 | [050](./ADR-050-sessions-are-sealed-with-a-key-that-is-not-in-redis.md) | Sessions are sealed with a key that is not in Redis | superseded by 053 | superseded |
-| [051](./ADR-051-public-repositories-run-only-on-hardened-runners.md) | Jobs of the public repositories run only on hardened runners | amends ADR-014 | accepted; named LAN endpoints: amended by 054; the network guard: superseded by 061 |
+| [051](./ADR-051-public-repositories-run-only-on-hardened-runners.md) | Jobs of the public repositories run only on hardened runners | amends ADR-014 | accepted; named LAN endpoints: amended by 054; the network guard: superseded by 061; Dependabot's approval: by 073 |
 | [053](./ADR-053-sessions-are-signed-and-readers-hold-the-public-key.md) | Sessions are signed, and the services that only read hold the public key | supersedes 050 | accepted |
 | [052](./ADR-052-the-release-tarball-is-built-on-a-github-hosted-vm.md) | The release tarball is built on a GitHub-hosted VM | amends ADR-027 | accepted |
 | [054](./ADR-054-the-hardened-runner-opens-named-lan-endpoints.md) | The hardened runner opens named LAN endpoints, one address and one port each | amends ADR-051 | superseded by 061 |
 | [055](./ADR-055-the-qodana-token-comes-from-infisical-alone-read-with-the-sdk.md) | The Qodana token comes from Infisical alone, read with the official SDK | supersedes ADR-041 in part | accepted |
 | [056](./ADR-056-no-dedicated-runner-group.md) | No dedicated runner group: public repositories' jobs run on the Default group | supersedes ADR-051 in part | accepted |
 | [057](./ADR-057-qodana-runs-once-per-release-in-ci-and-never-on-the-workstation.md) | Qodana runs once per release, in CI, and never on the workstation | supersedes ADR-055 and ADR-041; amends ADR-011 | accepted |
-| [058](./ADR-058-main-changes-only-through-a-merged-pull-request.md) | `main` changes only through a merged pull request | supersedes ADR-017; amends ADR-051 | accepted |
+| [058](./ADR-058-main-changes-only-through-a-merged-pull-request.md) | `main` changes only through a merged pull request | supersedes ADR-017; amends ADR-051 | accepted; Dependabot's approval: superseded by 073 |
 | [059](./ADR-059-the-services-stay-on-sentry-node-10.md) | The services stay on `@sentry/node` 10 | — | accepted |
 | [060](./ADR-060-cheap-ci-jobs-run-on-the-app1-org-runner.md) | The CodeQL and approval jobs run on the `app1` org runner, a fork's pull request on a GitHub-hosted one | amends ADR-014 and ADR-051 | accepted |
 | [061](./ADR-061-the-runner-has-no-network-guard.md) | The hardened runner has no network guard | supersedes ADR-054, and ADR-051 in part | accepted |
@@ -74,3 +74,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [066](./ADR-066-one-system-user-per-service.md) | One system user per service | amends ADR-025 | accepted |
 | [067](./ADR-067-the-web-app-mutates-in-parts-in-ci.md) | The web app mutates its source in parts in CI | — | accepted |
 | [068](./ADR-068-heavy-checks-run-at-a-release-tag.md) | Heavy checks run at a release tag; the git hooks stay light | supersedes ADR-011 in part | accepted |
+| [073](./ADR-073-dependabot-pull-requests-run-without-approval.md) | Dependabot's pull requests run without approval | supersedes ADR-051 and ADR-058 in part | accepted |

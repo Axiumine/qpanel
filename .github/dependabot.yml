@@ -4,8 +4,8 @@
 # move. Every package's own dependencies are updated in its own repository.
 #
 # ⚠️ READ THIS BEFORE MERGING ANY DEPENDABOT PULL REQUEST — GREEN IS NOT ENOUGH.
-# Its pull requests wait for the owner and are not chased (ADR-058). .github/workflows/gates.yml runs the cross-repo
-# self-tests and the edge suite on one, after an approval (ADR-051).
+# Its pull requests merge only when the owner asks and are not chased (ADR-058). .github/workflows/gates.yml runs the
+# cross-repo self-tests and the edge suite on one, with no approval (ADR-073).
 #
 # ⚠️ Dependabot's own update jobs run on GitHub's runners. The `uses:` it proposes to move are pinned by commit SHA,
 # and a bump is only as good as the SHA it carries: read the diff.
