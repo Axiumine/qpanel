@@ -22,14 +22,15 @@ optional address, user name and notes, and a secret that is always there. The se
 `service_credential.secret`, written only by the vault module, in the same transaction as the row, and returned by `revealSecret` alone. A
 deleted service, subdomain or domain takes its credentials and their secrets.
 
-The address is at most 2048 characters, `http`, `https`, `ftp`, `ftps` or `sftp`, with no user name or password in it: it is shown as a link
-and read in clear. The service refuses anything else and a constraint of the database refuses it again.
+The address is at most 2048 characters, `http`, `https`, `ftp`, `ftps` or `sftp`, with no user name or password in it: it is stored and
+read in clear (the web app shows it as text to copy). The service refuses anything else; a constraint of the database refuses another
+scheme or a user name in it again, but does not limit the length.
 
 ## Consequences
 
 - **Easier:** the way into a service is on the service, and no password needs a note.
-- **Harder:** qPanel holds more that is worth stealing; the reveal limit and the audit row are what stand between an admin session and all of
-  it.
+- **Harder:** qPanel holds more that is worth stealing; what stands between an admin session and all of it is that a reveal asks for a
+  password typed in the last 10 minutes, is rate-limited and writes an audit row.
 - **Revisit when:** one credential serves many services.
 
 ## Compliance
