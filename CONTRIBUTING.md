@@ -40,6 +40,7 @@ By contributing you agree that your contribution is licensed AGPL-3.0-or-later, 
 
 ## Setting up
 
-Follow [Getting started](./README.md#getting-started). `./scripts/bootstrap.sh` arms the git hooks, which run the same gates
-as CI; [`docs/ci-and-hooks.md`](./docs/ci-and-hooks.md) describes them. Some gates need a PostgreSQL server and a Redis
+Follow [Getting started](./README.md#getting-started). `./scripts/bootstrap.sh` arms the git hooks: the secret guard and lint before a commit, then
+semgrep, trivy, lint and types before a push. Tests and coverage run on the pull request;
+[`docs/ci-and-hooks.md`](./docs/ci-and-hooks.md) describes every gate. Some gates need a PostgreSQL server and a Redis
 cluster of your own: say in the pull request which ones you could not run.

@@ -53,4 +53,4 @@ success and leaves the rotated session alive.
 
 ## Notes
 
-- 2026-12-22: [ADR-072](./ADR-072-a-password-change-leaves-no-session-of-the-old-password.md) closes what this record left open.
+- 2026-12-22: [ADR-072](./ADR-072-a-password-change-leaves-no-session-of-the-old-password.md) closes, for password changes, what this record left open.

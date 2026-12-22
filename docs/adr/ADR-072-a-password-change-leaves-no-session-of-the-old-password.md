@@ -2,7 +2,7 @@
 
 **Status:** accepted · **Date:** 2026-12-22 · **Deciders:** owner (every open todo, wave 2 of the delivery); Claude for the details, under the standing instruction to decide defaults · **Plan:** — · **Supersedes:** — · **Superseded by:** —
 
-Closes what ADR-031 left open.
+Closes, for password changes, what ADR-031 left open.
 
 ## Context
 
@@ -28,7 +28,8 @@ The second option, in the resource service only.
 
 ## Consequences
 
-- **Easier:** both windows of ADR-031 are closed without touching the other services.
+- **Easier:** both windows are closed for a password change without touching the other services. A pending email-change link is still not
+  cancelled by sign out everywhere: asking for one needs the password, and changing the password cancels it (ADR-031).
 - **Harder:** logins, refreshes and `setupStatus` wait while a password change is in its revocation (milliseconds; bounded by the statement
   timeout of 15 seconds). The `COMMIT` itself is the window that remains.
 - **Revisit when:** there is more than one admin, or the wait is noticed.

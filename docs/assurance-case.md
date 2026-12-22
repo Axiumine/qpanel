@@ -21,8 +21,8 @@ qPanel assumes a private network (ADR-020), one admin, and hosts whose root user
 | Somebody who reads or writes Redis | a forged session | session hashes signed with a key Redis never holds; Keygrip keys wrapped under a key Redis never holds |
 | Somebody who obtains a database dump or a backup | the secrets | envelope encryption with a master key that is in no dump; dumps encrypted to a key that host does not hold |
 | A script injected into the web app | the secrets | a strict Content Security Policy, no third-party script, plaintext only in component state for 30 seconds |
-| One compromised service | the master key, or another service | one system user per service (ADR-066), a sandboxed unit, only the resource service may read the key folder |
-| A hostile pull request or dependency | the CI runners, a release | approval before a fork's workflow runs, only listed actions pinned by SHA, the release built on a GitHub-hosted machine (ADR-052), no npm token anywhere |
+| One compromised service | control of another service; the master key, from any service but the resource one | one system user per service (ADR-066), a sandboxed unit, only the resource service may read the key folder. A compromised resource service holds the key, and the public and refresh services hold `SESSION_SIGNING_KEY` ([accepted risks](./security.md#accepted-risks)) |
+| A hostile pull request or dependency | the CI runners, a release | approval before a fork's workflow runs, only listed actions pinned by SHA, the packages built on a GitHub-hosted machine (ADR-052), no npm token anywhere |
 
 ## Trust boundaries
 
@@ -53,13 +53,15 @@ qPanel assumes a private network (ADR-020), one admin, and hosts whose root user
 | Broken authentication | opaque signed sessions with a life limit, one-time refresh rotation, rate limits, audit of failed logins |
 | Sensitive data exposure | AES-256-GCM per value with the row and purpose as authenticated data; no plaintext in logs, errors or lists |
 | Vulnerable components | Dependabot, `trivy` as a gate, semgrep, CodeQL |
-| Secrets in the repository | a secret guard in `pre-commit` and CI; a scan of the whole history, run by hand (`scripts/history-scan.sh`) |
+| Secrets in the repository | a secret guard in `pre-commit`; semgrep's secret rules in CI; a scan of the whole history, run by hand (`scripts/history-scan.sh`) |
 
 ## Evidence
 
-On every pull request: lint, type checks, tests at 100% coverage, property tests of the code that takes outside input, semgrep, trivy,
-CodeQL, and self-tests of the operations scripts and the edge. On a release tag: mutation testing at a score of 100 and Qodana
-([`ci-and-hooks.md`](./ci-and-hooks.md)).
+On every pull request of a package repository: lint, type checks, tests at 100% coverage, property tests of the code that takes outside
+input, semgrep, trivy and CodeQL. On every pull request of the root repository: self-tests of the operations scripts and the edge, and
+CodeQL. On a version tag of a package repository: mutation testing at a score of 100 and Qodana ([`ci-and-hooks.md`](./ci-and-hooks.md)).
+⚠️ Only the two libraries are released by such a tag today: the four services and the web app have none, and a deploy of the root tag runs
+neither.
 
 ## Limits
 
