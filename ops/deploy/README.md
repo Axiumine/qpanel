@@ -216,7 +216,8 @@ with `MASTER_KEY_BACKUP_DIR=/var/backups/qpanel-keyring`, `MASTER_KEY_AGE_RECIPI
 
 Install the edge and its certificate as [`nginx/README.md`](../../nginx/README.md) says. `/srv/qpanel-admin/dist` is made
 by the deploy: do not create it. ⚠️ The three authenticated services listen on every interface: a **host firewall** must
-close 4141 to 4144 to the network.
+close 4141 to 4144 to the network. A firewall that also filters **outbound** traffic has to let TCP and UDP through from the host to
+the knock ports of the SSH servers, or sending a knock from the panel does nothing (ADR-071). The units need no change for it.
 
 ### 9. The release, the keys, the start
 
