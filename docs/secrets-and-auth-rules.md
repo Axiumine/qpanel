@@ -22,7 +22,8 @@ Every stored password, API key or connection secret lives in the `secret` table 
 
 - Opaque tokens in Redis, not JWT. Access token in memory only, sent as `Authorization: Bearer access:<uuid>`,
   TTL 30–90 min. Refresh token in a signed httpOnly `SameSite=Strict` cookie (Keygrip, keys wrapped by
-  `KEYGRIP_KEK`), one-shot rotation with a 10 s grace window; session cap 1 day, 30 with "remember me".
+  `KEYGRIP_KEK`), one-shot rotation with a 10 s grace window; session cap 1 day, 30 with "remember me", and the cookie's `Max-Age` is what is left
+  of that cap, set by our services over the fixed 90 days of `koa-utils`.
 - A running service takes a change of the cookie keys in by itself (ADR-065): read them through the watched ring, never once at
   start. A new `KEYGRIP_KEK` needs restarts.
 - No CSRF tokens: SameSite=Strict + Apollo `csrfPrevention` + POST-only GraphQL.
