@@ -31,5 +31,5 @@ Every stored password, API key or connection secret lives in the `secret` table 
   requires the one-time setup token the server prints at boot, so whoever reaches the URL first cannot
   claim the instance.
 - Email change: current password → mail via SocketLabs (`@axiumine/koa-utils`) to the new address and a
-  notice to the old one → token stored as SHA-256 in Redis, 24 h TTL → confirm → all sessions end.
+  notice to the old one → token stored as SHA-256 in PostgreSQL (`email_change`), 24 h, one pending change at most → confirm → all sessions end.
 

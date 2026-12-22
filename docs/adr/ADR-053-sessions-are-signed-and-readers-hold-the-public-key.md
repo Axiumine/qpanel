@@ -45,3 +45,4 @@ What it does **not** cover, as in ADR-050: deleting (an outage), the other recor
 ## Notes
 
 - 2026-12-14: ADR-050 was written and pushed with the HMAC design and superseded the same day, before any release.
+- 2026-12-22: a pending email change is no longer in the keyspace (ADR-075).
