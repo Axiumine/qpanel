@@ -3,9 +3,12 @@
 What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md`; read it before you touch a hook, `gates.yml`, a runner setting, Dependabot or a documentation-only change. Why: ADR-011, ADR-014, ADR-029, ADR-032, ADR-058, ADR-060, ADR-061, ADR-068.
 
 - **`main` changes only through a merged pull request** (ADR-058), in all eight repositories: branch `<type>/<slug>` in a worktree, push
-  (the pre-push hook runs its light gates), `gh pr create`, wait for the `gates` check, `gh pr merge --rebase --delete-branch`, then
-  `git pull --ff-only` in the main checkout. The ruleset refuses a direct push. It asks for no approval and names no required check, so
-  waiting for `gates` is the author's job.
+  (the pre-push hook runs its light gates), `gh pr create`, wait for the required checks, `gh pr merge --rebase --delete-branch`, then
+  `git pull --ff-only` in the main checkout. The ruleset refuses a direct push and asks for no approval.
+- **Required checks** (2026-12-22): the ruleset `main: merge only with green CI` refuses a merge until `gates`,
+  `Analyze JavaScript and TypeScript`, `CodeQL` and `pr-agent / Review` are green on the head commit; in `qpanel-admin` also `checks`.
+  The branch does not have to be up to date with `main`. ⚠️ Each new commit starts `pr-agent` again, so fix what a reviewer found
+  before the push. When its model times out the check fails: run the job again; there is no way around it.
 - ⚠️ **CI runs only on the owner's self-hosted runners, never on GitHub-hosted ones** (owner,
   2026-11-25). Every job declares `runs-on: [self-hosted, Linux, X64]` — never `ubuntu-latest` or any
   other GitHub-hosted image.

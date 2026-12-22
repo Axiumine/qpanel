@@ -12,7 +12,7 @@ qPanel is a small project with one maintainer. This says who decides what, and h
 
 ## Tasks
 
-- Review and merge pull requests, once the `gates` check passes (ADR-058).
+- Review and merge pull requests, once the required checks pass (ADR-058).
 - Triage issues, and answer security reports within the targets of [`SECURITY.md`](../SECURITY.md).
 - Release the two libraries from a tag ([`packages-and-releases.md`](./packages-and-releases.md)) and the application from a tag of the root
   repository ([`ops/deploy/README.md`](../ops/deploy/README.md)).
