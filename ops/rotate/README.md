@@ -133,7 +133,7 @@ line is changed.
 |---|---|---|
 | a service is down or behind before the change (2) | nothing changed | repair it, or `restart` |
 | the command (7) | refused: nothing changed. A broken connection may have written | `status`, then decide |
-| a service is not on the new set (5) | the output names it | `restart`, then `status` |
+| a service is not on the new set, or `status` cannot be read after the change (5) | **the change is written**: do not repeat it | `status`; `restart` for a service it names |
 
 ## Exit codes
 
@@ -142,7 +142,7 @@ line is changed.
 | 0 | done |
 | 1 | wrong arguments or a missing tool |
 | 2 | refused before anything changed |
-| 5 | a service did not come back healthy, or does not hold the new key set |
+| 5 | a service did not come back healthy, or the new key set is written and not proven on every service |
 | 7 | a key command, or the key ring backup, failed |
 | 9 | another deploy or rotation is running |
 

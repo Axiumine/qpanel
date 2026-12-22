@@ -293,7 +293,7 @@ refute 'the keys are untouched' test -e "$FIX/log/tool.log"
 host
 order qpanel-admin-authenticated-authorization stale-holder
 keygrip rotate
-refused 'a service that does not take the change in' 5 'not on the new key set: qpanel-admin-authenticated-authorization.'
+refused 'a service that does not take the change in' 5 'Not on the new key set: qpanel-admin-authenticated-authorization.'
 check 'it was looked for more than once' test "$(count_logged tool 'keygrip status')" -gt 2
 clear_logs
 keygrip rotate
@@ -313,6 +313,24 @@ order qpanel-public-authorization silent-holder
 keygrip rotate
 refused 'no change while a service reports no version' 2 'not on the current key set: qpanel-public-authorization.'
 refute 'the keys are untouched' logged tool 'keygrip rotate'
+
+host
+: > "$FIX/ctl/flaky-status"
+keygrip rotate
+check 'one status that fails after a change is asked again' equals "$RC" 0
+check 'and the change is made once' equals "$(count_logged tool 'keygrip rotate')" 1
+
+host
+: > "$FIX/ctl/lost-status"
+keygrip rotate
+refused 'a change nothing can prove says it is written' 5 'THE CHANGE IS WRITTEN, do not repeat it'
+check 'it kept asking' test "$(count_logged tool 'keygrip status')" -gt 2
+
+host
+order 'keygrip status' fail-tool
+keygrip restart
+refused 'no restart while the KEK is not proven' 2 'nothing was restarted'
+refute 'no service was touched' logged systemctl restart
 
 for failing in status rotate; do
 	host
