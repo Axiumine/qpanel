@@ -1,6 +1,6 @@
 # ADR-015 — Every database, role and Redis user carries its environment
 
-**Status:** accepted · **Date:** 2026-11-26 · **Deciders:** owner · **Plan:** — · **Supersedes:** — · **Superseded by:** —
+**Status:** accepted · **Date:** 2026-11-26 · **Deciders:** owner · **Plan:** — · **Supersedes:** — · **Superseded by:** [ADR-074](./ADR-074-no-staging-server.md) in part (the `staging` environment)
 
 ## Context
 

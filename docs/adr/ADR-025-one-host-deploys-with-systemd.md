@@ -1,6 +1,6 @@
 # ADR-025 — One host per environment: tagged releases, systemd units, scripted deploys and key rotations
 
-**Status:** accepted · **Date:** 2026-11-28 · **Deciders:** Claude, under the owner's standing instruction to decide defaults; the owner corrects · **Plan:** — (Phase 11) · **Supersedes:** — · **Superseded by:** —
+**Status:** accepted · **Date:** 2026-11-28 · **Deciders:** Claude, under the owner's standing instruction to decide defaults; the owner corrects · **Plan:** — (Phase 11) · **Supersedes:** — · **Superseded by:** [ADR-074](./ADR-074-no-staging-server.md) in part (the `staging` host)
 
 ## Context
 

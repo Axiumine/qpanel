@@ -4,9 +4,10 @@ What the maintainer intends for qPanel until the end of 2027. It is a statement 
 
 ## Intended
 
-- First deployment to a staging and then a production host (ADR-025). Nothing has run on a server yet.
+- First deployment straight to the production server, with no staging server (ADR-025, ADR-074). Nothing has run on a server yet.
 - Keep every dependency, Node and the database clients current, without lowering a gate.
-- Fix security findings within the targets of [`SECURITY.md`](../SECURITY.md).
+- Fix every security problem as soon as it is known, before any other work. The times in [`SECURITY.md`](../SECURITY.md) are
+  the latest, not the aim.
 - Keep backups proven: the restore drill each quarter, once deployed.
 - Improve the back office from its use: clients, domains, services, servers, databases and their credentials.
 

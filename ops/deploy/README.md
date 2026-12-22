@@ -15,7 +15,7 @@ The four services and the SPA on **one Linux host of the LAN** (ADR-020), withou
 | `systemd/qpanel-domain-reminders@.service`, `.timer` | once a day, mails the admin the domains about to expire ([below](#domain-expiry-reminders)) |
 | `lib.sh` | shared by these and by [`../rotate/`](../rotate/README.md) |
 
-`<env>` is `staging` or `prod`. One host runs one environment: ports, folders and the SPA's root are not per environment.
+`<env>` is `prod`; the scripts also accept `staging`, which has no server (ADR-074). One host runs one environment: ports, folders and the SPA's root are not per environment.
 
 ## The host
 
@@ -181,7 +181,7 @@ A host may keep `REDIS_PASSWORD`, `KEYGRIP_KEK`, `DATABASE_URL`, `DATABASE_MIGRA
 Infisical instead. The files keep every other line of the table: preflight asks for them as before, and a secret they
 still set wins over Infisical's and is checked as before.
 
-In Infisical: a project, an environment with the slug `staging` or `prod`, the folder `/shared`, and one folder per
+In Infisical: a project, an environment with the slug `prod`, the folder `/shared`, and one folder per
 service for what only it reads (`/qpanel-admin-authenticated-resource`: the mail key). A machine identity with Universal
 Auth that may read that project's secrets. The migrator's URL goes in the folder `/` of **a second project** with an
 identity of its own: the services' identity must not be able to read it.
@@ -405,6 +405,8 @@ their start commands and ports.
   to it (`kill -0 <pid>`) and a listing of `/etc/qpanel/keys/<env>`.
 - The reminder unit and its timer have never run on a host.
 - `systemd-run` with an `EnvironmentFile=` for the migrations and the key commands, `corepack` as the deploy user, the
-  credential helper under `runuser`, and `qpanel-db-setup` against a staging or production datastore.
+  credential helper under `runuser`, and `qpanel-db-setup` against a production datastore.
 
-Do the first install as `staging`, on a host of its own, before `prod`.
+There is no staging server (ADR-074), so the first install on the production host is the rehearsal. With made-up data only, run a
+deploy, a rollback, both key rotations, a backup and a restore drill once each. Put real credentials in only after all of them
+worked.
