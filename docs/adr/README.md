@@ -74,4 +74,8 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [066](./ADR-066-one-system-user-per-service.md) | One system user per service | amends ADR-025 | accepted |
 | [067](./ADR-067-the-web-app-mutates-in-parts-in-ci.md) | The web app mutates its source in parts in CI | — | accepted |
 | [068](./ADR-068-heavy-checks-run-at-a-release-tag.md) | Heavy checks run at a release tag; the git hooks stay light | supersedes ADR-011 in part | accepted |
+| [069](./ADR-069-a-service-says-where-it-runs-and-what-it-runs.md) | A service says where it is reached, which version it runs and where its source is | — | accepted |
+| [070](./ADR-070-a-connection-string-may-choose-its-nodes-by-role.md) | A connection string may choose its nodes by role | amends ADR-034 | accepted |
+| [071](./ADR-071-the-resource-service-can-send-the-port-knock.md) | The resource service can send a server's port knock | amends ADR-039 | accepted |
+| [072](./ADR-072-a-password-change-leaves-no-session-of-the-old-password.md) | A password change leaves no session of the old password | — | accepted |
 | [073](./ADR-073-dependabot-pull-requests-run-without-approval.md) | Dependabot's pull requests run without approval | supersedes ADR-051 and ADR-058 in part | accepted |
