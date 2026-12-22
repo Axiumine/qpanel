@@ -21,7 +21,7 @@ commit per sub-repo and nothing more. Layout, stack and rules are copied from th
 
 A new domain query or mutation goes in `qpanel-admin-authenticated-resource`. Remotes are public GitHub repos of `Axiumine` (ADR-044): never commit a LAN host name or address, use a placeholder.
 
-Stack: Node 26.13.1 (`.nvmrc`), Yarn 4.18.1 (`node-modules` linker), ESM `.mts`; Koa 3, Apollo Server 5, graphql 16,
+Stack: Node 26.13.1 (`.nvmrc`), Yarn 4.18.1 (`node-modules` linker), ESM `.mts`; Koa 3, Apollo Server 6, graphql 17,
 `@axiumine/koa-utils` ^12; PostgreSQL via `pg` + Kysely, Redis cluster; React 19, Vite 8, TypeScript 6, TanStack, urql, Tailwind 4;
 Vitest 5, Stryker 10, ESLint 10 + Prettier.
 
