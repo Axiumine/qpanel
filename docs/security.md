@@ -45,7 +45,7 @@
 - A shared SSH identity (ADR-062) is one private key that opens every user linked to it: revealing or losing it reaches further
   than a user's own key. A host key is public and stored in clear.
 - A credential of a service (ADR-063): the secret is required, written by the vault module in the row's transaction, and removed
-  with its service. Its address is shown as a link, so the service and the database both refuse anything but `http`, `https`,
+  with its service. Its address is stored in clear, so the service and the database both refuse anything but `http`, `https`,
   `ftp`, `ftps` and `sftp`, and any user name or password in it.
 - The domain expiry reminder (ADR-064) mails domain names, dates, registrar and auto-renew to the admin, and no secret.
 - Rotation: a CLI re-wraps every data key under a new KEK and bumps `key_version`; the ciphertext is untouched.
