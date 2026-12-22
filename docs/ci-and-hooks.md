@@ -85,7 +85,7 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
   minor, 7 for a patch of the npm packages), so a release that was published and pulled within days never becomes a pull request. A security
   update is not delayed. **Look at a bot's branch without secrets before you run it**: its install scripts and its toolchain run on your
   machine under your hooks, so check it out in a folder of its own and run it in throwaway containers that mount no home: install with
-  no dependency script, then run the tests with no network at all. Only then `git fetch` it into the repository the hooks run in.
+  no dependency script, then run the tests with no network at all. Only then `git fetch` it into the repository the hooks run in. These two commands have not been run yet.
 
       docker run --rm -v "$PWD:/w" -w /w node:26.13.1 sh -c 'npm i -g corepack && corepack yarn install --immutable --mode=skip-build'
       docker run --rm -v "$PWD:/w" -w /w --network none node:26.13.1 npm run test:unit
