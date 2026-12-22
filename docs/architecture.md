@@ -38,7 +38,7 @@ registry) is still allowed.
 ## Running it (ADR-025)
 
 `staging` and `prod` each run on one LAN host, without Docker: a systemd unit per service (each with a system user of its
-own, sandboxed: ADR-066), a daily timer for the domain expiry reminder, nginx in front, env files under `/etc/qpanel/<env>/`. A release is a tag of this repo, built beside the running one by
+own, sandboxed: ADR-066), a daily timer for the domain expiry reminder (ADR-064), nginx in front, env files under `/etc/qpanel/<env>/`. A release is a tag of this repo, built beside the running one by
 the user `qpanel-deploy` and switched by a link; root runs [`ops/deploy/`](../ops/deploy/README.md) and
 [`ops/rotate/`](../ops/rotate/README.md) from a checkout of its own. Neither has run on a real host yet.
 

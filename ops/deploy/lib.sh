@@ -51,7 +51,7 @@ SERVICES=(
 	qpanel-authenticated-logout
 )
 
-# The daily domain expiry reminder: a oneshot unit and its timer, running the resource service's code.
+# The daily domain expiry reminder (ADR-064): a oneshot unit and its timer, running the resource service's code.
 REMINDERS=qpanel-domain-reminders
 
 # The unit files a host installs from ops/deploy/systemd.

@@ -1,4 +1,4 @@
-# qpanel-domain-reminders@<env>.service — one run of the domain expiry reminder; <env> is staging or prod.
+# qpanel-domain-reminders@<env>.service — one run of the domain expiry reminder (ADR-064); <env> is staging or prod.
 # qpanel-domain-reminders@<env>.timer starts it every day. It mails the admin the domains that expire within 30, 7 or 1
 # days and were not reported yet for that threshold, records them, and ends. It exits 1 when the mail was not accepted (the
 # next run tries again) and 2 when the run could not be done: the unit is then failed and `systemctl --failed` names it.
