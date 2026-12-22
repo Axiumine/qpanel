@@ -79,3 +79,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [071](./ADR-071-the-resource-service-can-send-the-port-knock.md) | The resource service can send a server's port knock | amends ADR-039 | accepted |
 | [072](./ADR-072-a-password-change-leaves-no-session-of-the-old-password.md) | A password change leaves no session of the old password | — | accepted |
 | [073](./ADR-073-dependabot-pull-requests-run-without-approval.md) | Dependabot's pull requests run without approval | supersedes ADR-051 and ADR-058 in part | accepted |
+| [074](./ADR-074-no-staging-server.md) | No staging server: the first deployment goes to production | supersedes ADR-015 and ADR-025 in part | accepted |

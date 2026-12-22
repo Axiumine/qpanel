@@ -12,8 +12,8 @@ The key operations are `qpanel-db-setup`'s `master-key` and `keygrip` commands
 transient systemd unit as `qpanel-resource`, the key folder's owner; systemd hands them the env file. The scripts add the order, the backups, the restarts
 and the checks. They never read or print a key or an env value.
 
-⚠️ **No rotation has run against a real environment** ([what was never run](#never-run-for-real)). Rehearse on
-`staging` first.
+⚠️ **No rotation has run against a real environment** ([what was never run](#never-run-for-real)). Rehearse
+both on the production host before it holds real credentials (ADR-074).
 
 Run them as root from `/opt/qpanel-ops`. One deploy or rotation at a time (exit 9 otherwise).
 

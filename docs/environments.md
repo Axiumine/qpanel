@@ -10,13 +10,13 @@ already deployed. There are two exceptions:
 
 Every other local tool runs as a native binary: semgrep and trivy included.
 
-- **Environments of qPanel itself** (owner, 2026-11-26): `dev` and `test` on the developer's machine (the app while it is
-  developed, the integration tests), `staging` (a release, checked before production), `prod`. Every
-  database, role and Redis user ends with its environment (`_dev`, `_test`, `_staging`, `_prod`), and no
+- **Environments of qPanel itself** (owner, 2026-11-26 and 2026-12-22): `dev` and `test` on the developer's machine (the app while it is
+  developed, the integration tests) and `prod`. There is no staging server (ADR-074). Every
+  database, role and Redis user ends with its environment (`_dev`, `_test`, `_prod`), and no
   two environments share a role, a password or a key. Each machine has its own `.env.shared`; the
-  templates carry the dev and test values and list staging's and production's per key.
+  templates carry the dev and test values and list production's per key.
 - **PostgreSQL** — the shared server (port 5432, host in the `DATABASE_*` URLs), password auth (SCRAM), **no TLS** (`sslmode=disable`, owner decision). One database
-  `qpanel_<env>` per environment (`qpanel_dev`, `qpanel_test`, `qpanel_staging`, `qpanel_prod`), each with a
+  `qpanel_<env>` per environment (`qpanel_dev`, `qpanel_test`, `qpanel_prod`), each with a
   `qpanel` schema, and three roles per environment, created by `BEs/qpanel-db-setup/sql/bootstrap.sql -v env=<env>`:
   `qpanel_<env>_migrator` owns every object and is used only by `qpanel-db-setup` (`DATABASE_MIGRATOR_URL`, and
   `_TEST` for `qpanel_test`); `qpanel_<env>_app` has data access only — no DDL — and is what the services use
@@ -25,7 +25,7 @@ Every other local tool runs as a native binary: semgrep and trivy included.
   migrator: the audit log is append-only only because the app role owns nothing. Guide:
   `BEs/qpanel-db-setup/docs/postgres.md`.
 - **Redis** — a **cluster**, shared with other projects. Each environment is one ACL user, `qpanel_dev`
-  (the developer's machine: app and tests), `qpanel_staging`, `qpanel_prod`, limited to keys and channels `<user>:*`, created
+  (the developer's machine: app and tests) and `qpanel_prod`, limited to keys and channels `<user>:*`, created
   on every node by `BEs/qpanel-db-setup/redis/bootstrap-acl.sh <env>` (ACLs are per node). Connect through
   `@axiumine/koa-utils`' Redis client, whose names are fixed: `REDIS_IS_CLUSTER=1`, three root nodes
   `REDIS_DB1..3_HOST` / `_PORT`, `REDIS_USERNAME`, `REDIS_PASSWORD`, and `REDIS_KEY` = the user plus a colon

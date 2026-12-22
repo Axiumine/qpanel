@@ -87,9 +87,9 @@ only (ADR-019).
 
 No Docker in development or production (CI test databases are the one exception): qPanel runs against
 PostgreSQL and Redis servers that are already deployed. Each environment (`dev` and
-`test` on the development PC, `staging`, `prod`) has its own PostgreSQL database and roles (`qpanel_dev`,
-`qpanel_test`, `qpanel_staging`, `qpanel_prod`), and in the Redis Cluster an ACL user limited to its own
-keys (`qpanel_dev`, which the tests share, `qpanel_staging`, `qpanel_prod`). Guides: `BEs/qpanel-db-setup/docs/postgres.md` and `redis.md`.
+`test` on the development PC, `prod`) has its own PostgreSQL database and roles (`qpanel_dev`,
+`qpanel_test`, `qpanel_prod`), and in the Redis Cluster an ACL user limited to its own
+keys (`qpanel_dev`, which the tests share, `qpanel_prod`). Guides: `BEs/qpanel-db-setup/docs/postgres.md` and `redis.md`.
 
 ### Stack
 
