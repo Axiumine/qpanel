@@ -24,7 +24,7 @@ The third option, in `qpanel-common` (`watchKeygrip`), used by the three service
 - Each polls the record every 10 seconds (`KEYGRIP_POLL_MS`) and takes a new version in. A read that fails keeps the last good keys and is
   reported, without key material.
 - A new key verifies as soon as a service reads it and signs 60 seconds after it was made (`KEYGRIP_SIGN_DELAY_MS`), so services that poll at
-  different moments never refuse each other's cookies. A key brought back by `keygrip undo` signs at once.
+  different moments never refuse each other's cookies. A key brought back by `keygrip undo` is not held back: it signs as soon as a service reads it.
 - Each records the version it holds under `keygrip-holders`, which `keygrip status` lists.
 - A change is a compare-and-set on the version: a claim key per version (`SET NX EX 60`), the record read again, one `HSET`. No `MULTI`, no
   Lua, one key per command. A command stalled for more than 60 seconds between that read and its write is the one gap, accepted.
