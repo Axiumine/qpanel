@@ -81,3 +81,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [073](./ADR-073-dependabot-pull-requests-run-without-approval.md) | Dependabot's pull requests run without approval | supersedes ADR-051 and ADR-058 in part | accepted |
 | [074](./ADR-074-no-staging-server.md) | No staging server: the first deployment goes to production | supersedes ADR-015 and ADR-025 in part | accepted |
 | [075](./ADR-075-the-pending-email-change-is-kept-in-postgresql.md) | The pending email change is kept in PostgreSQL | supersedes ADR-009 and ADR-031 in part | accepted |
+| [076](./ADR-076-a-server-has-public-private-and-floating-ip-addresses.md) | A server has public, private and floating IP addresses | — | accepted |
