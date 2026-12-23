@@ -156,13 +156,15 @@ cannot be on the list), `X-Content-Type-Options`, `Referrer-Policy: no-referrer`
 `Permissions-Policy`, `X-Robots-Tag` and:
 
 ```
-default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none';
+default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none';
 script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; manifest-src 'self'; upgrade-insecure-requests
 ```
 
 - `script-src 'self'` is all Vite's build needs: one `<script type="module" src="/assets/...">`, no inline script, no
   eval, no nonce. Never add `'unsafe-inline'` or `'unsafe-eval'` to it.
 - `img-src data:` is a registrar's icon, which is a base64 data URL.
+- `img-src https://tile.openstreetmap.org` is the tiles of the datacenter map (ADR-078). The page stays `no-referrer`; the map puts
+  `referrerpolicy="origin"` on its tiles alone, because OpenStreetMap refuses a tile asked without one.
 - `style-src 'unsafe-inline'` is the one loosening: Radix's dialogs lock the page's scroll through
   `react-remove-scroll`, which injects a `<style>` element at runtime, and "Sign out everywhere"'s confirmation is one.
 - `connect-src 'self'`: the four endpoints are same-origin on purpose (a cross-origin API would need

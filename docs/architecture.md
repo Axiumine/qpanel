@@ -33,7 +33,8 @@ exposed to the internet (ADR-020).
 
 qPanel runs on a PC or a server of the owner's LAN, in every environment, and is never exposed to the internet: no
 port forwarding, no public DNS name, no public proxy or tunnel. Outbound traffic (mail through SocketLabs, the npm
-registry) is still allowed, and the resource service sends a server's port knock to its stored SSH host when asked (ADR-071).
+registry) is still allowed, and the resource service sends a server's port knock to its stored SSH host when asked (ADR-071). The resource service also searches
+places on `nominatim.openstreetmap.org`, and the admin's browser loads the datacenter map's tiles from `tile.openstreetmap.org` (ADR-078).
 
 ## Running it (ADR-025)
 
