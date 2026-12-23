@@ -83,3 +83,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [075](./ADR-075-the-pending-email-change-is-kept-in-postgresql.md) | The pending email change is kept in PostgreSQL | supersedes ADR-009 and ADR-031 in part | accepted |
 | [076](./ADR-076-a-server-has-public-private-and-floating-ip-addresses.md) | A server has public, private and floating IP addresses | — | accepted |
 | [077](./ADR-077-hardware-price-and-iso-image-of-a-server.md) | A server says what it is made of, what it costs and which ISO image it runs | — | accepted |
+| [078](./ADR-078-a-datacenter-has-a-geo-region-shown-on-openstreetmap.md) | A datacenter has a GEO Region, shown on an OpenStreetMap map | amends ADR-023 | accepted |

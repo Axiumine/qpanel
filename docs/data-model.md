@@ -52,6 +52,7 @@ secret ◄── (ssh_login, ssh_key)                       ├──id_ssh_user
 ssh_access ◄──id_server── ssh_address                                                                server ◄──id_server── ssh_host_key
 domain ◄──id_domain── domain_reminder
 admin ◄──id_admin── email_change
+admin ◄──id_admin── datacenter_map_view
 ```
 
 ## Tables
@@ -68,7 +69,8 @@ admin ◄──id_admin── email_change
 | `domain` | `name citext` unique (A-label, lower case), `id_registrar` (restrict), `id_client` (restrict), `expires_on date`, `price_cents int ≥ 0`, `invoice_frequency` default `annual`, `payment_terms_days int` 0–365 default 30, `auto_renew`, `notes` | IDNs shown as U-labels in the UI; EUR only, `price_cents` is the amount of each invoice (ADR-019) |
 | `subdomain` | `id_domain` (cascade), `label`, `environment` nullable, `notes` | unique (`id_domain`, `label`); FQDN = label + domain; the label `@` is the domain itself, and its FQDN the domain's name (ADR-038) |
 | `service` | `id_subdomain` (cascade), `name`, `port int NULL CHECK (port BETWEEN 1 AND 65535)`, `id_server NULL` (restrict), `host text NULL`, `price_cents int NULL ≥ 0`, `invoice_frequency NULL`, `payment_terms_days int NULL` 0–365, `url`, `version`, `repository_url` (all `text NULL`), `notes` | unique (`id_subdomain`, `name`) (ADR-012); the three billing columns are all null or all set (ADR-019). `host` is `localhost` or an IP address and needs a server; unique (`id_server`, host as `inet` with `localhost` read as `127.0.0.1`, `port`) when all three are set (ADR-038). `url` is `http(s)` with no user name, `version` 1–100 characters, `repository_url` `http(s)`, `ssh` or `git@host:path` with no password; both addresses at most 2048 (ADR-069) |
-| `datacenter` | `name` unique, `provider`, `region`, `notes` | |
+| `datacenter` | `name` unique, `provider`, `region`, `geo_region`, `latitude`, `longitude`, `notes` | `region` or `geo_region`, or both (`NOT VALID`: a row from before is asked for one at its next save); `geo_region` is the name OpenStreetMap gives the place, set with both coordinates or not at all (ADR-078) |
+| `datacenter_map_view` | `id_admin smallint` PK and FK to `admin` (cascade), `latitude`, `longitude`, `zoom` 0–19 | where the datacenter map was last left, one row at most (ADR-078) |
 | `server` | `id_datacenter` (restrict), `name citext`, `notes`, `public_ipv4`, `public_ipv6`, `private_ipv4`, `private_ipv6`, `floating_ips` (all `inet[]`, empty by default), `cpu_count`, `ram_gb`, `monthly_price_cents`, `renewal_months`, `id_iso_image` (restrict), all `NULL` | `cpu_count` and `ram_gb` above 0, the price of a month in euro cents ≥ 0, `renewal_months` 1, 2, 4, 6, 12, 24, 36 or 48 (ADR-077); each address list holds 32 single hosts at most, of its family (`floating_ips`: either), none unique (ADR-076); unique (`id_datacenter`, `name`); cannot be deleted while a service runs on it (ADR-038), or while a server is reached through one of its SSH users (ADR-039) |
 | `server_disk` | `id_server` (cascade), `position`, `size_gb`, `technology disk_technology` | a server's disks in order; unique (`id_server`, `position`), `size_gb` above 0 (ADR-077) |
 | `iso_image` | `name citext` unique, `image_mime`, `image_bytes` | the ISO images of the settings; the picture is optional, PNG, JPEG or WebP of at most 128 KB; cannot be deleted while a server names it (ADR-077) |
