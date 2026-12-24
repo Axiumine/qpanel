@@ -54,7 +54,7 @@ Vitest 5, Stryker 10, ESLint 10 + Prettier.
 - **Migrations are immutable**: never edit an applied one, add a new one.
 - **CI runs only on the owner's self-hosted runners** (`runs-on: [self-hosted, Linux, X64]`); two exceptions on `ubuntu-24.04`:
   `publish` of `release.yml` (ADR-027) and `analysis` of `scorecard.yml` (ADR-046). Never give a self-hosted runner a GitHub label.
-  Off that list too: `analyze` of `codeql.yml` and `approval` of `gates.yml` run on the org runner `app1` (`[app1, codeql]`, `[app1]`),
+  Off that list too: `analyze` of `codeql.yml` runs on the org runners labelled `codeql` (ADR-081) and `approval` of `gates.yml` on the label `app1`,
   and on `ubuntu-24.04` for a pull request from a fork (ADR-060). A job that needs Docker or mutation testing stays on the list.
 - ⚠️ **Everything is English**: identifiers, columns, GraphQL fields, UI text, routes, comments, fixtures. Italian terms get an English
   name plus a comment (`pec`, `sdiCode`, `taxCode`, `vatNumber`); it is `registrar`.
