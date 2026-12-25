@@ -1,6 +1,6 @@
 # CI, hooks and gates
 
-What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md`; read it before you touch a hook, `gates.yml`, a runner setting, Dependabot or a documentation-only change. Why: ADR-011, ADR-014, ADR-029, ADR-032, ADR-058, ADR-060, ADR-061, ADR-068.
+What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md`; read it before you touch a hook, `gates.yml`, a runner setting, Dependabot or a documentation-only change. Why: ADR-011, ADR-014, ADR-029, ADR-032, ADR-058, ADR-061, ADR-068, ADR-079, ADR-080, ADR-081, ADR-082.
 
 - **`main` changes only through a merged pull request** (ADR-058), in all eight repositories: branch `<type>/<slug>` in a worktree, push
   (the pre-push hook runs its light gates), `gh pr create`, wait for the required checks, `gh pr merge --rebase --delete-branch`, then
@@ -12,6 +12,8 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
 - ⚠️ **CI runs only on the owner's self-hosted runners, never on GitHub-hosted ones** (owner,
   2026-11-25). Every job declares `runs-on: [self-hosted, Linux, X64]` — never `ubuntu-latest` or any
   other GitHub-hosted image.
+  **A Dependabot pull request** (owner, 2026-12-23, ADR-079): every job it starts runs on `runs-on: dependabot-ci`, the owner's
+  runners outside the LAN, and on no other; only `pr-agent` skips it. Its host is described in the runner project, not here.
   **Two exceptions**, both on `ubuntu-24.04`. (1) Owner, 2026-11-28, ADR-027: the job `publish` of `release.yml` in
   `qpanel-common` and `qpanel-db-setup`, because npm trusted publishing accepts no self-hosted runner. It checks out
   nothing, installs nothing and holds no secret. With it, the job `build` of the same file (ADR-052): the published tarball is built
@@ -19,13 +21,11 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
   in all eight repositories, because `api.scorecard.dev` accepts no other runner. It reads public code, has no `run:`
   step and no secret of the owner's. Any other GitHub-hosted job needs a new decision. ⚠️ Never give a self-hosted
   runner a GitHub-hosted label: it would take these jobs.
-  Since 2026-12-24 the job `analyze` of `codeql.yml` asks `[codeql]` (ADR-081); what follows about `app1` still holds for `approval`.
-  **Off the list, on the org runner `app1`** (ADR-060): the job `analyze` of `codeql.yml` (`runs-on: [app1, codeql]`) and the job
-  `approval` of `gates.yml` (`[app1]`), in all eight repositories. `app1` has the labels `app1`, `codeql` and `android-build` and
-  no `self-hosted`, `Linux` or `X64`, so no other job reaches it; it has no Docker, so `gates` (service containers, the Redis
-  cluster, mutation testing) and `qodana` stay on the list. For a pull request from a fork both jobs run on `ubuntu-24.04`
-  instead (`github.event.pull_request.head.repo.fork`), to keep a fork's code off `app1`. The expression cannot stop a pull request
-  that edits `runs-on` itself: that is stopped by the approval of fork workflows and by the organisation's runner-group settings.
+  **`analyze` of `codeql.yml`** runs on `[codeql]` (ADR-081), and **`approval` of `gates.yml`** on `[self-hosted, Linux, X64]`
+  like the other jobs (ADR-083), in all eight repositories. For a pull request from a fork both run on `ubuntu-24.04` instead
+  (`github.event.pull_request.head.repo.fork`), to keep a fork's code off the owner's runners. The expression cannot stop a
+  pull request that edits `runs-on` itself: that is stopped by the approval of fork workflows and by the organisation's
+  runner-group settings.
 - **Runners never use the LAN** (owner, 2026-11-25): no proxy, no LAN database. A rule for the workflows of qPanel only: nothing
   on a runner enforces it (ADR-061). They install straight
   from npmjs, with no token: `@axiumine/qpanel-common` and `@axiumine/qpanel-db-setup` are public (ADR-045, ADR-048). A runner host
@@ -39,7 +39,7 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
   from inside a job is `ops/runner/prove-isolation.sh`; the installer's self-test is `scripts/runner-selftest.sh`, one of the
   `scripts/*-selftest.sh` `gates.yml` runs. Until the owner has run the installer the runners are as they were.
 - ⚠️ **The runners have no network guard** (owner, 2026-12-21, ADR-061): a job, one of a public repository included once approved,
-  and one of Dependabot's, reaches the LAN and the host's own services. Running the installer again removes the guard from a host
+  reaches the LAN and the host's own services (not a Dependabot pull request's: ADR-079). Running the installer again removes the guard from a host
   that still has it, without restarting a runner.
 - **Test databases in CI are Docker service containers** (`services:` with PostgreSQL and Redis images
   pinned by digest), started per job and thrown away. Redis runs there **as a cluster** too, so a missing
@@ -47,16 +47,16 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
   `-v env=test -v migrator_password=… -v app_password=…` (throwaway values; `-v backup_password=…` too only where
   the job dumps the database, as db-setup's does). Runner hosts need Docker, Node 26.13.1, corepack, semgrep and trivy.
 - The gates were ported from the blueprint on 2026-11-27. Since 2026-12-22 the local hooks (`.githooks/` in every repo) are light and
-  CI (`.github/workflows/gates.yml`) does the heavy work (ADR-068):
+  CI (`.github/workflows/gates.yml`) does the heavy work (ADR-068, ADR-080):
 
 | When | What runs |
 |---|---|
-| `pre-commit` | secret guard, lint and format of what is staged |
-| `pre-push` | semgrep, trivy, lint, types (and `qpanel-common`'s exports contract); in the root, that every shell file parses |
-| pull request and `main` | the same, plus the tests with 100% coverage; in the root, the self-tests and the nginx suite |
+| `pre-commit` | secret guard, lint and format of the staged files |
+| `pre-push` | lint, types; in the root, that every shell file parses |
+| pull request and `main` | semgrep, trivy, lint, types, the tests with 100% coverage and `qpanel-common`'s exports contract; in the root, the self-tests and the nginx suite |
 | `v*` tag | all of that, plus mutation testing (100) and Qodana |
 
-  ⚠️ No hook runs a test: run `yarn test:cov` yourself before a push. A repository without a `v*` tag never runs mutation testing.
+  ⚠️ No hook runs a test or a scan: run `yarn test:cov` yourself before a push. A repository without a `v*` tag never runs mutation testing.
   - ⚠️ **Arm the hooks with `./scripts/bootstrap.sh`** after every clone. `core.hooksPath` is local git
     config, and an unarmed repo runs no hook at all.
   - Until a repo has a `package.json`, its hooks and `gates.yml` run only the secret guard and skip the
@@ -74,7 +74,7 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
     secret-guard rule lines and `env-file.sh` must stay byte-identical in all 8 repos, and the four
     services share one pair of hooks.
 - **Documentation-only changes skip the slow gates** (ADR-032): a root `*.md` or a `docs/**/*.md`, added or
-  edited. A package's `gates.yml` then runs semgrep, trivy and lint only, and its `pre-push` skips the type check; CI judges since the latest
+  edited. A package's `gates.yml` then runs semgrep, trivy and lint only, and its `pre-push` runs lint alone; CI judges since the latest
   successful run on `main`; any doubt runs every gate. `.githooks/docs-only.sh` stays byte-identical in all 8 repos.
 - **CodeQL and OpenSSF Scorecard** (`codeql.yml`, `scorecard.yml`) run on all eight repositories, which are public
   (ADR-044). Their jobs still carry `if: !github.event.repository.private`, since GitHub's free plan refuses code scanning on a
@@ -95,8 +95,8 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
   `.bestpractices.json` there proposes its answers. Change an answer in that file when the fact behind it changes.
 - **Dependabot is on** (owner, 2026-11-27). It covers GitHub Actions and the public npm packages, the
   owner merges its pull requests, and every consumer ignores `@axiumine/qpanel-common` (its range moves by hand). Its own update
-  jobs run on GitHub's runners (every repository's Dependabot runner setting read `standard` on 2026-12-21); the `gates` run of its
-  pull request runs on the self-hosted ones, with no approval (owner, 2026-12-22, ADR-073).
+  jobs run on GitHub's runners (every repository's Dependabot runner setting read `standard` on 2026-12-21); the jobs of its
+  pull request run on the `dependabot-ci` runners (ADR-079), with no approval (owner, 2026-12-22, ADR-073).
 
   To merge one of its pull requests (only when the owner asks, ADR-058): look at its branch as below, wait for its required checks, then
   `gh pr merge --rebase`. If `main` has moved, comment `@dependabot rebase` first.
