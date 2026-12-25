@@ -85,3 +85,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [077](./ADR-077-hardware-price-and-iso-image-of-a-server.md) | A server says what it is made of, what it costs and which ISO image it runs | — | accepted |
 | [078](./ADR-078-a-datacenter-has-a-geo-region-shown-on-openstreetmap.md) | A datacenter has a GEO Region, shown on an OpenStreetMap map | amends ADR-023 | accepted |
 | [081](./ADR-081-codeql-runs-on-the-codeql-runners.md) | CodeQL runs on the runners labelled `codeql` | amends ADR-060 | accepted |
+| [082](./ADR-082-a-database-node-runs-on-a-server.md) | A database node runs on a server and listens on a list of addresses | — | accepted |
