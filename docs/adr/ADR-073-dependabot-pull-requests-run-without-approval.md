@@ -1,6 +1,6 @@
 # ADR-073 — Dependabot's pull requests run without approval
 
-**Status:** accepted · **Date:** 2026-12-22 · **Deciders:** owner · **Plan:** — · **Supersedes:** the approval of Dependabot's pull requests in [ADR-051](./ADR-051-public-repositories-run-only-on-hardened-runners.md) (item 3) and [ADR-058](./ADR-058-main-changes-only-through-a-merged-pull-request.md) · **Superseded by:** —
+**Status:** accepted · **Date:** 2026-12-22 · **Deciders:** owner · **Plan:** — · **Supersedes:** the approval of Dependabot's pull requests in [ADR-051](./ADR-051-public-repositories-run-only-on-hardened-runners.md) (item 3) and [ADR-058](./ADR-058-main-changes-only-through-a-merged-pull-request.md) · **Superseded by:** where its jobs run, [ADR-079](./ADR-079-dependabot-jobs-run-on-ci-runners-outside-the-lan.md)
 
 ## Context
 

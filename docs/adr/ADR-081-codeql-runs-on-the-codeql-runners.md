@@ -31,3 +31,6 @@ No runner answered `[app1, codeql]` any more, so the required CodeQL check staye
 `grep runs-on .github/workflows/codeql.yml` names `codeql` and not `app1`.
 
 ## Notes
+
+2026-12-24: the other seven repositories ask `[codeql]` too. A Dependabot pull request runs `analyze` on `dependabot-ci`
+(ADR-079); the `runner1` machines carry both labels.

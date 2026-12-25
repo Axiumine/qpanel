@@ -65,7 +65,7 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [057](./ADR-057-qodana-runs-once-per-release-in-ci-and-never-on-the-workstation.md) | Qodana runs once per release, in CI, and never on the workstation | supersedes ADR-055 and ADR-041; amends ADR-011 | accepted |
 | [058](./ADR-058-main-changes-only-through-a-merged-pull-request.md) | `main` changes only through a merged pull request | supersedes ADR-017; amends ADR-051 | accepted; Dependabot's approval: superseded by 073 |
 | [059](./ADR-059-the-services-stay-on-sentry-node-10.md) | The services stay on `@sentry/node` 10 | — | accepted |
-| [060](./ADR-060-cheap-ci-jobs-run-on-the-app1-org-runner.md) | The CodeQL and approval jobs run on the `app1` org runner, a fork's pull request on a GitHub-hosted one | amends ADR-014 and ADR-051 | accepted |
+| [060](./ADR-060-cheap-ci-jobs-run-on-the-app1-org-runner.md) | The CodeQL and approval jobs run on the `app1` org runner, a fork's pull request on a GitHub-hosted one | amends ADR-014 and ADR-051 | CodeQL: superseded by 081; approval: by 082 |
 | [061](./ADR-061-the-runner-has-no-network-guard.md) | The hardened runner has no network guard | supersedes ADR-054, and ADR-051 in part | accepted |
 | [062](./ADR-062-ssh-access-grows.md) | SSH access grows: more addresses, host keys, shared identities, GSSAPI and host-based logins | amends ADR-039 and ADR-043 | accepted |
 | [063](./ADR-063-credentials-of-a-service.md) | A service keeps the credentials that reach it | — | accepted |
@@ -73,16 +73,19 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [065](./ADR-065-services-reload-the-keygrip-keys-while-running.md) | The services reload the Keygrip keys while running | amends ADR-025 | accepted |
 | [066](./ADR-066-one-system-user-per-service.md) | One system user per service | amends ADR-025 | accepted |
 | [067](./ADR-067-the-web-app-mutates-in-parts-in-ci.md) | The web app mutates its source in parts in CI | — | accepted |
-| [068](./ADR-068-heavy-checks-run-at-a-release-tag.md) | Heavy checks run at a release tag; the git hooks stay light | supersedes ADR-011 in part | accepted |
+| [068](./ADR-068-heavy-checks-run-at-a-release-tag.md) | Heavy checks run at a release tag; the git hooks stay light | supersedes ADR-011 in part | accepted; what the hooks run: superseded by 080 |
 | [069](./ADR-069-a-service-says-where-it-runs-and-what-it-runs.md) | A service says where it is reached, which version it runs and where its source is | — | accepted |
 | [070](./ADR-070-a-connection-string-may-choose-its-nodes-by-role.md) | A connection string may choose its nodes by role | amends ADR-034 | accepted |
 | [071](./ADR-071-the-resource-service-can-send-the-port-knock.md) | The resource service can send a server's port knock | amends ADR-039 | accepted |
 | [072](./ADR-072-a-password-change-leaves-no-session-of-the-old-password.md) | A password change leaves no session of the old password | — | accepted |
-| [073](./ADR-073-dependabot-pull-requests-run-without-approval.md) | Dependabot's pull requests run without approval | supersedes ADR-051 and ADR-058 in part | accepted |
+| [073](./ADR-073-dependabot-pull-requests-run-without-approval.md) | Dependabot's pull requests run without approval | supersedes ADR-051 and ADR-058 in part | accepted; where its jobs run: superseded by 079 |
 | [074](./ADR-074-no-staging-server.md) | No staging server: the first deployment goes to production | supersedes ADR-015 and ADR-025 in part | accepted |
 | [075](./ADR-075-the-pending-email-change-is-kept-in-postgresql.md) | The pending email change is kept in PostgreSQL | supersedes ADR-009 and ADR-031 in part | accepted |
 | [076](./ADR-076-a-server-has-public-private-and-floating-ip-addresses.md) | A server has public, private and floating IP addresses | — | accepted |
 | [077](./ADR-077-hardware-price-and-iso-image-of-a-server.md) | A server says what it is made of, what it costs and which ISO image it runs | — | accepted |
 | [078](./ADR-078-a-datacenter-has-a-geo-region-shown-on-openstreetmap.md) | A datacenter has a GEO Region, shown on an OpenStreetMap map | amends ADR-023 | accepted |
+| [079](./ADR-079-dependabot-jobs-run-on-ci-runners-outside-the-lan.md) | Dependabot's jobs run on CI runners outside the LAN | — | accepted |
+| [080](./ADR-080-the-git-hooks-run-only-fast-checks.md) | The git hooks run only fast checks | supersedes ADR-068 in part | accepted |
 | [081](./ADR-081-codeql-runs-on-the-codeql-runners.md) | CodeQL runs on the runners labelled `codeql` | amends ADR-060 | accepted |
 | [082](./ADR-082-a-database-node-runs-on-a-server.md) | A database node runs on a server and listens on a list of addresses | — | accepted |
+| [083](./ADR-083-the-approval-job-runs-on-the-self-hosted-runners.md) | The approval job runs on the self-hosted runners | supersedes ADR-060 in part | accepted |

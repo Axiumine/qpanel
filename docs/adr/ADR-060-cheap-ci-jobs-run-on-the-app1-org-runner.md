@@ -1,6 +1,6 @@
 # ADR-060 — The CodeQL and approval jobs run on the `app1` org runner, a fork's pull request on a GitHub-hosted one
 
-**Status:** accepted · **Date:** 2026-12-19 · **Deciders:** owner (the `app1` runner); Claude for the routing, under the standing instruction to decide defaults · **Plan:** — · **Supersedes:** — · **Superseded by:** —
+**Status:** accepted · **Date:** 2026-12-19 · **Deciders:** owner (the `app1` runner); Claude for the routing, under the standing instruction to decide defaults · **Plan:** — · **Supersedes:** — · **Superseded by:** for CodeQL [ADR-081](./ADR-081-codeql-runs-on-the-codeql-runners.md), for the approval job [ADR-082](./ADR-082-the-approval-job-runs-on-the-self-hosted-runners.md)
 
 Amends [ADR-014](./ADR-014-ci-on-self-hosted-runners-only.md) (every job declares `[self-hosted, Linux, X64]`) and [ADR-051](./ADR-051-public-repositories-run-only-on-hardened-runners.md).
 
