@@ -103,8 +103,9 @@ export const expectScreen = async (page: Page, name: string, mask: Locator[] = [
       mask: [
         page.locator('time'),
         page.getByText(/\d{2}\/\d{2}\/\d{4}/),
-        // What is left until a date, or since one, is one less tomorrow.
-        page.getByText(/(\b[\d,]+ days?( ago)?|Expires today)$/),
+        // The badge of what is left until a date, or since one: one less tomorrow. The filter's "30 days" buttons are
+        // not badges and stay in the picture.
+        page.locator('span.rounded-full').filter({ hasText: /^(Expired )?[\d,]+ days?( ago)?$|^Expires today$/ }),
         page.getByRole('meter'),
         ...mask
       ]
