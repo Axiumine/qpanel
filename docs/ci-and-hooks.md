@@ -69,7 +69,8 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
     version), then runs every migration and the integration tests on it, and proves `redis/bootstrap-acl.sh`
     against a 3-master Redis 8.10.3 cluster. Locally its integration tests use the real `qpanel_test` database
     and start from a hard reset of schema `qpanel` (mutants can leave it in any state).
-  - The root's CI runs the `scripts/*-selftest.sh` self-tests. `./scripts/hooks-drift-check.sh`
+  - The root's CI runs the `scripts/*-selftest.sh` self-tests and, on a pull request, `node --test` over `test/` with 100%
+    coverage of the root's own JavaScript under `ops/` and `scripts/` (ADR-094). `./scripts/hooks-drift-check.sh`
     checks the real tree when you run it: run it after changing any hook. `commit-msg` and the
     secret-guard rule lines and `env-file.sh` must stay byte-identical in all 8 repos, and the four
     services share one pair of hooks.

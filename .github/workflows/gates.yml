@@ -126,3 +126,14 @@ jobs:
         env:
           NGINX_TEST_ENGINE: docker
         run: ./nginx/test/run.sh
+
+      # The root's own JavaScript (ADR-094), tested with Node's runner alone: no package, so nothing to install. On a pull request
+      # only. `--test-coverage-include-all` lists a file no test loads at 0%, so a new script fails here until it has a test.
+      # Node measures lines, branches and functions; it has no statement figure.
+      - name: Gate 3 - root JavaScript tests, 100% coverage
+        if: github.event_name == 'pull_request' && steps.docs.outputs.docs_only != 'true'
+        run: >-
+          node --test --experimental-test-coverage --test-coverage-include-all
+          --test-coverage-include='{ops,scripts}/**/*.{cjs,js,mjs}'
+          --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100
+          'test/**/*.test.mjs'
