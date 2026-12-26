@@ -21,7 +21,12 @@ test('the admin logs in and out', async ({ page }) => {
   await expect(page).toHaveURL(/\/login\?redirect=/)
 })
 
-test('a reload keeps the admin signed in', async ({ signedInPage: page }) => {
+test('a reload keeps the admin signed in', async ({ page }) => {
+  // A page of its own, not the shared one: after a reload the header no longer names the admin, and every picture the
+  // later specs take of the shared page would depend on whether this test had run in its worker.
+  await page.goto('/login')
+  await submitLogin(page)
+
   // The access token lives in memory only, so a reload asks the refresh service for a new one.
   const refreshed = page.waitForResponse((response) => new URL(response.url()).pathname === '/admin-authenticated-authorization')
 
