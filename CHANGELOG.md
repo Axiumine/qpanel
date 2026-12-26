@@ -37,6 +37,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The browser console no longer warns of an unrecognised `interest-cohort` feature: nginx does not send it in `Permissions-Policy`.
 - A press on a marker of a map that is partly out of view opens its popup instead of scrolling the page, and an open popup
   stays when the page draws the markers again.
+- The emergency steps of the deploy's rollback name the four units, so stopped and failed ones are restarted too; a failed
+  rollback names them in its message.
 
 ## [0.3.0] - 2026-12-26
 
