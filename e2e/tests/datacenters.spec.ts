@@ -491,6 +491,8 @@ test('datacenters are added with a GEO Region, shown on maps, edited and deleted
 
   await test.step('delete', async () => {
     await openFresh(page, 'Datacenters')
+    // Before the dialog: behind it the map cannot be asked for, and it is read after the table.
+    await expect(map.getByTitle('DC Falkenstein')).toBeVisible()
     await page.getByRole('button', { name: 'Delete datacenter DC Falkenstein', exact: true }).click()
     await expect(page.getByRole('alertdialog')).toContainText('Delete this datacenter?')
     await expectScreen(page, 'datacenter-delete-confirm.png')
@@ -637,6 +639,7 @@ test('servers have hardware, addresses and reverse DNS, and hold what they use',
 
   await test.step('a datacenter with servers and a GPU in a server cannot be deleted', async () => {
     await openFresh(page, 'Datacenters')
+    await expect(page.getByRole('application', { name: 'Datacenter map' }).getByTitle('DC Servers')).toBeVisible()
     await page.getByRole('button', { name: 'Delete datacenter DC Servers', exact: true }).click()
     await confirmDialog(page, 'Delete datacenter')
     await expectToast(page, 'This datacenter still hosts instance nodes or servers. Move or delete them first.')

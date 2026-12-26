@@ -92,6 +92,9 @@ export interface ScreenOptions {
  * times and counts of days change from run to run, so they are masked.
  */
 export const expectScreen = async (page: Page, name: string, mask: Locator[] = [], options: ScreenOptions = {}): Promise<void> => {
+  // A part of the page that is still being read would be in the picture, or not, as the host is busy.
+  await expect(page.getByText(/^Loading .+…$/)).toHaveCount(0)
+
   if (options.toasts === true) await holdToasts(page, true)
   else await closeToasts(page)
 
