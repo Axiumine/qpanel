@@ -76,3 +76,6 @@ PostgreSQL in their tests.
   itself since qpanel-db-setup's change of 2026-12-20: `sql/bootstrap.sql` sets the app role's limit at every run, 400 for `env=test` and
   40 for the others, so a rerun of the bootstrap brings the role back to it and no `ALTER ROLE` by hand is needed again. CI proves it:
   it drifts the role to 7 before the second bootstrap run and asserts it is back to 400.
+- 2026-12-26: `qpanel-db-setup` no longer runs one worker on CI (owner). Its tests reset the database they run against, so
+  the arithmetic of point 1 does not apply: on a tag `gates.yml` makes one copy of `qpanel_test` for each of 4 workers, plus 2
+  spares, and `yarn test:mutation` ends with the check of point 3. Elsewhere it still runs one worker.
