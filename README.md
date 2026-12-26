@@ -184,10 +184,10 @@ the LAN: they install straight from npmjs, with no token, and start their test
 PostgreSQL and Redis as Docker service containers. The local git hooks run the light ones: tests run in CI, mutation testing on a `v*`
 tag ([ADR-068](./docs/adr/ADR-068-heavy-checks-run-at-a-release-tag.md)).
 
-A change to documentation only (a root `*.md` or a `docs/**/*.md`, added or edited) skips the slow gates in a
-package repository: SAST, the advisory scan and lint still run. In CI that is judged since
-the latest successful run on `main`, and anything in doubt runs every gate
-([ADR-032](./docs/adr/ADR-032-documentation-only-changes-skip-the-slow-gates.md)).
+A change that only adds or edits Markdown runs no gate and no CodeQL analysis, on a pull request and on `main`, in all
+eight repositories; the required checks still report. A `*.md` that a gate reads (under `src/`, `test/`, `migrations/`,
+`sql/` or `redis/`, or a new root `README*` or `LICENSE*`) runs everything, as does anything in doubt
+([ADR-085](./docs/adr/ADR-085-markdown-only-changes-run-no-gate.md)).
 
 ## Environment keys
 
