@@ -26,6 +26,8 @@
 | `invoice_frequency` | `monthly`, `quarterly`, `semiannual`, `annual`, `one_off` |
 | `currency` | `eur`, `usd`, `gbp`, `chf` |
 | `disk_technology` | `hdd`, `sata`, `nvme` |
+| `raid_kind` | `hardware`, `software` |
+| `raid_level` | `raid0`, `raid1`, `raid5`, `raid6`, `raid10`, `raid50`, `raid60` |
 | `ssh_key_kind` | `key`, `security_key`, `certificate` |
 | `service_credential_kind` | `control_panel`, `sftp`, `ftp`, `api_key`, `other` |
 
@@ -42,7 +44,7 @@ registrar ◄──id_registrar── domain ──id_client──► client ─
                                                                                                         │
 datacenter_provider ◄──id_datacenter_provider── datacenter          datacenter_provider ──id_secret──► secret
 datacenter ◄──id_datacenter── db_instance_node ◄────────────────────────────────────────────────────────┤
-iso_image ◄──id_iso_image── server ◄──id_server── server_disk
+iso_image ◄──id_iso_image── server ◄──id_server── server_disk ──id_raid_group──► server_raid_group ──id_server──► server
 gpu ◄──id_gpu── server_gpu ──id_server──► server
 server ◄──id_server── server_reverse_dns
 server ◄──id_server── db_instance_node ◄── db_instance_node_address
@@ -82,7 +84,8 @@ page_note (keyed by a page path, no foreign key)
 | `datacenter_detail_map_view` | `id_datacenter` PK and FK to `datacenter` (cascade), `latitude`, `longitude`, `zoom` 0–19 | where the map on a datacenter's page was last left; dropped by a trigger when its coordinates change (ADR-086) |
 | `page_note` | `page text` PK (a path, starting with `/`), `body` (never empty) | the note of one page of the panel, deleted when saved blank (ADR-087) |
 | `server` | `id_datacenter` (restrict), `name citext`, `notes`, `public_ipv4`, `public_ipv6`, `private_ipv4`, `private_ipv6`, `floating_ips` (all `inet[]`, empty by default), `cpu_count`, `ram_gb`, `monthly_price_cents`, `monthly_price_currency` default `eur`, `renewal_months`, `renewal_date`, `id_iso_image` (restrict), all `NULL` | `cpu_count` and `ram_gb` above 0, the price of a month in cents of its currency ≥ 0 (ADR-090), `renewal_months` 1, 2, 4, 6, 12, 24, 36 or 48 (ADR-077), counted from `renewal_date` (ADR-089); each address list holds 32 single hosts at most, of its family (`floating_ips`: either), none unique (ADR-076); an entry of `public_ipv6` may carry a prefix length, such as `/64` (ADR-091); unique (`id_datacenter`, `name`); cannot be deleted while a service or a database node runs on it (ADR-038, ADR-082), or while a server is reached through one of its SSH users (ADR-039) |
-| `server_disk` | `id_server` (cascade), `position`, `size_gb`, `technology disk_technology` | a server's disks in order; unique (`id_server`, `position`), `size_gb` above 0 (ADR-077) |
+| `server_disk` | `id_server` (cascade), `id_raid_group NULL` (cascade), `position`, `size_gb`, `technology disk_technology` | a server's disks in order; `position` counts within the group, or among the disks in none: unique (`id_server`, `id_raid_group`, `position`), nulls not distinct; `size_gb` above 0 (ADR-077, ADR-100). That the group is one of the same server is the service's rule |
+| `server_raid_group` | `id_server` (cascade), `position`, `kind raid_kind`, `level raid_level` | a server's RAID groups in order; unique (`id_server`, `position`). How many disks a level needs is the service's rule (ADR-100) |
 | `server_reverse_dns` | `id_server` (cascade), `address inet`, `name` | the reverse DNS name of a public address; unique (`id_server`, `address`), `name` 1 to 253 characters; a trigger drops the row when the address leaves `public_ipv4` or `public_ipv6` (ADR-095) |
 | `iso_image` | `name citext` unique, `image_mime`, `image_bytes` | the ISO images of the settings; the picture is optional, PNG, JPEG or WebP of at most 128 KB; cannot be deleted while a server names it (ADR-077) |
 | `gpu` | `name citext` unique | the GPU models of the settings; cannot be deleted while a server has it (ADR-092) |

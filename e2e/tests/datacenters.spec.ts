@@ -553,6 +553,10 @@ test('servers have hardware, addresses and reverse DNS, and hold what they use',
     await page.getByRole('button', { name: 'Add disk' }).click()
     await page.getByLabel('Disk 2 size (GB)', { exact: true }).fill('2000')
     await page.getByLabel('Disk 2 technology', { exact: true }).selectOption('HDD')
+    // A hardware mirror of two NVMe disks, what a new group starts as.
+    await page.getByRole('button', { name: 'Add RAID group' }).click()
+    await page.getByLabel('Group 1 disk 1 size (GB)', { exact: true }).fill('960')
+    await page.getByLabel('Group 1 disk 2 size (GB)', { exact: true }).fill('960')
     await page.getByRole('button', { name: 'Add GPU' }).click()
     await page.getByLabel('GPU 1 model', { exact: true }).selectOption({ label: 'Accel Srv' })
     await page.getByLabel('GPU 1 quantity', { exact: true }).fill('2')
@@ -565,7 +569,7 @@ test('servers have hardware, addresses and reverse DNS, and hold what they use',
 
     const row = rowOf(page, 'Servers', 'web-alpha')
     await expect(row).toContainText('64 GB')
-    await expect(row).toContainText('2,480 GB total')
+    await expect(row).toContainText('4,400 GB total')
     await addServer(page, 'web-beta')
     await expectScreen(page, 'server-list.png')
   })
@@ -680,6 +684,7 @@ test('servers have hardware, addresses and reverse DNS, and hold what they use',
     await expect(page.getByRole('region', { name: 'Public IPs' })).toContainText('192.0.2.10 (web1.example.com)')
     await expect(page.getByRole('region', { name: 'Public IPs' })).toContainText('2001:db8:1::/64')
     const info = page.getByRole('region', { name: 'Server info' })
+    await expect(info).toContainText('Hardware RAID 1: 960 GB NVMe, 960 GB NVMe')
     await expect(info).toContainText('Accel Srv × 2')
     await expect(info).toContainText('€125.00')
     await expect(info).toContainText('Every 12 months')
@@ -694,11 +699,12 @@ test('servers have hardware, addresses and reverse DNS, and hold what they use',
     await expect(page.getByLabel('GPU 1 quantity', { exact: true })).toHaveValue('2')
     await expectScreen(page, 'server-form-edit.png')
     await page.getByLabel('RAM (GB)', { exact: true }).fill('128')
-    await page.getByRole('button', { name: 'Remove disk 2' }).click()
+    await page.getByRole('button', { name: 'Remove disk 2', exact: true }).click()
     await page.getByRole('button', { name: 'Remove GPU 1' }).click()
     await page.getByRole('button', { name: 'Save server', exact: true }).click()
     await expect(page.getByRole('region', { name: 'Server info' })).toContainText('128 GB')
     await expect(page.getByRole('region', { name: 'Server info' })).not.toContainText('Accel Srv')
+    await expect(page.getByRole('region', { name: 'Server info' })).toContainText('Hardware RAID 1')
   })
 
   await test.step('edit on the datacenter page and delete', async () => {

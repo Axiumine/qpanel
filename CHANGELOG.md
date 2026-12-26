@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Icons on the server page's hardware and address lists.
 - Each public IP address of a server takes an optional reverse DNS name, shown after the address (ADR-095). qPanel records it; it
   does not set the PTR record.
+- A server's disks can be in RAID groups, hardware or software, at RAID 0, 1, 5, 6, 10, 50 or 60, several per server.
 
 ### Changed
 
