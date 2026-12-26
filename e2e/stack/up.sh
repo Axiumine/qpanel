@@ -35,7 +35,7 @@ signing_key=$(openssl rand -base64 32)
 # Three character classes, and not the name part of the admin's address: the app's password rules.
 admin_password="Aa9-$(openssl rand -hex 16)"
 other_password="Bb8-$(openssl rand -hex 16)"
-# Of no SocketLabs account: the mails never leave (fake-outside.mjs).
+# Of no SocketLabs account: the mails never leave the stack (mail-sink.mjs).
 mail_key=$(openssl rand -hex 24)
 for value in "$pg_superuser" "$pg_migrator" "$pg_app" "$redis_admin" "$redis_app" "$keygrip_kek" "$signing_key" "$admin_password" \
   "$other_password" "$mail_key"; do
@@ -185,15 +185,25 @@ SESSION_VERIFY_KEY=$verify_key"
 
 service public 4141 qpanel-public-authorization "$writer" dist/index.mjs
 service refresh 4142 qpanel-admin-authenticated-authorization "$writer" --import ./src/instrument.mts src/main.mts
-# The one service that calls outside: mail and place search, both answered inside it (fake-outside.mjs).
-service resource 4143 qpanel-admin-authenticated-resource "$database_url
-SESSION_VERIFY_KEY=$verify_key
-QPANEL_MASTER_KEY_PATH=/run/qpanel/master-key.json
-SOCKETLABS_SERVER_ID=1
+# The mail settings, written once as on a real host: the domain service and the daily reminder read the same ones.
+mail="SOCKETLABS_SERVER_ID=1
 SOCKETLABS_SERVER_APIKEY=$mail_key
 EMAIL_FROM=qpanel@example.com
 PLATFORM_NAME=qPanel
-APP_DOMAIN=https://qpanel.example.internal" --import /app/e2e/stack/fake-outside.mjs src/index.mts
+APP_DOMAIN=https://qpanel.example.internal"
+
+# The stack's mail server, which is also what runs the daily reminder when a spec asks (mail-sink.mjs). Its environment is
+# that of qpanel-domain-reminders@.service: PostgreSQL and mail.
+printf '%s\n' 'NODE_ENV=production' "$database_url" "$mail" > "$E2E_WORK/env/mail.env"
+docker run -d --name "$E2E_ID-mail" "${LABELS[@]}" --network "container:$E2E_ID-edge" \
+  --env-file "$E2E_WORK/env/mail.env" -v "$ROOT:/app:ro" "$NODE_IMAGE" node /app/e2e/stack/mail-sink.mjs > /dev/null
+wait_for 'the mail sink' port_open 8025
+
+# The one service that calls outside: mail goes to that server, the place search is answered inside it (fake-outside.mjs).
+service resource 4143 qpanel-admin-authenticated-resource "$database_url
+SESSION_VERIFY_KEY=$verify_key
+QPANEL_MASTER_KEY_PATH=/run/qpanel/master-key.json
+$mail" --import /app/e2e/stack/fake-outside.mjs src/index.mts
 service logout 4144 qpanel-authenticated-logout "KEYGRIP_KEK=$keygrip_kek
 SESSION_VERIFY_KEY=$verify_key" src/index.mts
 

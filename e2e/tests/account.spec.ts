@@ -1,6 +1,6 @@
 import type { Browser, Page } from '@playwright/test'
 
-import { admin, contextOptions, otherPassword, sentMails } from '../support/stack.ts'
+import { admin, contextOptions, ORIGIN, otherPassword, sentMails } from '../support/stack.ts'
 import {
   closeToasts,
   confirmDialog,
@@ -82,15 +82,15 @@ const requestEmail = async (page: Page, email: string, password: string): Promis
   await form.getByRole('button', { name: 'Send link' }).click()
 }
 
-/** The path of the confirmation link mailed to `to` after the first `after` mails. */
+/** The confirmation link mailed to `to` after the first `after` mails, whole: it must lead to the app's own address. */
 const mailedLink = async (to: string, after: number): Promise<string> => {
   const link = async (): Promise<string | undefined> => {
     const mail = (await sentMails()).slice(after).find((sent) => sent.to === to && sent.subject === LINK_SUBJECT)
 
-    return mail === undefined ? undefined : /\/confirm-email\?token=\S+/.exec(mail.text)?.[0]
+    return mail === undefined ? undefined : /https?:\/\/\S+\/confirm-email\?token=\S+/.exec(mail.text)?.[0]
   }
 
-  await expect.poll(link).toBeDefined()
+  await expect.poll(link).toContain(`${ORIGIN}/confirm-email?token=`)
 
   return (await link()) as string
 }

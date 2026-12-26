@@ -14,7 +14,7 @@ CI only: nothing here is run on a workstation.
 |---|---|
 | install the packages, build the public authorization service and the web app, once | the workflow |
 | list the tests, then for each one, many at once: a fresh install, the test, its removal | `stack/run.sh` |
-| certificate, nginx, PostgreSQL (`sql/bootstrap.sql -v env=prod`), Redis cluster (`redis/bootstrap-acl.sh`), migrations, Keygrip keys, master key, the four services | `stack/up.sh` |
+| certificate, nginx, PostgreSQL (`sql/bootstrap.sql -v env=prod`), Redis cluster (`redis/bootstrap-acl.sh`), migrations, Keygrip keys, master key, the mail server, the four services | `stack/up.sh` |
 | the first-run setup and the one test, in the pinned Playwright image | `stack/test.sh` |
 | after a failure: that install's logs and traces, with every secret removed | `stack/logs.sh`, `stack/scrub.py` |
 | remove the install, and at the end whatever is left of the run | `stack/down.sh` |
@@ -30,12 +30,23 @@ swap was in use. Repository variables change the numbers: `E2E_PARALLEL` (at onc
 one, 1600) and `E2E_MEM_RESERVE_MB` (left to the host, 8192).
 
 All containers share one network namespace that has **no network**: no port is published on the runner, and no call can
-leave, from the browser or from a service (map tiles, geocoder, Sentry, mail). The domain service is the one that calls
-outside, and its two calls are answered in its own process by `stack/fake-outside.mjs`: the mails of an email change are
-kept and the specs read them (`sentMails()` in `support/stack.ts`), and the place search knows three towns.
+leave, from the browser or from a service (map tiles, geocoder, Sentry, mail). The domain service and the daily domain
+reminder are what call outside, and `stack/fake-outside.mjs`, preloaded into them, ends those calls inside the stack:
+
+- a mail is sent on to `stack/mail-sink.mjs`, a mail server in a container of its own that stands in for SocketLabs and
+  takes only the configured server id and key. The specs read what it took (`sentMails()` in `support/stack.ts`);
+- the place search knows three towns.
+
+The same container stands in for the reminder's systemd timer: `runDomainReminders()` runs the command the unit runs, as
+a process of its own, with PostgreSQL and mail alone.
 
 Every key and password is made for the run and masked in the job log. A failed run uploads `e2e-failure` (test results,
 traces, service logs), scrubbed first; if the scrub fails, nothing is uploaded.
+
+## What it does not prove
+
+- Delivery by the real SocketLabs account to a real mailbox: sender domain, spam filtering, the key of a host.
+- The host's own setup: the systemd units and timers, the real certificate and LAN range, its nginx if it is not this one.
 
 ## Add a spec for an area
 

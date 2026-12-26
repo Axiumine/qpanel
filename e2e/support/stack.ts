@@ -38,15 +38,20 @@ export const admin = {
 /** A second password, for the spec that changes the password and then puts the first one back. */
 export const otherPassword = (): string => fromStack('E2E_OTHER_PASSWORD')
 
-/** A mail the domain service sent: kept inside the stack by stack/fake-outside.mjs. */
+/** A mail the app sent, as the stack's mail server (stack/mail-sink.mjs) took it. */
 export interface Mail {
   to: string
+  from: string
   subject: string
   text: string
 }
 
 /** Every mail sent since the stack came up, the oldest first. */
-export const sentMails = async (): Promise<Mail[]> => (await (await fetch('http://127.0.0.1:8025/')).json()) as Mail[]
+export const sentMails = async (): Promise<Mail[]> => (await (await fetch('http://127.0.0.1:8025/mails')).json()) as Mail[]
+
+/** Runs the daily domain reminder once, as its timer would: the exit code and what the command printed. */
+export const runDomainReminders = async (): Promise<{ code: number; output: string }> =>
+  (await (await fetch('http://127.0.0.1:8025/domain-reminders', { method: 'POST' })).json()) as { code: number; output: string }
 
 /** The setup token the public authorization service printed at boot. */
 export const setupToken = (): string => fromStack('E2E_SETUP_TOKEN')

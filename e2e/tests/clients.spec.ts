@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 
 import type { Page } from '@playwright/test'
 
-import { admin } from '../support/stack.ts'
+import { admin, runDomainReminders, sentMails } from '../support/stack.ts'
 import { closeToasts, confirmDialog, expect, expectScreen, expectToast, openSection, test } from '../support/test.ts'
 
 // Each test makes what it needs, with names of its own, and deletes it before it ends: every list is its own.
@@ -933,4 +933,45 @@ test('the credentials of a service are added, revealed, copied, edited and delet
   await deleteDomain(page, 'vault.example.test')
   await deleteRegistrar(page, 'Vault Registrar')
   await deleteClient(page, 'Vault Holder Srl')
+})
+
+test('the daily reminder mails the admin the domains close to their date, once each', async ({ signedInPage: page }) => {
+  const registrar = 'Remind Registrar'
+  const client = 'Remind Holder Srl'
+  /** The date `days` from today, UTC, as the service counts it. */
+  const inDays = (days: number): string => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
+  const soon = inDays(5)
+  const addDomain = (name: string, expiresOn: string) => createDomain(page, { name, registrar, client, expiresOn, price: '10' })
+
+  await createRegistrar(page, registrar)
+  await createClient(page, { 'Legal name': client })
+  await addDomain('far.example.test', inDays(60))
+
+  await test.step('nothing close to its date: no mail', async () => {
+    const run = await runDomainReminders()
+    expect(run.output).toContain('Domain reminders: nothing to send.')
+    expect(run.code).toBe(0)
+    expect(await sentMails()).toEqual([])
+  })
+
+  await test.step('a domain five days from its date is mailed to the admin', async () => {
+    await addDomain('soon.example.test', soon)
+    const run = await runDomainReminders()
+    expect(run.output).toContain('Domain reminders: sent, 1 domain(s).')
+    expect(run.code).toBe(0)
+
+    const mails = await sentMails()
+    expect(mails).toHaveLength(1)
+    expect(mails[0]).toMatchObject({ to: admin.email, from: 'qpanel@example.com', subject: 'qPanel: 1 domain expires soon' })
+    // "in 4 days" if midnight UTC passed between the two.
+    expect(mails[0]?.text).toMatch(new RegExp(`- soon\\.example\\.test: ${soon}, in [45] days\\. Registrar: ${registrar}\\.`))
+    expect(mails[0]?.text).not.toContain('far.example.test')
+  })
+
+  await test.step('the next run does not send it again', async () => {
+    const run = await runDomainReminders()
+    expect(run.output).toContain('Domain reminders: nothing to send.')
+    expect(run.code).toBe(0)
+    expect(await sentMails()).toHaveLength(1)
+  })
 })
