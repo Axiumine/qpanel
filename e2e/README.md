@@ -19,8 +19,9 @@ CI only: nothing here is run on a workstation.
 | remove everything | `stack/down.sh` |
 
 All containers share one network namespace that has **no network**: no port is published on the runner, and no call can
-leave, from the browser or from a service (map tiles, geocoder, Sentry, mail). No service needs a mail server to start, so
-there is none: `requestEmailChange` answers that mail is not set up.
+leave, from the browser or from a service (map tiles, geocoder, Sentry, mail). The domain service is the one that calls
+outside, and its two calls are answered in its own process by `stack/fake-outside.mjs`: the mails of an email change are
+kept and the specs read them (`sentMails()` in `support/stack.ts`), and the place search knows three towns.
 
 Every key and password is made for the run and masked in the job log. A failed run uploads `e2e-failure` (test results,
 traces, service logs), scrubbed first; if the scrub fails, nothing is uploaded.
@@ -46,9 +47,16 @@ test('the clients page opens', async ({ signedInPage: page }) => {
   before left it: start by moving to your area through the menu.
 - Move with the app's links, not `page.goto`: each load costs a refresh, and nginx limits it, the login and the domain
   service (`nginx/conf.d/20-rate-limit.conf`). A `429` in a trace means a spec is faster than the edge allows.
-- Leave no dialog open: the next spec gets the same page.
-- `expectScreen` masks `<time>` elements and dates written as `MM/DD/YYYY`. Pass more locators as its third argument for
+- Leave no dialog or popup open: the next test gets the same page.
+- Each test makes the data it needs and deletes it before it ends: the lists and figures that show every row then show
+  its own only, and do not change when another spec does.
+- The browser is slowed to stay under the edge's rates (`support/pace.ts`). The service's own limits still hold: 20
+  logins per 15 minutes, 30 reveals a minute, 5 email changes and 10 password changes an hour.
+- A context a spec makes itself goes through `prepare(context)` first.
+- `expectScreen` pictures the whole page. It closes the toasts first (`{ toasts: true }` keeps them) and masks `<time>`
+  elements, dates written as `MM/DD/YYYY`, counts of days and meters. Pass more locators as its third argument for
   anything else that changes from run to run, such as a generated id.
+- `z-account.spec.ts` changes the password and the email and ends every session: it stays last.
 
 ## Baselines
 

@@ -34,7 +34,11 @@ keygrip_kek=$(openssl rand -base64 32)
 signing_key=$(openssl rand -base64 32)
 # Three character classes, and not the name part of the admin's address: the app's password rules.
 admin_password="Aa9-$(openssl rand -hex 16)"
-for value in "$pg_superuser" "$pg_migrator" "$pg_app" "$redis_admin" "$redis_app" "$keygrip_kek" "$signing_key" "$admin_password"; do
+other_password="Bb8-$(openssl rand -hex 16)"
+# Of no SocketLabs account: the mails never leave (fake-outside.mjs).
+mail_key=$(openssl rand -hex 24)
+for value in "$pg_superuser" "$pg_migrator" "$pg_app" "$redis_admin" "$redis_app" "$keygrip_kek" "$signing_key" "$admin_password" \
+  "$other_password" "$mail_key"; do
   secret "$value"
 done
 
@@ -181,9 +185,15 @@ SESSION_VERIFY_KEY=$verify_key"
 
 service public 4141 qpanel-public-authorization "$writer" dist/index.mjs
 service refresh 4142 qpanel-admin-authenticated-authorization "$writer" --import ./src/instrument.mts src/main.mts
+# The one service that calls outside: mail and place search, both answered inside it (fake-outside.mjs).
 service resource 4143 qpanel-admin-authenticated-resource "$database_url
 SESSION_VERIFY_KEY=$verify_key
-QPANEL_MASTER_KEY_PATH=/run/qpanel/master-key.json" src/index.mts
+QPANEL_MASTER_KEY_PATH=/run/qpanel/master-key.json
+SOCKETLABS_SERVER_ID=1
+SOCKETLABS_SERVER_APIKEY=$mail_key
+EMAIL_FROM=qpanel@example.com
+PLATFORM_NAME=qPanel
+APP_DOMAIN=https://qpanel.example.internal" --import /app/e2e/stack/fake-outside.mjs src/index.mts
 service logout 4144 qpanel-authenticated-logout "KEYGRIP_KEK=$keygrip_kek
 SESSION_VERIFY_KEY=$verify_key" src/index.mts
 
@@ -227,6 +237,7 @@ secret "$token"
 cat > "$E2E_WORK/env/playwright.env" <<ENV
 CI=1
 E2E_ADMIN_PASSWORD=$admin_password
+E2E_OTHER_PASSWORD=$other_password
 E2E_SETUP_TOKEN=$token
 ENV
 

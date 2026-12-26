@@ -24,6 +24,8 @@ FOUND_IN = [
     # A session token as qpanel-common writes it, `access:<uuid>` or `refresh:<uuid>`, in a header, a cookie or a URL.
     re.compile(rb'((?:access|refresh)(?::|%3[Aa])[0-9a-fA-F-]{36})'),
     re.compile(rb'refresh_token(?:\.sig)?=([^;\s"\\]{8,})'),
+    # The token of the mailed link that confirms a new email address.
+    re.compile(rb'confirm-email\?token=([A-Za-z0-9_-]{20,})'),
     re.compile(rb'"name"\s*:\s*"(?:__Host-)?refresh_token(?:\.sig)?"\s*,\s*"value"\s*:\s*"([^"]+)"'),
     re.compile(rb'"name"\s*:\s*"(?:[Aa]uthorization|[Cc]ookie|[Ss]et-[Cc]ookie)"\s*,\s*"value"\s*:\s*"((?:[^"\\]|\\.){8,})"'),
 ]
