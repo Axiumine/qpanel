@@ -437,10 +437,11 @@ test('the audit log filters, sorts, pages and opens its events', async ({ signed
     await expect(filters.getByRole('checkbox', { name: 'secret_removed' })).toBeVisible()
     await expect(rows).toHaveCount(25)
     await expect(actions.first()).toHaveText('secret_removed')
-    // Its rows carry the time of each event: masked.
-    await expectScreen(page, 'audit-all.png', [table, pager])
-
+    // Read before the ids are written over for the picture.
     secretId = (await rows.first().locator('td[data-label="About"]').innerText()).replace('secret ', '').trim()
+    await freezeIds(page)
+    // The install is this test's own, so are the events and their order. Their times are masked.
+    await expectScreen(page, 'audit-all.png')
   })
 
   await test.step('the events of one secret, in two pages', async () => {
