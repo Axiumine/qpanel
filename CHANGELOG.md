@@ -7,8 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-26
+
 ### Added
 
+- Datacenter providers, kept in Settings: a name (required), and optionally a website, a user, a password, a logo and a map colour.
+  The password is stored encrypted and shown only on reveal.
+- Each point of the datacenter map takes its provider's colour.
 - The web app shows the installed version, such as `v1.2.3`, beside the qPanel name. A deploy builds it in from the release tag.
 - A datacenter's page lists the database instances that run in it.
 - In the instances table, each datacenter's name opens its page.
@@ -31,32 +36,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- A datacenter's provider is chosen from that list instead of typed. The names already typed become providers.
+- Registrars moved from the sidebar into Settings, at `/settings/registrars`. The old `/registrars` addresses no longer work.
+- A commit that only adds or edits Markdown runs no CI gate.
 - A datacenter's page names its GEO Region without its coordinates.
 
 ### Fixed
 
+- A refused datacenter map query shows its message instead of breaking the page.
 - The browser console no longer warns of an unrecognised `interest-cohort` feature: nginx does not send it in `Permissions-Policy`.
 - A press on a marker of a map that is partly out of view opens its popup instead of scrolling the page, and an open popup
   stays when the page draws the markers again.
 - The emergency steps of the deploy's rollback name the four units, so stopped and failed ones are restarted too; a failed
   rollback names them in its message.
-
-## [0.3.0] - 2026-12-26
-
-### Added
-
-- Datacenter providers, kept in Settings: a name (required), and optionally a website, a user, a password, a logo and a map colour.
-  The password is stored encrypted and shown only on reveal.
-- Each point of the datacenter map takes its provider's colour.
-
-### Changed
-
-- A datacenter's provider is chosen from that list instead of typed. The names already typed become providers.
-- Registrars moved from the sidebar into Settings, at `/settings/registrars`. The old `/registrars` addresses no longer work.
-- A commit that only adds or edits Markdown runs no CI gate.
-
-### Fixed
-
-- A refused datacenter map query shows its message instead of breaking the page.
 
 [0.3.0]: https://github.com/Axiumine/qPanel/compare/v0.2.0...v0.3.0
