@@ -30,12 +30,25 @@ swap was in use. Repository variables change the numbers: `E2E_PARALLEL` (at onc
 one, 1600) and `E2E_MEM_RESERVE_MB` (left to the host, 8192).
 
 All containers share one network namespace that has **no network**: no port is published on the runner, and no call can
-leave, from the browser or from a service (map tiles, geocoder, Sentry, mail). The domain service is the one that calls
-outside, and its two calls are answered in its own process by `stack/fake-outside.mjs`: the mails of an email change are
-kept and the specs read them (`sentMails()` in `support/stack.ts`), and the place search knows three towns.
+leave, from the browser or from a service (map tiles, geocoder, Sentry, mail). The domain service and the daily domain
+reminder are what call outside, and `stack/fake-outside.mjs`, preloaded into them, ends those calls inside the stack:
+
+- a mail is sent on over HTTP to `stack/mail-sink.mjs`, a mail server that stands in for SocketLabs and takes only the
+  configured server id and key. The specs read what it took (`sentMails()` in `support/stack.ts`);
+- the place search knows three towns.
+
+The mail server also stands in for the reminder's systemd timer: `runDomainReminders()` runs the command the unit runs,
+as a process of its own, with the unit's environment alone. It is preloaded into the domain service and has no container
+of its own: the runner's kernel limits the keys of its user, each container takes one, and the installs that run at once
+are close to that limit (`unable to create session key: disk quota exceeded`).
 
 Every key and password is made for the run and masked in the job log. A failed run uploads `e2e-failure` (test results,
 traces, service logs), scrubbed first; if the scrub fails, nothing is uploaded.
+
+## What it does not prove
+
+- Delivery by the real SocketLabs account to a real mailbox: sender domain, spam filtering, the key of a host.
+- The host's own setup: the systemd units and timers, the real certificate and LAN range, its nginx if it is not this one.
 
 ## Add a spec for an area
 
