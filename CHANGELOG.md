@@ -16,6 +16,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A server takes an optional renewal date, picked in a calendar. Its page shows the next renewal, worked out from that date and
   the renewal period (ADR-089).
 - A server's monthly price has a currency: EUR (the default), USD, GBP or CHF.
+- A server's public IPv6 takes a prefix length, such as `2001:db8::/64` (ADR-091).
+- GPU models are kept in Settings; a server takes several of them, with how many of each (ADR-092).
+- A server is edited from its own page too.
+- The servers table of a datacenter shows the ISO image, the CPUs, the RAM and the disks.
+- Every column of every table sorts and filters (ADR-093).
+- Icons on the server page's hardware and address lists.
+
+### Changed
+
+- A datacenter's page names its GEO Region without its coordinates.
 
 ## [0.3.0] - 2026-12-26
 
