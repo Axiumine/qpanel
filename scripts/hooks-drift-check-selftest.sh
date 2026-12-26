@@ -67,6 +67,7 @@ write_hooks() {
 	printf '#!/usr/bin/env bash\n# docs-only stand-in\n' > "$dir/.githooks/docs-only.sh"
 	mkdir -p "$dir/.github/tools"
 	printf '# secret reader stand-in\n' > "$dir/.github/tools/read-infisical-secret.py"
+	printf '# tested-tree stand-in\n' > "$dir/.github/tools/tested-tree.sh"
 }
 
 # $1 = "unindexed" leaves the hooks out of the git index; anything else `git add`s them.
@@ -259,9 +260,24 @@ build
 rm -f "$FIXTURES/.github/tools/read-infisical-secret.py"
 expect 0 'no drift' 'a root with no secret reader is not drift'
 
+# 29. The tested-tree guard, edited in one package repo: its tags would be judged by another rule.
+build
+printf '# drift\n' >> "$FIXTURES/BEs/qpanel-common/.github/tools/tested-tree.sh"
+expect 1 'BEs/qpanel-common — .github/tools/tested-tree.sh differs' 'a tested-tree guard that is not the root'"'"'s fails'
+
+# 30. Missing from a package repo.
+build
+rm -f "$FIXTURES/qpanel-admin/.github/tools/tested-tree.sh"
+expect 1 'qpanel-admin — .github/tools/tested-tree.sh differs' 'a package repo without the tested-tree guard fails'
+
+# 31. No guard at the root: nothing to compare with.
+build
+rm -f "$FIXTURES/.github/tools/tested-tree.sh"
+expect 2 'the root has no .github/tools/tested-tree.sh' 'a root with no tested-tree guard exits 2'
+
 printf '\n'
 if [ "$FAILED" -eq 0 ]; then
-	printf '%d cases, all green: the check fires on a drifted commit-msg, env-file, documentation-only rule or Infisical secret reader, on the five\n' "$PASSED"
+	printf '%d cases, all green: the check fires on a drifted commit-msg, env-file, documentation-only rule, Infisical secret reader or tested-tree guard, on the five\n' "$PASSED"
 	printf 'rule lines, on a service that leaves the template, on a hook that is not executable, and refuses to call a tree it\n'
 	printf 'cannot measure agreement.\n\n'
 	exit 0

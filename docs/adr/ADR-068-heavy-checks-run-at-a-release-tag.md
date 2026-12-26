@@ -1,6 +1,6 @@
 # ADR-068 — Heavy checks run at a release tag; the git hooks stay light
 
-**Status:** accepted · **Date:** 2026-12-22 · **Deciders:** owner · **Plan:** — · **Supersedes:** [011](./ADR-011-blueprint-quality-gates.md), in part (what runs in the hooks, and mutation testing on every change) · **Superseded by:** what the hooks run, [ADR-080](./ADR-080-the-git-hooks-run-only-fast-checks.md)
+**Status:** accepted · **Date:** 2026-12-22 · **Deciders:** owner · **Plan:** — · **Supersedes:** [011](./ADR-011-blueprint-quality-gates.md), in part (what runs in the hooks, and mutation testing on every change) · **Superseded by:** what the hooks run, [ADR-080](./ADR-080-the-git-hooks-run-only-fast-checks.md); coverage on `main` and on a tag, [ADR-096](./ADR-096-the-tests-run-once-on-the-pull-request.md)
 
 ## Context
 

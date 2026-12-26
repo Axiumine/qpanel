@@ -38,8 +38,10 @@ Vitest 5, Stryker 10, ESLint 10 + Prettier.
 - **Never lower a coverage or mutation threshold and never remove a gate.** Target: 100% coverage on all four metrics, mutation
   score 100. No hook runs a test (ADR-068):
   run `yarn test:cov` before a push. Never start `yarn test:mutation` or `stryker` by hand: CI runs it on a `v*` tag.
-- ⚠️ **No tag in any repo until the commit to be tagged has 100% coverage**, read from its CI run, with no baseline and no
-  handwritten file excluded: only generated code, `.d.ts` and CSS stay in `coverage-exempt.txt` (owner, 2026-12-26, ADR-094).
+  CI runs every other test once, on the pull request (ADR-096): not again on `main` or on a tag, so never add a test run there.
+- ⚠️ **No tag in any repo until the commit to be tagged has 100% coverage**, read from the pull request run with the same tree
+  (ADR-096; the tag run checks that there is one), with no baseline and no handwritten file excluded: only generated code,
+  `.d.ts` and CSS stay in `coverage-exempt.txt` (owner, 2026-12-26, ADR-094).
 - **Never echo or commit a secret-bearing file** (`.env`, `.env.shared`, `.npmrc`, `.yarnrc.yml`, `*.pem`, the master key file).
   You may read and edit them to set this machine up (owner, 2026-12-17); no value goes into output, a log, a commit or an outside
   service. Templates: `env.example` (per repo), `env.shared.example`, `envrc`. To show what is set, print key names only:
