@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The servers table of a datacenter shows the ISO image, the CPUs, the RAM and the disks.
 - Every column of every table sorts and filters (ADR-093).
 - Icons on the server page's hardware and address lists.
+- Each public IP address of a server takes an optional reverse DNS name, shown after the address (ADR-095). qPanel records it; it
+  does not set the PTR record.
 
 ### Changed
 
