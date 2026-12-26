@@ -6,8 +6,8 @@ test('the admin logs in and out', async ({ page }) => {
   await expectScreen(page, 'login-form.png')
 
   await submitLogin(page)
-  // The frame only, signed in as the admin: what the dashboard counts depends on the specs that ran before this one.
-  await expectScreen(page, 'signed-in.png', [page.getByRole('main')])
+  // Signed in as the admin, on the dashboard of an install with nothing in it yet.
+  await expectScreen(page, 'signed-in.png')
 
   await page.getByRole('button', { name: 'Log out of this session' }).click()
 
