@@ -35,8 +35,8 @@ const expectClipboard = async (page: Page, text: string): Promise<void> => {
 }
 
 /**
- * A stored password is asked for again when the login is more than ten minutes old, which depends on how long the specs before
- * this one took: the dialog is answered if it opens, and is in no picture.
+ * A stored password is asked for again when the login is more than ten minutes old, which depends on how slow the host
+ * is: the dialog is answered if it opens, and is in no picture.
  */
 const answerIfAsked = async (page: Page, done: Locator): Promise<void> => {
   const dialog = page.getByRole('alertdialog', { name: 'Type your password' })

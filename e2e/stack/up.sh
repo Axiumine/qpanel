@@ -52,7 +52,7 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 
 # nginx's worker is another user: the build must be readable by it, whatever the runner's umask.
 chmod -R a+rX "$ROOT/qpanel-admin/dist"
 
-docker run -d --name "$E2E_ID-edge" --label "$LABEL" --network none --add-host qpanel.example.internal:127.0.0.1 \
+docker run -d --name "$E2E_ID-edge" "${LABELS[@]}" --network none --add-host qpanel.example.internal:127.0.0.1 \
   -v "$ROOT/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" \
   -v "$ROOT/nginx/conf.d:/etc/nginx/conf.d:ro" \
   -v "$ROOT/nginx/snippets:/etc/nginx/snippets:ro" \
@@ -61,11 +61,11 @@ docker run -d --name "$E2E_ID-edge" --label "$LABEL" --network none --add-host q
   -v "$ROOT/qpanel-admin/dist:/srv/qpanel-admin/dist:ro" \
   "$NGINX_IMAGE" > /dev/null
 
-# Waits until a command succeeds, and gives up after a minute.
+# Waits until a command succeeds, and gives up after a few minutes: many installs may be starting on the same host.
 wait_for() {
   local what=$1
   shift
-  for _ in $(seq 1 60); do
+  for _ in $(seq 1 240); do
     if "$@" > /dev/null 2>&1; then return 0; fi
     sleep 1
   done
@@ -88,7 +88,7 @@ E2E_MIGRATOR_PASSWORD=$pg_migrator
 E2E_APP_PASSWORD=$pg_app
 ENV
 
-docker run -d --name "$E2E_ID-pg" --label "$LABEL" --network "container:$E2E_ID-edge" \
+docker run -d --name "$E2E_ID-pg" "${LABELS[@]}" --network "container:$E2E_ID-edge" \
   --env-file "$E2E_WORK/env/postgres.env" "$POSTGRES_IMAGE" > /dev/null
 
 # Over TCP: the server the image starts while it initialises listens on the socket only.
@@ -105,7 +105,7 @@ docker exec -i "$E2E_ID-pg" sh -c 'exec psql -U postgres -v ON_ERROR_STOP=1 -q -
 printf 'REDIS_ADMIN_PASSWORD=%s\n' "$redis_admin" > "$E2E_WORK/env/redis.env"
 
 # shellcheck disable=SC2016 # the variables are the container's
-docker run -d --name "$E2E_ID-redis" --label "$LABEL" --network "container:$E2E_ID-edge" \
+docker run -d --name "$E2E_ID-redis" "${LABELS[@]}" --network "container:$E2E_ID-edge" \
   --env-file "$E2E_WORK/env/redis.env" -v "$ROOT/BEs/qpanel-db-setup/redis:/qpanel-redis:ro" "$REDIS_IMAGE" sh -c '
     for port in 7001 7002 7003; do
       printf "%s\n" "port $port" "bind 127.0.0.1" "cluster-enabled yes" "cluster-announce-ip 127.0.0.1" \
@@ -152,10 +152,10 @@ KEYGRIP_KEK=$keygrip_kek
 SESSION_SIGNING_KEY=$signing_key
 ENV
 
-docker volume create --label "$LABEL" "$SECRETS_VOLUME" > /dev/null
+docker volume create "${LABELS[@]}" "$SECRETS_VOLUME" > /dev/null
 
 db_setup() {
-  docker run --rm --label "$LABEL" --network "container:$E2E_ID-edge" --env-file "$E2E_WORK/env/db-setup.env" \
+  docker run --rm "${LABELS[@]}" --network "container:$E2E_ID-edge" --env-file "$E2E_WORK/env/db-setup.env" \
     -v "$ROOT:/app:ro" -v "$SECRETS_VOLUME:/run/qpanel" -w /app/BEs/qpanel-db-setup "$NODE_IMAGE" node src/bin.mts "$@"
 }
 
@@ -172,7 +172,7 @@ service() {
   local name=$1 port=$2 repository=$3 lines=$4
   shift 4
   printf '%s\n' "$redis_env" 'NODE_ENV=production' 'TRUST_PROXY=1' "PORT=$port" "$lines" > "$E2E_WORK/env/$name.env"
-  docker run -d --name "$E2E_ID-$name" --label "$LABEL" --network "container:$E2E_ID-edge" \
+  docker run -d --name "$E2E_ID-$name" "${LABELS[@]}" --network "container:$E2E_ID-edge" \
     --env-file "$E2E_WORK/env/$name.env" -v "$ROOT:/app:ro" -v "$SECRETS_VOLUME:/run/qpanel:ro" \
     -w "/app/BEs/$repository" "$NODE_IMAGE" node --disable-sigusr1 "$@" > /dev/null
 }
@@ -204,9 +204,9 @@ running() {
 for pair in public:4141 refresh:4142 resource:4143 logout:4144; do
   name=${pair%:*}
   port=${pair#*:}
-  for attempt in $(seq 1 60); do
+  for attempt in $(seq 1 240); do
     if running "$name" && port_open "$port" 2> /dev/null; then break; fi
-    if ! running "$name" || [ "$attempt" = 60 ]; then
+    if ! running "$name" || [ "$attempt" = 240 ]; then
       echo "the $name service is not listening" >&2
       docker logs --tail 50 "$E2E_ID-$name" >&2
       exit 1
@@ -220,7 +220,7 @@ done
 # just after the port opens.
 # ---------------------------------------------------------------------------------------------------------------------
 token=''
-for _ in $(seq 1 30); do
+for _ in $(seq 1 240); do
   token=$(docker logs "$E2E_ID-public" 2>&1 |
     sed -n '/Setup token (valid/,/Enter it in the setup form/s/^    \([^ ]\{1,\}\)$/\1/p')
   if [ -n "$token" ]; then break; fi

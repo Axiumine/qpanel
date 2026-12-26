@@ -50,6 +50,19 @@ export const expectToast = async (page: Page, text: string | RegExp): Promise<vo
   await expect(toast(page, text).first()).toBeVisible()
 }
 
+/**
+ * Holds or releases the clock of the toasts, which Radix stops while the pointer moves over their list: a notice must not
+ * leave between the two shots of a picture on a loaded host. No pointer is moved, so nothing is drawn as hovered.
+ */
+const holdToasts = async (page: Page, held: boolean): Promise<void> => {
+  await page.evaluate((hold) => {
+    for (const list of document.querySelectorAll('ol[tabindex="-1"]')) {
+      if (hold) list.dispatchEvent(new PointerEvent('pointermove', { bubbles: true }))
+      else list.parentElement?.dispatchEvent(new PointerEvent('pointerleave'))
+    }
+  }, held)
+}
+
 /** Closes every toast on the page: an error stays until then, and a notice would be in some pictures and not in others. */
 export const closeToasts = async (page: Page): Promise<void> => {
   const close = page.getByRole('button', { name: 'Close notification' })
@@ -58,7 +71,7 @@ export const closeToasts = async (page: Page): Promise<void> => {
   for (let left = 10; left > 0 && (await close.count()) > 0; left -= 1) {
     await close
       .first()
-      .click({ timeout: 2000 })
+      .click({ timeout: 15_000 })
       .catch(() => undefined)
   }
 }
@@ -79,7 +92,8 @@ export interface ScreenOptions {
  * times and counts of days change from run to run, so they are masked.
  */
 export const expectScreen = async (page: Page, name: string, mask: Locator[] = [], options: ScreenOptions = {}): Promise<void> => {
-  if (options.toasts !== true) await closeToasts(page)
+  if (options.toasts === true) await holdToasts(page, true)
+  else await closeToasts(page)
 
   // A focused button or link may show its tooltip.
   await page.evaluate(() => {
@@ -112,6 +126,7 @@ export const expectScreen = async (page: Page, name: string, mask: Locator[] = [
     })
   } finally {
     if (below > 0) await page.setViewportSize(size)
+    if (options.toasts === true) await holdToasts(page, false)
   }
 }
 
@@ -130,7 +145,7 @@ export const test = base.extend<object, { signedInPage: Page }>({
       const context = await browser.newContext(contextOptions)
       await prepare(context)
       const page = await context.newPage()
-      page.setDefaultTimeout(20_000)
+      page.setDefaultTimeout(60_000)
       await page.goto('/login')
       await submitLogin(page)
       await use(page)

@@ -13,10 +13,9 @@ import {
   toast
 } from '../support/test.ts'
 
-// The last file (z-): it changes the password and the address, and ends every session, the shared one included. So it signs
-// in by itself, and counts: the service takes 20 logins per 15 minutes from the whole run. Serial: a test that fails may
-// leave another password or address behind, and the next ones would only spend logins.
-test.describe.configure({ mode: 'serial', timeout: 600_000 })
+// These tests change the password and the address and end every session, the shared one included, so they sign in by
+// themselves. Each runs on an install of its own (stack/run.sh); the service takes 20 logins per 15 minutes from one.
+test.describe.configure({ timeout: 900_000 })
 
 /** The public endpoint is paced hard (support/pace.ts): a login, or the login page, can wait its turn for a while. */
 const SLOW = { timeout: 90_000 }
@@ -153,7 +152,7 @@ test('a new password ends the other sessions', async ({ browser }) => {
     const done = toast(page, /Password changed\. Your other (session has|\d+ sessions have) ended\./)
     await expect(done).toBeVisible()
     await expect(next).toHaveValue('')
-    // How many sessions there were depends on the specs before this one.
+    // How many sessions there were depends on how this test got here.
     await expectScreen(page, 'account-password-changed.png', [done], { toasts: true })
   })
 

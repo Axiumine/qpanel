@@ -379,7 +379,7 @@ const reveal = async (page: Page, times: number): Promise<void> => {
       await ask.getByLabel('Password', { exact: true }).fill(admin.password)
       await ask.getByRole('button', { name: 'Confirm password' }).click()
     } else if (await limited.isVisible()) {
-      // The reveals of an earlier spec count in the same minute.
+      // Too many reveals in the same minute: the service's window is waited out.
       await closeToasts(page)
       await page.waitForTimeout(61_000)
       await show.click()
@@ -437,7 +437,7 @@ test('the audit log filters, sorts, pages and opens its events', async ({ signed
     await expect(filters.getByRole('checkbox', { name: 'secret_removed' })).toBeVisible()
     await expect(rows).toHaveCount(25)
     await expect(actions.first()).toHaveText('secret_removed')
-    // Its rows and their count are what every spec before this one did.
+    // Its rows carry the time of each event: masked.
     await expectScreen(page, 'audit-all.png', [table, pager])
 
     secretId = (await rows.first().locator('td[data-label="About"]').innerText()).replace('secret ', '').trim()
