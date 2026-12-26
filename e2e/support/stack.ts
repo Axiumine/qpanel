@@ -13,7 +13,9 @@ export const contextOptions: BrowserContextOptions = {
   locale: 'en-US',
   timezoneId: 'UTC',
   colorScheme: 'light',
-  reducedMotion: 'reduce'
+  reducedMotion: 'reduce',
+  // For the copy buttons: a spec reads back what they put there.
+  permissions: ['clipboard-read', 'clipboard-write']
 }
 
 /** A value stack/up.sh made for this run. */
@@ -32,6 +34,19 @@ export const admin = {
     return fromStack('E2E_ADMIN_PASSWORD')
   }
 }
+
+/** A second password, for the spec that changes the password and then puts the first one back. */
+export const otherPassword = (): string => fromStack('E2E_OTHER_PASSWORD')
+
+/** A mail the domain service sent: kept inside the stack by stack/fake-outside.mjs. */
+export interface Mail {
+  to: string
+  subject: string
+  text: string
+}
+
+/** Every mail sent since the stack came up, the oldest first. */
+export const sentMails = async (): Promise<Mail[]> => (await (await fetch('http://127.0.0.1:8025/')).json()) as Mail[]
 
 /** The setup token the public authorization service printed at boot. */
 export const setupToken = (): string => fromStack('E2E_SETUP_TOKEN')

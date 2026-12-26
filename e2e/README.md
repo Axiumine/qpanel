@@ -12,15 +12,27 @@ CI only: nothing here is run on a workstation.
 
 | Step | Script |
 |---|---|
-| install the packages, build the public authorization service and the web app | the workflow |
+| install the packages, build the public authorization service and the web app, once | the workflow |
+| list the tests, then for each one, many at once: a fresh install, the test, its removal | `stack/run.sh` |
 | certificate, nginx, PostgreSQL (`sql/bootstrap.sql -v env=prod`), Redis cluster (`redis/bootstrap-acl.sh`), migrations, Keygrip keys, master key, the four services | `stack/up.sh` |
-| the specs, in the pinned Playwright image | `stack/test.sh` |
-| after a failure: logs and traces, with every secret removed | `stack/logs.sh`, `stack/scrub.py` |
-| remove everything | `stack/down.sh` |
+| the first-run setup and the one test, in the pinned Playwright image | `stack/test.sh` |
+| after a failure: that install's logs and traces, with every secret removed | `stack/logs.sh`, `stack/scrub.py` |
+| remove the install, and at the end whatever is left of the run | `stack/down.sh` |
+
+## Every test has its own install
+
+A test starts from a fresh install with one admin and nothing else, so no test sees what another made and no order
+matters between them or between files. A new `test()` is a new install: nothing to register.
+
+The installs run at once, **one per core** as long as the free memory holds them, so a run is as long as its slowest
+tests and not their sum. `run.sh` prints how many it runs and, at the end, what an install took at its peak and how much
+swap was in use. Repository variables change the numbers: `E2E_PARALLEL` (at once), `E2E_STACK_MB` (memory counted for
+one, 1600) and `E2E_MEM_RESERVE_MB` (left to the host, 8192).
 
 All containers share one network namespace that has **no network**: no port is published on the runner, and no call can
-leave, from the browser or from a service (map tiles, geocoder, Sentry, mail). No service needs a mail server to start, so
-there is none: `requestEmailChange` answers that mail is not set up.
+leave, from the browser or from a service (map tiles, geocoder, Sentry, mail). The domain service is the one that calls
+outside, and its two calls are answered in its own process by `stack/fake-outside.mjs`: the mails of an email change are
+kept and the specs read them (`sentMails()` in `support/stack.ts`), and the place search knows three towns.
 
 Every key and password is made for the run and masked in the job log. A failed run uploads `e2e-failure` (test results,
 traces, service logs), scrubbed first; if the scrub fails, nothing is uploaded.
@@ -30,24 +42,27 @@ traces, service logs), scrubbed first; if the scrub fails, nothing is uploaded.
 One file, `tests/<area>.spec.ts`. Nothing to register.
 
 ```ts
-import { expect, expectScreen, test } from '../support/test.ts'
+import { expect, expectScreen, openSection, test } from '../support/test.ts'
 
 test('the clients page opens', async ({ signedInPage: page }) => {
-  await page.getByRole('link', { name: 'Clients' }).click()
-  await expect(page.getByRole('heading', { name: 'Clients' })).toBeVisible()
-  // The rows are whatever the specs before this one left: masked.
-  await expectScreen(page, 'list.png', [page.getByRole('table')])
+  await openSection(page, 'Clients')
+  await expect(page.getByText('No clients found.')).toBeVisible()
+  await expectScreen(page, 'list-empty.png')
 })
 ```
 
-- `tests/first-run.setup.ts` runs first and creates the admin. The specs share **one install**, in the order of their file
-  names, one at a time: a spec must not count on rows that another spec made or did not make.
-- Use `signedInPage`: one login for the whole run. Use `page` only to test signing in or out. The page is where the spec
-  before left it: start by moving to your area through the menu.
+- `tests/first-run.setup.ts` runs first on every install and creates the admin.
+- Use `signedInPage`: a page already signed in. Use `page` only to test signing in or out. Start by moving to your area
+  through the menu.
 - Move with the app's links, not `page.goto`: each load costs a refresh, and nginx limits it, the login and the domain
   service (`nginx/conf.d/20-rate-limit.conf`). A `429` in a trace means a spec is faster than the edge allows.
-- Leave no dialog open: the next spec gets the same page.
-- `expectScreen` masks `<time>` elements and dates written as `MM/DD/YYYY`. Pass more locators as its third argument for
+- A test makes the data it needs. Deleting it at the end is how delete is tested, not a duty to the next test.
+- The host is busy with as many installs as it has cores: wait for a state with `expect`, never for a time.
+- The browser is slowed to stay under the edge's rates (`support/pace.ts`). The service's own limits still hold: 20
+  logins per 15 minutes, 30 reveals a minute, 5 email changes and 10 password changes an hour.
+- A context a spec makes itself goes through `prepare(context)` first.
+- `expectScreen` pictures the whole page. It closes the toasts first (`{ toasts: true }` keeps them) and masks `<time>`
+  elements, dates written as `MM/DD/YYYY`, counts of days and meters. Pass more locators as its third argument for
   anything else that changes from run to run, such as a generated id.
 
 ## Baselines
