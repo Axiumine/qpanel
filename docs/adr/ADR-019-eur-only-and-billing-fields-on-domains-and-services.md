@@ -1,6 +1,6 @@
 # ADR-019 — EUR only, and a price, payment terms and invoice frequency on domains and services
 
-**Status:** accepted · **Date:** 2026-11-27 · **Deciders:** owner · **Plan:** — · **Supersedes:** — · **Superseded by:** —
+**Status:** accepted · **Date:** 2026-11-27 · **Deciders:** owner · **Plan:** — · **Supersedes:** — · **Superseded by:** [090](./ADR-090-a-servers-monthly-price-has-a-currency.md), the currency of a server's monthly price only
 
 ## Context
 
