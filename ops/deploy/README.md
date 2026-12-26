@@ -56,6 +56,69 @@ The four services and the SPA on **one Linux host of the LAN** (ADR-020), withou
   and hold the public `SESSION_VERIFY_KEY`: ADR-053), the database URL from logout, the migrator URL and the backup role's URL
   (`DATABASE_BACKUP_URL`, ADR-030) from every one. The preflight refuses an env file of a service that sets either of the two.
 
+## Other folders
+
+The table above is the default layout. A host that keeps qPanel elsewhere (a web server that holds all its sites under one
+folder, for example) changes three things: what the scripts are told, the units and nginx.
+
+| Variable | Default | Holds | Change with it |
+|---|---|---|---|
+| `QPANEL_ROOT` | `/opt/qpanel` | `releases/`, `current` | the units' `WorkingDirectory`, by a drop-in |
+| `QPANEL_WEB_ROOT` | `/srv/qpanel-admin` | `releases/`, `dist` | `root` in the nginx vhost: `<that folder>/dist` |
+| `QPANEL_CERT_DIR` | `/etc/nginx/certs` | `qpanel.crt`, `qpanel.key` | the two paths in `nginx/snippets/tls-certificate.conf` |
+
+The folders have the owners and modes of the table above, and the certificate's key is root's, mode 600.
+
+⚠️ Keep the first two out of `/home`, `/root`, `/run/user`, `/tmp` and `/var/tmp`: the units hide these from a service
+(`ProtectHome`, `PrivateTmp`).
+
+**The scripts** read the variables from their environment (`lib.sh` lists the others), and `sudo` drops the caller's. A run
+without them works on the default folders, so keep them in one place: a wrapper of root's, `/usr/local/sbin/qpanel-ops`,
+mode 755:
+
+```sh
+#!/bin/sh
+# qpanel-ops <script under ops/> <arguments…>: runs an ops script with the folders of this host.
+set -eu
+script=$1
+shift
+case $script in
+deploy/deploy.sh | deploy/preflight.sh | rotate/master-key.sh | rotate/keygrip.sh) ;;
+*)
+	echo "qpanel-ops: unknown script: $script" >&2
+	exit 64
+	;;
+esac
+export QPANEL_ROOT='/var/www/<site>/app' QPANEL_WEB_ROOT='/var/www/<site>/web' QPANEL_CERT_DIR='<certificate folder>'
+# Only if root's PATH does not find the nginx that serves the site (preflight runs `nginx -v`):
+# export PATH="<folder of nginx>:$PATH"
+exec "/opt/qpanel-ops/ops/$script" "$@"
+```
+
+```bash
+sudo qpanel-ops deploy/deploy.sh prod v1.1.0 --commit <sha>
+sudo QPANEL_RELEASE='/var/www/<site>/app/releases/<name>' qpanel-ops rotate/master-key.sh prod mint
+```
+
+**The units** name `/opt/qpanel`. Do not edit them: `preflight.sh` and `deploy.sh` compare them with the repo's. Give each
+service unit, the reminder's included, a drop-in (the timer needs none). It stays when a changed unit is installed again:
+
+```bash
+root='/var/www/<site>/app'    # QPANEL_ROOT
+for unit in qpanel-public-authorization qpanel-admin-authenticated-authorization \
+	qpanel-admin-authenticated-resource qpanel-authenticated-logout qpanel-domain-reminders; do
+	code=$unit
+	[ "$unit" != qpanel-domain-reminders ] || code=qpanel-admin-authenticated-resource    # it runs that service's code
+	sudo install -d -m 755 "/etc/systemd/system/$unit@.service.d"
+	printf '[Service]\nWorkingDirectory=%s/current/BEs/%s\n' "$root" "$code" |
+		sudo tee "/etc/systemd/system/$unit@.service.d/10-folders.conf" > /dev/null
+done
+sudo systemctl daemon-reload
+```
+
+In the rest of this file, read your folders for `/opt/qpanel` and `/srv/qpanel-admin`, and `sudo qpanel-ops deploy/…` or
+`sudo qpanel-ops rotate/…` for `sudo ops/…`.
+
 ## First deploy
 
 Run on the service host. The examples say `prod` and `v1.0.0`. A release is a **tag of this repo** (`v<major>.<minor>.<patch>`),
@@ -347,13 +410,26 @@ made before the migration loses everything written since
 
 A rollback also leaves keys alone. A release older than a key rotation reads the current ring and key set.
 
-If a rollback failed (exit 6): `systemctl status 'qpanel-*@prod'`, `journalctl -u <unit>`, then point the link at a
-release that worked and restart:
+⚠️ **Name the four units, never a pattern** such as `qpanel-*`: `systemctl` matches a pattern against the units it has
+loaded only, so a stopped unit, or a failed one after `reset-failed`, is skipped without a word, and a `restart` can start
+nothing.
+
+If a rollback failed (exit 6), look at the units:
+
+```bash
+systemctl status qpanel-public-authorization@prod qpanel-admin-authenticated-authorization@prod \
+	qpanel-admin-authenticated-resource@prod qpanel-authenticated-logout@prod
+```
+
+Read `journalctl -u <unit>`, then point the link at a release that worked and restart:
 
 ```bash
 sudo -u qpanel-deploy ln -sfn /opt/qpanel/releases/<name> /opt/qpanel/current
-sudo systemctl reset-failed 'qpanel-*@prod.service'    # a unit that kept failing is refused a start until then
-sudo systemctl restart 'qpanel-*@prod.service'
+# A unit that kept failing is refused a start until it is reset. "Unit … not loaded" here means it had nothing to reset.
+sudo systemctl reset-failed qpanel-public-authorization@prod qpanel-admin-authenticated-authorization@prod \
+	qpanel-admin-authenticated-resource@prod qpanel-authenticated-logout@prod
+sudo systemctl restart qpanel-public-authorization@prod qpanel-admin-authenticated-authorization@prod \
+	qpanel-admin-authenticated-resource@prod qpanel-authenticated-logout@prod
 ```
 
 The SPA's link, `/srv/qpanel-admin/dist`, points at `releases/<name>` in the same way.
@@ -375,7 +451,8 @@ sudo systemctl daemon-reload                                            # then r
 ## Day to day
 
 ```bash
-systemctl status 'qpanel-*@prod'
+systemctl status qpanel-public-authorization@prod qpanel-admin-authenticated-authorization@prod \
+	qpanel-admin-authenticated-resource@prod qpanel-authenticated-logout@prod
 journalctl -u qpanel-admin-authenticated-resource@prod -f
 sudo /opt/qpanel-ops/ops/deploy/preflight.sh prod
 readlink /opt/qpanel/current

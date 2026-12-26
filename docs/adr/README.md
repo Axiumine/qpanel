@@ -102,3 +102,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [095](./ADR-095-a-public-address-may-have-a-reverse-dns-name.md) | A server's public address may have a reverse DNS name | — | accepted |
 | [096](./ADR-096-the-tests-run-once-on-the-pull-request.md) | The tests run once, on the pull request; a tag proves that its tree was tested | supersedes ADR-068 and ADR-094 in part; amends ADR-057 | accepted |
 | [097](./ADR-097-the-whole-app-is-tested-end-to-end-on-the-parent-pull-request.md) | The whole app is tested end to end, with screenshots, on the parent's pull request | — | accepted |
+| [098](./ADR-098-no-tag-without-a-green-full-app-test.md) | No tag without a green full-app test | — | accepted |

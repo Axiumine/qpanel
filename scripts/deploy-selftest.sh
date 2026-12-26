@@ -631,6 +631,8 @@ order '4141 Z-v1' unhealthy
 deploy "$V2" prod v1.1.0
 check 'a rollback that fails too is its own exit code' equals "$RC" 6
 check 'and is said loudly' output_has 'THE ROLLBACK FAILED'
+check 'with each unit by name, so that a stopped one shows too' output_has \
+	'systemctl status qpanel-public-authorization@prod qpanel-admin-authenticated-authorization@prod qpanel-admin-authenticated-resource@prod qpanel-authenticated-logout@prod;'
 check 'current is the old release all the same' equals "$(current)" "$V1"
 
 make_fixture

@@ -128,7 +128,9 @@ finish() {
 			warn "$TAG was not deployed; the previous state is back. $RELEASE is kept for a look."
 			[ "$status" -ne 0 ] || status="$EX_UNHEALTHY"
 		else
-			warn "THE ROLLBACK FAILED. Check every unit: systemctl status 'qpanel-*@$ENV_NAME'; link: $QPANEL_ROOT/current"
+			# Each unit by name: a pattern skips the ones systemd has not loaded, so a stopped one would not show.
+			local -a units=("${SERVICES[@]/%/@$ENV_NAME}")
+			warn "THE ROLLBACK FAILED. Check every unit: systemctl status ${units[*]}; link: $QPANEL_ROOT/current"
 			status="$EX_ROLLBACK"
 		fi
 		if [ "$MIGRATED" -eq 1 ]; then
