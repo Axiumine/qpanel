@@ -43,8 +43,9 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
 - ⚠️ **The runners have no network guard** (owner, 2026-12-21, ADR-061): a job, one of a public repository included once approved,
   reaches the LAN and the host's own services (not a Dependabot pull request's: ADR-079). Running the installer again removes the guard from a host
   that still has it, without restarting a runner.
-- **Test databases in CI are Docker service containers** (`services:` with PostgreSQL and Redis images
-  pinned by digest), started per job and thrown away. Redis runs there **as a cluster** too, so a missing
+- **Test databases in CI are Docker containers a step of the job starts** (`docker run`, PostgreSQL and Redis images
+  pinned by digest), and removes at the end. A start whose host port does not bind is tried again: a rootless dockerd does
+  not see the ports the runner host holds, so no `services:` entry here (ADR-099). Redis runs there **as a cluster** too, so a missing
   hash tag fails in CI with `CROSSSLOT` instead of in production. CI runs `sql/bootstrap.sql` with
   `-v env=test -v migrator_password=… -v app_password=…` (throwaway values; `-v backup_password=…` too only where
   the job dumps the database, as db-setup's does). Runner hosts need Docker, Node 26.13.1, corepack, semgrep and trivy.
