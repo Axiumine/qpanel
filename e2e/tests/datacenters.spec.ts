@@ -1058,9 +1058,12 @@ test('SSH users, their secrets, keys, commands and knock', async ({ signedInPage
   await test.step('knock: the target is loopback, so nothing leaves the machine', async () => {
     await page.getByRole('button', { name: 'Send knock to open the SSH port of ssh-keys' }).click()
     await expectToast(page, 'The opening knock packets were sent to ssh-keys. This does not show that the port is open.')
+    await expectScreen(page, 'ssh-knock-sent.png', [], { toasts: true })
+    // One notice in a picture: whether the first is still up once the second has come depends on time.
+    await closeToasts(page)
     await page.getByRole('button', { name: 'Send knock to close the SSH port of ssh-keys' }).click()
     await expectToast(page, 'The closing knock packets were sent to ssh-keys. This does not show that the port is closed.')
-    await expectScreen(page, 'ssh-knock-sent.png', [], { toasts: true })
+    await expectScreen(page, 'ssh-knock-closed.png', [], { toasts: true })
     await closeToasts(page)
     await page.getByRole('button', { name: 'Hide commands of deploy' }).click()
   })
