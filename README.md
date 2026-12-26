@@ -36,7 +36,8 @@ Back office for a web agency. One admin keeps, in one place:
 | Domains | Name, registrar, expiry date, holder (a client), price in EUR with invoice frequency and payment terms; expiry warnings |
 | Subdomains | Optional, per domain, each tagged with an environment; `@` is the domain itself. Added with its services and database users in one step |
 | Services | Optional, per subdomain: name, optional server and address (IP or `localhost`), optional port, optional price (with invoice frequency and payment terms), notes. Server, address and port are unique together |
-| Datacenters | Name, provider, region, notes, and their servers |
+| Datacenters | Name, provider (from the list in Settings), region, notes, and their servers |
+| Datacenter providers | Kept in Settings: name, and optionally website, user name, password, logo and map colour |
 | SSH access | Per server: host and port, port knocking with ordered ports, jump host; any number of users, each with ordered ways to log in (public key, password, one-time code), every way with its own password, one-time secret and note, and keys (key file, security key or passkey, certificate); the knock, `ssh` and `~/.ssh/config` commands ready to copy |
 | Database instances | Per datacenter, any number of the same engine; standalone or multi-node (replica set, cluster), nodes may span datacenters; each serves one or more environments |
 | Management accounts | Per instance: username, password, engine-specific roles (e.g. `root`, `userAdminAnyDatabase`, `SUPERUSER`) |

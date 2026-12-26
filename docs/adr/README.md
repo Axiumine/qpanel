@@ -89,4 +89,5 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [081](./ADR-081-codeql-runs-on-the-codeql-runners.md) | CodeQL runs on the runners labelled `codeql` | amends ADR-060 | accepted |
 | [082](./ADR-082-a-database-node-runs-on-a-server.md) | A database node runs on a server and listens on a list of addresses | — | accepted |
 | [083](./ADR-083-the-approval-job-runs-on-the-self-hosted-runners.md) | The approval job runs on the self-hosted runners | supersedes ADR-060 in part | accepted |
+| [084](./ADR-084-datacenter-providers-are-a-list-kept-in-settings.md) | Datacenter providers are a list kept in Settings | — | accepted |
 | [085](./ADR-085-markdown-only-changes-run-no-gate.md) | A change to Markdown that no gate reads runs no gate | supersedes ADR-032 | accepted |
