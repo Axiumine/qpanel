@@ -55,6 +55,7 @@ ssh_access ◄──id_server── ssh_address                                 
 domain ◄──id_domain── domain_reminder
 admin ◄──id_admin── email_change
 admin ◄──id_admin── datacenter_map_view
+datacenter ◄──id_datacenter── datacenter_detail_map_view
 page_note (keyed by a page path, no foreign key)
 ```
 
@@ -75,6 +76,7 @@ page_note (keyed by a page path, no foreign key)
 | `datacenter_provider` | `name citext` unique, `website_url`, `username`, `id_secret`, `logo_mime`, `logo_bytes bytea`, `color` | ADR-084; only the name is required; `website_url` is `http(s)`; logo ≤ 128 KB, PNG, JPEG or WebP, both columns or neither; `color` is `#rrggbb` lower case, the colour of its datacenters on the map; the password is a `secret` (`datacenter_provider.password`), unique, restrict, deleted with the row by a trigger; cannot be deleted while a datacenter names it |
 | `datacenter` | `name` unique, `id_datacenter_provider NULL` (restrict), `region`, `geo_region`, `latitude`, `longitude`, `notes` | `region` or `geo_region`, or both (`NOT VALID`: a row from before is asked for one at its next save); `geo_region` is the name OpenStreetMap gives the place, set with both coordinates or not at all (ADR-078) |
 | `datacenter_map_view` | `id_admin smallint` PK and FK to `admin` (cascade), `latitude`, `longitude`, `zoom` 0–19 | where the datacenter map was last left, one row at most (ADR-078) |
+| `datacenter_detail_map_view` | `id_datacenter` PK and FK to `datacenter` (cascade), `latitude`, `longitude`, `zoom` 0–19 | where the map on a datacenter's page was last left; dropped by a trigger when its coordinates change (ADR-086) |
 | `page_note` | `page text` PK (a path, starting with `/`), `body` (never empty) | the note of one page of the panel, deleted when saved blank (ADR-087) |
 | `server` | `id_datacenter` (restrict), `name citext`, `notes`, `public_ipv4`, `public_ipv6`, `private_ipv4`, `private_ipv6`, `floating_ips` (all `inet[]`, empty by default), `cpu_count`, `ram_gb`, `monthly_price_cents`, `renewal_months`, `id_iso_image` (restrict), all `NULL` | `cpu_count` and `ram_gb` above 0, the price of a month in euro cents ≥ 0, `renewal_months` 1, 2, 4, 6, 12, 24, 36 or 48 (ADR-077); each address list holds 32 single hosts at most, of its family (`floating_ips`: either), none unique (ADR-076); unique (`id_datacenter`, `name`); cannot be deleted while a service or a database node runs on it (ADR-038, ADR-082), or while a server is reached through one of its SSH users (ADR-039) |
 | `server_disk` | `id_server` (cascade), `position`, `size_gb`, `technology disk_technology` | a server's disks in order; unique (`id_server`, `position`), `size_gb` above 0 (ADR-077) |
