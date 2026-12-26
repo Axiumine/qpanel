@@ -44,6 +44,7 @@ datacenter_provider ◄──id_datacenter_provider── datacenter          da
 datacenter ◄──id_datacenter── db_instance_node ◄────────────────────────────────────────────────────────┤
 iso_image ◄──id_iso_image── server ◄──id_server── server_disk
 gpu ◄──id_gpu── server_gpu ──id_server──► server
+server ◄──id_server── server_reverse_dns
 server ◄──id_server── db_instance_node ◄── db_instance_node_address
                                                                                        db_account ◄─────┘
 secret ◄── id_secret (db_account, app_database_user)        admin (singleton)        audit_event (append-only)
@@ -82,6 +83,7 @@ page_note (keyed by a page path, no foreign key)
 | `page_note` | `page text` PK (a path, starting with `/`), `body` (never empty) | the note of one page of the panel, deleted when saved blank (ADR-087) |
 | `server` | `id_datacenter` (restrict), `name citext`, `notes`, `public_ipv4`, `public_ipv6`, `private_ipv4`, `private_ipv6`, `floating_ips` (all `inet[]`, empty by default), `cpu_count`, `ram_gb`, `monthly_price_cents`, `monthly_price_currency` default `eur`, `renewal_months`, `renewal_date`, `id_iso_image` (restrict), all `NULL` | `cpu_count` and `ram_gb` above 0, the price of a month in cents of its currency ≥ 0 (ADR-090), `renewal_months` 1, 2, 4, 6, 12, 24, 36 or 48 (ADR-077), counted from `renewal_date` (ADR-089); each address list holds 32 single hosts at most, of its family (`floating_ips`: either), none unique (ADR-076); an entry of `public_ipv6` may carry a prefix length, such as `/64` (ADR-091); unique (`id_datacenter`, `name`); cannot be deleted while a service or a database node runs on it (ADR-038, ADR-082), or while a server is reached through one of its SSH users (ADR-039) |
 | `server_disk` | `id_server` (cascade), `position`, `size_gb`, `technology disk_technology` | a server's disks in order; unique (`id_server`, `position`), `size_gb` above 0 (ADR-077) |
+| `server_reverse_dns` | `id_server` (cascade), `address inet`, `name` | the reverse DNS name of a public address; unique (`id_server`, `address`), `name` 1 to 253 characters; a trigger drops the row when the address leaves `public_ipv4` or `public_ipv6` (ADR-095) |
 | `iso_image` | `name citext` unique, `image_mime`, `image_bytes` | the ISO images of the settings; the picture is optional, PNG, JPEG or WebP of at most 128 KB; cannot be deleted while a server names it (ADR-077) |
 | `gpu` | `name citext` unique | the GPU models of the settings; cannot be deleted while a server has it (ADR-092) |
 | `server_gpu` | `id_server` (cascade), `id_gpu` (restrict), `position`, `quantity` | a server's GPUs in order, one row per model; unique (`id_server`, `id_gpu`) and (`id_server`, `position`), `quantity` above 0 (ADR-092) |

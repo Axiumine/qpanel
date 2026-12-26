@@ -99,3 +99,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [092](./ADR-092-gpus-are-a-list-kept-in-settings.md) | GPU models are a list kept in Settings, and a server counts them | — | accepted |
 | [093](./ADR-093-every-table-column-is-sorted-and-filtered.md) | Every data column of every table is sorted and filtered | — | accepted |
 | [094](./ADR-094-full-coverage-of-every-handwritten-file-before-a-tag.md) | Full coverage of every handwritten file before a tag | — | accepted |
+| [095](./ADR-095-a-public-address-may-have-a-reverse-dns-name.md) | A server's public address may have a reverse DNS name | — | accepted |
