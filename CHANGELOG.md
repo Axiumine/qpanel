@@ -29,6 +29,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A datacenter's page names its GEO Region without its coordinates.
 
+### Fixed
+
+- The browser console no longer warns of an unrecognised `interest-cohort` feature: nginx does not send it in `Permissions-Policy`.
+
 ## [0.3.0] - 2026-12-26
 
 ### Added
