@@ -7,7 +7,7 @@ set -euo pipefail
 . "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
 
 mkdir -p "$E2E_WORK/out/logs"
-for name in edge pg redis mail public refresh resource logout; do
+for name in edge pg redis public refresh resource logout; do
   docker logs "$E2E_ID-$name" > "$E2E_WORK/out/logs/$name.log" 2>&1 || true
 done
 for file in qpanel.access.log qpanel.error.log; do

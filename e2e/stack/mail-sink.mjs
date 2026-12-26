@@ -1,15 +1,27 @@
-// The stack's mail server, in a container of its own beside the services (up.sh). It stands in for SocketLabs: the
-// processes that send mail post to it over HTTP (fake-outside.mjs points them here), it takes only the server id and key
+// The stack's mail server, preloaded into the domain service (up.sh, `node --import`). It stands in for SocketLabs: a
+// process that sends mail posts to it over HTTP (fake-outside.mjs points it here), it takes only the server id and key
 // the stack was configured with, keeps each mail and serves them to the specs.
 //
 // It also plays the timer of the domain reminder: a spec asks, and the command the systemd unit runs
-// (ops/deploy/systemd/qpanel-domain-reminders@.service) runs as a process of its own, with this container's environment,
-// which is the unit's: PostgreSQL and mail, no Redis and no key.
+// (ops/deploy/systemd/qpanel-domain-reminders@.service) runs as a process of its own, with the unit's environment alone:
+// PostgreSQL and mail, no Redis and no key.
+//
+// No container of its own: the runner's kernel gives its user a limited number of keys, each container takes one, and
+// the installs that run at once are already close to it.
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import { text } from 'node:stream/consumers'
 
-const RESOURCE = '/app/BEs/qpanel-admin-authenticated-resource'
+const UNIT_ENV = [
+  'NODE_ENV',
+  'DATABASE_URL',
+  'SOCKETLABS_SERVER_ID',
+  'SOCKETLABS_SERVER_APIKEY',
+  'EMAIL_FROM',
+  'PLATFORM_NAME',
+  'APP_DOMAIN'
+]
+
 const mails = []
 
 /** What SocketLabs' Injection API answers: its verdict is `ErrorCode`, on a 200. */
@@ -30,7 +42,11 @@ const remind = () =>
     const command = spawn(
       process.execPath,
       ['--disable-sigusr1', '--import', '/app/e2e/stack/fake-outside.mjs', 'src/cli/domainReminders.mts'],
-      { cwd: RESOURCE, stdio: ['ignore', 'pipe', 'pipe'], timeout: 120_000 }
+      {
+        env: Object.fromEntries(UNIT_ENV.map((name) => [name, process.env[name]])),
+        stdio: ['ignore', 'pipe', 'pipe'],
+        timeout: 120_000
+      }
     )
     let output = ''
 
@@ -62,4 +78,6 @@ createServer((request, response) => {
       response.end()
     }
   )
-}).listen(8025, '127.0.0.1')
+})
+  .listen(8025, '127.0.0.1')
+  .unref()

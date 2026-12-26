@@ -1,5 +1,5 @@
 // Preloaded (`node --import`) into the processes that call outside: the domain service (up.sh) and the domain reminder
-// command (mail-sink.mjs). The stack has no network, so those calls end here: a mail (SocketLabs) is sent on, as it is,
+// command it runs (mail-sink.mjs). The stack has no network, so those calls end here: a mail (SocketLabs) is sent on, as it is,
 // to the stack's mail server on 127.0.0.1:8025 (mail-sink.mjs); the place search (Nominatim) answers from the list below.
 const PLACES = [
   { display_name: 'Falkenstein, Vogtlandkreis, Saxony, Germany', lat: '50.4777', lon: '12.3649' },
