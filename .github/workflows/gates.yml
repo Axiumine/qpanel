@@ -1,5 +1,4 @@
-# The gates of this repository, run on GitHub — the second caller of the self-test
-# gate this repository's .githooks/pre-push runs locally.
+# The gates of this repository, run on GitHub: its tests, which no hook runs (ADR-068, ADR-080).
 #
 # This repository ships no package: every application is a sub-repo with gates of its
 # own. What it does own are the cross-repo checks under scripts/, and their self-tests
@@ -7,7 +6,10 @@
 # That is also why this job checks out no submodule: what it checks is this repository's
 # own, and each package repository runs its own gates.
 #
-# A pull request, or a push to main, that only adds or edits Markdown no gate reads runs neither gate (ADR-085): the job
+# Both gates are tests, and the tests run once, on the pull request (ADR-096): a merge to main runs nothing here, since the
+# ruleset merges only a branch that is up to date with main, so the merged tree is the tree the pull request tested.
+#
+# A pull request that only adds or edits Markdown no gate reads runs neither gate (ADR-085): the job
 # still runs and reports its check, which the ruleset requires. See the step "Is this a documentation-only change".
 #
 # ⚠️ The jobs run on the owner's self-hosted runners and never on a GitHub-hosted image:
@@ -24,31 +26,28 @@
 #
 # ⚠️ Every `uses:` is pinned to a commit SHA, not a tag: a tag is mutable.
 #
-# The pre-push hook's second gate, the nginx suite (nginx/test/run.sh), is Gate 2 below. It
+# The second gate, the nginx suite (nginx/test/run.sh), is Gate 2 below. It
 # needs an nginx, and the runners have Docker, so it runs in the official image, pinned by digest
 # in nginx/test/run.sh: this is one of the two places a container is allowed (parent CLAUDE.md,
 # §CI). A developer machine runs the same suite on a native nginx.
 name: Gates
 
 on:
-  push:
-    branches: ['main']
   pull_request:
     branches: ['main']
 
 permissions:
   contents: read
 
-# S-40: a new push to a pull request cancels the run of the one before it. A push to `main` never cancels and never waits for another: its group
-# is the run's own id, so every commit of `main` is judged.
+# S-40: a new push to a pull request cancels the run of the one before it.
 concurrency:
-  group: gates-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: gates-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   # Owner rule (2026-12-14, parent ADR-051): a pull request from outside the Axiumine team waits for an Axiumine developer's approval
   # before any job reaches a runner; Dependabot's does not (owner, 2026-12-22, parent ADR-073). The environment `pr-approval` holds the reviewers; this job only waits in it,
-  # and `gates` needs it. A push and a tag skip it. Until the environment has its reviewers (a setting of the owner's) it passes at once.
+  # and `gates` needs it. Until the environment has its reviewers (a setting of the owner's) it passes at once.
   approval:
     name: approval
     # Only a pull request from a fork waits (parent ADR-073). One from a branch of this repository is by the owner, the assistant or
@@ -87,13 +86,10 @@ jobs:
 
       # Documentation only? (ADR-085.) A change that only adds or edits Markdown no gate reads runs none of the
       # steps whose `if` reads this step's output. A pull request is compared with the commit it is merged into, or else with
-      # the newest commit of its branch that passed this file; a push to main with the head of the latest SUCCESSFUL run of
-      # this file on main, never github.event.before: a code commit whose run failed or was cancelled must not be hidden by a
-      # documentation commit on top of it. A tag, a release calling this file, a schedule, an API or git error and a step that
-      # did not run: every step. The token is the job's own, with `actions: read`; the rule is in .githooks/docs-only.sh.
+      # the newest commit of its branch that passed this file. An API or git error runs every step. The token is the job's own,
+      # with `actions: read`; the rule is in .githooks/docs-only.sh.
       - name: Is this a documentation-only change
         id: docs
-        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         env:
           GITHUB_TOKEN: ${{ github.token }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}

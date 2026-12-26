@@ -6,7 +6,8 @@
 
 Each service and the web app have gates of their own, each against its own datastores and, for the web app, against no
 service at all. Nothing showed that the commits the parent pins work together, behind the edge the parent configures,
-from a fresh install. The owner wants that shown before any tag (2026-12-26), and no test run twice for one change.
+from a fresh install. The owner wants that shown before any tag (2026-12-26), and no test run twice for one change, as
+for the other tests ([ADR-096](./ADR-096-the-tests-run-once-on-the-pull-request.md)).
 
 ## Options considered
 

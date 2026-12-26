@@ -62,7 +62,7 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [054](./ADR-054-the-hardened-runner-opens-named-lan-endpoints.md) | The hardened runner opens named LAN endpoints, one address and one port each | amends ADR-051 | superseded by 061 |
 | [055](./ADR-055-the-qodana-token-comes-from-infisical-alone-read-with-the-sdk.md) | The Qodana token comes from Infisical alone, read with the official SDK | supersedes ADR-041 in part | accepted |
 | [056](./ADR-056-no-dedicated-runner-group.md) | No dedicated runner group: public repositories' jobs run on the Default group | supersedes ADR-051 in part | accepted |
-| [057](./ADR-057-qodana-runs-once-per-release-in-ci-and-never-on-the-workstation.md) | Qodana runs once per release, in CI, and never on the workstation | supersedes ADR-055 and ADR-041; amends ADR-011 | accepted |
+| [057](./ADR-057-qodana-runs-once-per-release-in-ci-and-never-on-the-workstation.md) | Qodana runs once per release, in CI, and never on the workstation | supersedes ADR-055 and ADR-041; amends ADR-011 | accepted; where the coverage report comes from: superseded by 096 |
 | [058](./ADR-058-main-changes-only-through-a-merged-pull-request.md) | `main` changes only through a merged pull request | supersedes ADR-017; amends ADR-051 | accepted; Dependabot's approval: superseded by 073 |
 | [059](./ADR-059-the-services-stay-on-sentry-node-10.md) | The services stay on `@sentry/node` 10 | — | accepted |
 | [060](./ADR-060-cheap-ci-jobs-run-on-the-app1-org-runner.md) | The CodeQL and approval jobs run on the `app1` org runner, a fork's pull request on a GitHub-hosted one | amends ADR-014 and ADR-051 | CodeQL: superseded by 081; approval: by 082 |
@@ -73,7 +73,7 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [065](./ADR-065-services-reload-the-keygrip-keys-while-running.md) | The services reload the Keygrip keys while running | amends ADR-025 | accepted |
 | [066](./ADR-066-one-system-user-per-service.md) | One system user per service | amends ADR-025 | accepted |
 | [067](./ADR-067-the-web-app-mutates-in-parts-in-ci.md) | The web app mutates its source in parts in CI | — | accepted |
-| [068](./ADR-068-heavy-checks-run-at-a-release-tag.md) | Heavy checks run at a release tag; the git hooks stay light | supersedes ADR-011 in part | accepted; what the hooks run: superseded by 080 |
+| [068](./ADR-068-heavy-checks-run-at-a-release-tag.md) | Heavy checks run at a release tag; the git hooks stay light | supersedes ADR-011 in part | accepted; what the hooks run: superseded by 080; coverage on `main` and on a tag: superseded by 096 |
 | [069](./ADR-069-a-service-says-where-it-runs-and-what-it-runs.md) | A service says where it is reached, which version it runs and where its source is | — | accepted |
 | [070](./ADR-070-a-connection-string-may-choose-its-nodes-by-role.md) | A connection string may choose its nodes by role | amends ADR-034 | accepted |
 | [071](./ADR-071-the-resource-service-can-send-the-port-knock.md) | The resource service can send a server's port knock | amends ADR-039 | accepted |
@@ -98,6 +98,7 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [091](./ADR-091-a-public-ipv6-may-carry-a-prefix-length.md) | A server's public IPv6 may carry a prefix length | supersedes ADR-076 in part | accepted |
 | [092](./ADR-092-gpus-are-a-list-kept-in-settings.md) | GPU models are a list kept in Settings, and a server counts them | — | accepted |
 | [093](./ADR-093-every-table-column-is-sorted-and-filtered.md) | Every data column of every table is sorted and filtered | — | accepted |
-| [094](./ADR-094-full-coverage-of-every-handwritten-file-before-a-tag.md) | Full coverage of every handwritten file before a tag | — | accepted |
+| [094](./ADR-094-full-coverage-of-every-handwritten-file-before-a-tag.md) | Full coverage of every handwritten file before a tag | — | accepted; which run a tag reads: superseded by 096 |
 | [095](./ADR-095-a-public-address-may-have-a-reverse-dns-name.md) | A server's public address may have a reverse DNS name | — | accepted |
+| [096](./ADR-096-the-tests-run-once-on-the-pull-request.md) | The tests run once, on the pull request; a tag proves that its tree was tested | supersedes ADR-068 and ADR-094 in part; amends ADR-057 | accepted |
 | [097](./ADR-097-the-whole-app-is-tested-end-to-end-on-the-parent-pull-request.md) | The whole app is tested end to end, with screenshots, on the parent's pull request | — | accepted |

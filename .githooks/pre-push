@@ -5,7 +5,7 @@
 # submodule pointers. It ships no package: every application is a sub-repo with its own .githooks/.
 #
 # Soft hooks (owner, 2026-12-22, ADR-068): no test runs here. The self-tests (scripts/*-selftest.sh) and the nginx suite
-# run in CI (.github/workflows/gates.yml) on every pull request and on main. The one gate left is light: every shell file
+# run in CI (.github/workflows/gates.yml) on every pull request (ADR-096). The one gate left is light: every shell file
 # parses.
 #
 # ⚠️ This repo has no package.json, so nothing restores `core.hooksPath` for it.

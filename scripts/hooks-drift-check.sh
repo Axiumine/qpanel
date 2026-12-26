@@ -27,6 +27,8 @@
 #      byte-identical to the root's. The package hooks source it and their gates.yml runs it.
 #   8. `.github/tools/read-infisical-secret.py` (the reader of the Qodana job of a release, ADR-057) exists in
 #      every package repo and is byte-identical to qpanel-common's, the reference. The root has no package and no copy.
+#   9. `.github/tools/tested-tree.sh` (what a tag runs instead of the tests, ADR-096) exists in every package repo and is
+#      byte-identical to the root's, which ./scripts/tested-tree-selftest.sh proves.
 #
 # A submodule listed in `.gitmodules` that is not checked out is skipped with a note: there is nothing to
 # compare, and `./scripts/bootstrap.sh` is what checks it out.
@@ -35,8 +37,8 @@
 # throwaway one; the default is the workspace this script lives in.
 #
 # Exit 0 = no drift. Exit 1 = drift, each one named. Exit 2 = the check could not run (no `.gitmodules`,
-# no root hook, no env-file or documentation-only rule, or no rule lines in the root's hook to compare against) — a check that cannot measure
-# is not a pass.
+# no root hook, no env-file or documentation-only rule, no tested-tree guard, or no rule lines in the root's hook to compare
+# against) — a check that cannot measure is not a pass.
 set -uo pipefail
 
 # A hook runs this with the calling repository's GIT_DIR exported (always so from a linked worktree), and a
@@ -94,6 +96,8 @@ ROOT_ENV_RULE="$ROOT/.githooks/env-file.sh"
 [ -f "$ROOT_ENV_RULE" ] || cannot_run 'the root has no .githooks/env-file.sh — nothing to compare the others with.'
 ROOT_DOCS_RULE="$ROOT/.githooks/docs-only.sh"
 [ -f "$ROOT_DOCS_RULE" ] || cannot_run 'the root has no .githooks/docs-only.sh — nothing to compare the others with.'
+ROOT_TESTED_TREE="$ROOT/.github/tools/tested-tree.sh"
+[ -f "$ROOT_TESTED_TREE" ] || cannot_run 'the root has no .github/tools/tested-tree.sh — nothing to compare the others with.'
 
 for name in "${RULE_NAMES[@]}"; do
 	grep -Eq "^${name}\\+?=" "$ROOT_PRE_COMMIT" ||
@@ -219,6 +223,17 @@ for file in .github/tools/read-infisical-secret.py; do
 			fail "$repo — $file differs from $reference's"
 		fi
 	done
+done
+
+# ---------------------------------------------------------------------------------------------------
+# 9. what a tag runs instead of the tests is the root's text
+# ---------------------------------------------------------------------------------------------------
+for repo in "${PACKAGES[@]}"; do
+	if cmp -s "$ROOT_TESTED_TREE" "$ROOT/$repo/.github/tools/tested-tree.sh"; then
+		pass "$repo — tested-tree.sh is byte-identical to the root's"
+	else
+		fail "$repo — .github/tools/tested-tree.sh differs from the root's (or is missing)"
+	fi
 done
 
 # ---------------------------------------------------------------------------------------------------

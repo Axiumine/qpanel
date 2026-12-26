@@ -1,14 +1,16 @@
 # CI, hooks and gates
 
-What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md`; read it before you touch a hook, `gates.yml`, a runner setting, Dependabot or a documentation-only change. Why: ADR-011, ADR-014, ADR-029, ADR-058, ADR-061, ADR-068, ADR-079, ADR-080, ADR-081, ADR-082, ADR-085.
+What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md`; read it before you touch a hook, `gates.yml`, a runner setting, Dependabot or a documentation-only change. Why: ADR-011, ADR-014, ADR-029, ADR-058, ADR-061, ADR-068, ADR-079, ADR-080, ADR-081, ADR-082, ADR-085, ADR-096.
 
 - **`main` changes only through a merged pull request** (ADR-058), in all eight repositories: branch `<type>/<slug>` in a worktree, push
-  (the pre-push hook runs its light gates), `gh pr create`, wait for the required checks, `gh pr merge --rebase --delete-branch`, then
+  (the pre-push hook runs its light gates), `gh pr create`, wait for the required checks, `gh pr merge --merge --delete-branch`, then
   `git pull --ff-only` in the main checkout. The ruleset refuses a direct push and asks for no approval.
+- **Signed commits** (owner, 2026-12-26): the default branch of every repository takes signed commits only, with no bypass. Sign
+  each commit (`commit.gpgsign`, never `--no-gpg-sign`) and merge with a merge commit: GitHub cannot sign a rebase merge.
 - **Required checks** (2026-12-22): the ruleset `main: merge only with green CI` refuses a merge until `gates`,
   `Analyze JavaScript and TypeScript`, `CodeQL` and `pr-agent / Review` are green on the head commit; in `qpanel-admin` also `checks`.
-  The branch does not have to be up to date with `main`. ⚠️ Each new commit starts `pr-agent` again, so fix what a reviewer found
-  before the push. When its model times out the check fails: run the job again; there is no way around it.
+  The branch must be up to date with `main` (2026-12-26, ADR-096): when GitHub refuses the merge, update the branch and let CI run
+  again. ⚠️ Each new commit starts `pr-agent` again, so fix what a reviewer found before the push. When its model times out the check fails: run the job again; there is no way around it.
 - ⚠️ **CI runs only on the owner's self-hosted runners, never on GitHub-hosted ones** (owner,
   2026-11-25). Every job declares `runs-on: [self-hosted, Linux, X64]` — never `ubuntu-latest` or any
   other GitHub-hosted image.
@@ -53,8 +55,9 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
 |---|---|
 | `pre-commit` | secret guard, lint and format of the staged files |
 | `pre-push` | lint, types; in the root, that every shell file parses |
-| pull request and `main` | semgrep, trivy, lint, types, the tests with 100% coverage and `qpanel-common`'s exports contract; in the root, the self-tests and the nginx suite |
-| `v*` tag | all of that, plus mutation testing (100) and Qodana |
+| pull request | semgrep, trivy, lint, types, the tests with 100% coverage and `qpanel-common`'s exports contract; in the root, the self-tests and the nginx suite |
+| push to `main` | semgrep, trivy, lint, types; no test. The root's `gates.yml` does not run on it |
+| `v*` tag | the guard of a tested tree, semgrep, trivy, lint, types, mutation testing (100) and Qodana |
 | in the root, a pull request that moves a submodule pointer or changes `e2e/` or `nginx/` | the whole app end to end, with screenshots ([`e2e/`](../e2e/README.md), ADR-097); never on `main`, a tag or a fork |
 
   ⚠️ No hook runs a test or a scan: run `yarn test:cov` yourself before a push. A repository without a `v*` tag never runs mutation testing.
@@ -75,13 +78,18 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
     checks the real tree when you run it: run it after changing any hook. `commit-msg` and the
     secret-guard rule lines and `env-file.sh` must stay byte-identical in all 8 repos, and the four
     services share one pair of hooks.
+- **The tests run once, on the pull request** (owner, 2026-12-26, ADR-096): not on `main`, not on a `v*` tag, not in `release.yml`.
+  On a tag `.github/tools/tested-tree.sh` (identical in the root and the seven package repositories) fails the run unless the tagged
+  commit's tree is the head of a pull request merged into `main` on which `gates.yml` passed, and a pull request run still has the
+  coverage report of that code; Qodana reads that report. The report is kept 90 days, so ⚠️ tag within 90 days of the last pull
+  request that was not documentation only, and tag only what a pull request left on `main`: a `v*` tag cannot be moved.
 - **Documentation-only changes run no gate** (ADR-085): `*.md` in any folder, added or edited. `gates.yml` runs no gate
   step and `codeql.yml` no analysis, on a pull request and on a push to `main`, in all eight repositories; the jobs still
   run, so the required checks are reported (a pull request uploads an empty result for `CodeQL`). A package's `pre-push`
   runs lint alone. The unit is the commit: documentation commits on top of a pull request's commit that passed skip too.
   Not documentation: a `*.md` under `src/`, `test/`, `migrations/`, `sql/` or `redis/`, a **new** root
   `README*` or `LICENSE*`, and anything deleted, renamed or mixed with another file. A tag, a release, a schedule and any
-  doubt run everything. ⚠️ A test or gate that starts to read a `*.md` adds its path to `.githooks/docs-only.sh`, which
+  doubt skip nothing. ⚠️ A test or gate that starts to read a `*.md` adds its path to `.githooks/docs-only.sh`, which
   stays byte-identical in all 8 repos.
 - **CodeQL and OpenSSF Scorecard** (`codeql.yml`, `scorecard.yml`) run on all eight repositories, which are public
   (ADR-044). Their jobs still carry `if: !github.event.repository.private`, since GitHub's free plan refuses code scanning on a
@@ -97,7 +105,8 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
   `ossf/scorecard-action` and `Axiumine`'s, each pinned by a full commit SHA, and Dependabot security updates are on. **A new
   third-party action must be added to that list first** (Settings › Actions › General), or the workflow that uses it does not start.
 - **Repository settings** (ADR-046, ADR-058), on all eight: the ruleset `main-protection` (a pull request with no required
-  approval, no deletion, no non-fast-forward push, no bypass) and private vulnerability reporting.
+  approval, no deletion, no non-fast-forward push, no bypass), the organisation's ruleset `default branch: signed commits`, and
+  private vulnerability reporting.
 - **OpenSSF Best Practices** (`bestpractices.dev`): the project is registered on the root repository, and
   `.bestpractices.json` there proposes its answers. Change an answer in that file when the fact behind it changes.
 - **Dependabot is on** (owner, 2026-11-27). It covers GitHub Actions and the public npm packages, the
@@ -106,7 +115,7 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
   pull request run on the `dependabot-ci` runners (ADR-079), with no approval (owner, 2026-12-22, ADR-073).
 
   To merge one of its pull requests (only when the owner asks, ADR-058): look at its branch as below, wait for its required checks, then
-  `gh pr merge --rebase`. If `main` has moved, comment `@dependabot rebase` first.
+  `gh pr merge --merge`. If `main` has moved, comment `@dependabot rebase` first.
 - **Dependabot waits a week** (S-10): every update entry of the eight `dependabot.yml` has a `cooldown` (7 days, 10 for a minor and 7 for a patch
   of the npm packages; no longer wait for a major since 2026-12-22, when the owner dropped it), so a release that was published and pulled within days never becomes a pull request. A security
   update is not delayed. **Look at a bot's branch without secrets before you run it**: its install scripts and its toolchain run on your
