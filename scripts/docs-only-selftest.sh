@@ -294,15 +294,18 @@ printf '\ndocs-only, the decision of the CI job: a push to main\n\n'
 mkdir -p "$FIXTURES/bin"
 cat > "$FIXTURES/bin/curl" <<-'STUB'
 	#!/usr/bin/env bash
-	# Records its arguments and its stdin, then answers as the case says.
-	printf '%s\n' "$@" > "$CURL_ARGS"
+	# Records its arguments and its stdin, then answers as the case says: the check runs of a commit, or the runs of a workflow.
+	printf '%s\n' "$@" >> "$CURL_ARGS"
 	cat > "$CURL_STDIN"
 	[ "$CURL_EXIT" = 0 ] || exit "$CURL_EXIT"
-	cat "$CURL_ANSWER"
+	case " $* " in
+		*/check-runs*) cat "$CURL_CHECKS" ;;
+		*) cat "$CURL_ANSWER" ;;
+	esac
 STUB
 chmod +x "$FIXTURES/bin/curl"
 
-export CURL_ARGS="$FIXTURES/curl-args" CURL_STDIN="$FIXTURES/curl-stdin" CURL_ANSWER="$FIXTURES/curl-answer"
+export CURL_ARGS="$FIXTURES/curl-args" CURL_STDIN="$FIXTURES/curl-stdin" CURL_ANSWER="$FIXTURES/curl-answer" CURL_CHECKS="$FIXTURES/curl-checks"
 TOKEN=a-made-up-token-for-the-self-test
 
 # $1 = head_sha, $2 = conclusion, $3 = event, $4 = head_branch.
@@ -317,7 +320,7 @@ decide() {
 	shift
 	rm -f "$CURL_ARGS" "$CURL_STDIN"
 	env PATH="$FIXTURES/bin:$PATH" CURL_EXIT=0 GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/main GITHUB_SHA="$head" \
-		GITHUB_TOKEN="$TOKEN" GITHUB_API_URL=https://api.invalid GITHUB_REPOSITORY=owner/repo PR_HEAD_SHA= WORKFLOW=gates.yml "$@" \
+		GITHUB_TOKEN="$TOKEN" GITHUB_API_URL=https://api.invalid GITHUB_REPOSITORY=owner/repo PR_HEAD_SHA= PR_HEAD_REF= PR_HEAD_REPO= WORKFLOW=gates.yml "$@" \
 		bash -c 'exec bash "$1" ci "$WORKFLOW"' _ "$RULE" > "$FIXTURES/ci-out" 2>&1
 }
 
@@ -403,7 +406,69 @@ accepts 'it says so, naming the commit it is merged into' grep -qF "documentatio
 refuses 'and asks the API nothing' test -e "$CURL_ARGS"
 accepts 'it needs no token' decide_pr "$PR_DOCS" "$README_HEAD" GITHUB_TOKEN=
 refuses 'a pull request that changes code' decide_pr "$(merge_of code "$BASE" "$CODE_HEAD")" "$CODE_HEAD"
-refuses 'a documentation commit on top of a code commit of the same pull request' decide_pr "$(merge_of both "$BASE" "$ON_CODE")" "$ON_CODE"
+
+# A documentation commit on top of code in the same pull request: skipped only once the code under it has passed.
+PR_BOTH=$(merge_of both "$BASE" "$ON_CODE")
+
+# Each argument is one run, newest first: <head>[:<conclusion>[:<event>[:<branch>[:<repository>]]]].
+runs() {
+	local run sha conclusion event branch repository list=''
+	for run in "$@"; do
+		IFS=: read -r sha conclusion event branch repository <<< "$run"
+		list+="${list:+,}{\"head_sha\":\"$sha\",\"conclusion\":\"${conclusion:-success}\",\"event\":\"${event:-pull_request}\","
+		list+="\"head_branch\":\"${branch:-feat/x}\",\"head_repository\":{\"full_name\":\"${repository:-owner/repo}\"}}"
+	done
+	printf '{"workflow_runs":[%s]}\n' "$list" > "$CURL_ANSWER"
+}
+
+# $1 = the conclusion of the check, $2 = the id of the app that made it.
+checks() {
+	printf '{"check_runs":[{"name":"CodeQL","conclusion":"%s","app":{"id":%s}}]}\n' "$1" "${2:-57789}" > "$CURL_CHECKS"
+}
+
+# The same pull request as the branch feat/x of this repository; the arguments replace its environment.
+later() { decide_pr "$PR_BOTH" "$ON_CODE" PR_HEAD_REF=feat/x PR_HEAD_REPO=owner/repo "$@"; }
+
+runs "$CODE_HEAD"
+accepts 'documentation on top of a commit of the branch that passed' later
+accepts 'it says so, naming that commit' grep -qF "documentation only since $CODE_HEAD" "$FIXTURES/ci-out"
+accepts 'it asks for the runs of this branch' grep -qxF 'branch=feat/x' "$CURL_ARGS"
+accepts 'the successful ones of pull requests' grep -qxF 'event=pull_request&status=success&per_page=50' "$CURL_ARGS"
+accepts 'of the workflow that asks' grep -qxF 'https://api.invalid/repos/owner/repo/actions/workflows/gates.yml/runs' "$CURL_ARGS"
+refuses 'and for no check' grep -qF 'check-runs' "$CURL_ARGS"
+runs "$SIDE" "$CODE_HEAD"
+accepts 'a run of a commit that is not under the head is passed over' later
+runs
+refuses 'no commit of the branch has passed' later
+runs "$BASE"
+refuses 'only a commit under the code has passed: the code is unverified' later
+runs "$SIDE"
+refuses 'only a commit that is not under the head has passed' later
+runs "$ON_CODE"
+refuses 'only the head itself has passed (a re-run)' later
+for run in failure cancelled success:push success:pull_request:other success:pull_request:feat/x:fork/repo; do
+	runs "$CODE_HEAD:$run"
+	refuses "a run that is $run" later
+done
+runs "$CODE_HEAD"
+refuses 'a pull request from a fork' later PR_HEAD_REPO=fork/repo
+refuses 'a fork asks nothing' test -e "$CURL_ARGS"
+refuses 'no branch name' later PR_HEAD_REF=
+refuses 'no token for a later commit' later GITHUB_TOKEN=
+refuses 'a list of runs that cannot be read' later CURL_EXIT=22
+
+checks success
+accepts 'for CodeQL, a commit whose CodeQL check passed' later WORKFLOW=codeql.yml
+accepts 'the check of that commit is asked' \
+	grep -qxF "https://api.invalid/repos/owner/repo/commits/$CODE_HEAD/check-runs?check_name=CodeQL&filter=latest&per_page=100" "$CURL_ARGS"
+for conclusion in failure neutral cancelled; do
+	checks "$conclusion"
+	refuses "for CodeQL, a check that is $conclusion" later WORKFLOW=codeql.yml
+done
+checks success 15368
+refuses 'for CodeQL, a check of another app' later WORKFLOW=codeql.yml
+printf '{"check_runs":[]}\n' > "$CURL_CHECKS"
+refuses 'for CodeQL, no check at all' later WORKFLOW=codeql.yml
 
 # The base branch moved on since the pull request left it: what it brought is not the pull request's.
 git checkout -q -f --detach "$CODE_HEAD"

@@ -76,7 +76,8 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
 - **Documentation-only changes run no gate** (ADR-085): `*.md` in any folder, added or edited. `gates.yml` runs no gate
   step and `codeql.yml` no analysis, on a pull request and on a push to `main`, in all eight repositories; the jobs still
   run, so the required checks are reported (a pull request uploads an empty result for `CodeQL`). A package's `pre-push`
-  runs lint alone. Not documentation: a `*.md` under `src/`, `test/`, `migrations/`, `sql/` or `redis/`, a **new** root
+  runs lint alone. The unit is the commit: documentation commits on top of a pull request's commit that passed skip too.
+  Not documentation: a `*.md` under `src/`, `test/`, `migrations/`, `sql/` or `redis/`, a **new** root
   `README*` or `LICENSE*`, and anything deleted, renamed or mixed with another file. A tag, a release, a schedule and any
   doubt run everything. ⚠️ A test or gate that starts to read a `*.md` adds its path to `.githooks/docs-only.sh`, which
   stays byte-identical in all 8 repos.

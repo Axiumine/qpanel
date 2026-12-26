@@ -86,17 +86,19 @@ jobs:
           node-version-file: .nvmrc
 
       # Documentation only? (ADR-085.) A change that only adds or edits Markdown no gate reads runs none of the
-      # steps whose `if` reads this step's output. A pull request is compared with the commit it is merged into; a push to main
-      # with the head of the latest SUCCESSFUL run of this file on main, never github.event.before: a code push whose run failed
-      # or was cancelled must not be hidden by a documentation push on top of it. A tag, a release calling this file, a
-      # schedule, an API or git error and a step that did not run: every step. The token is the job's own, with
-      # `actions: read`, and only a push needs it; the rule and the request are in .githooks/docs-only.sh.
+      # steps whose `if` reads this step's output. A pull request is compared with the commit it is merged into, or else with
+      # the newest commit of its branch that passed this file; a push to main with the head of the latest SUCCESSFUL run of
+      # this file on main, never github.event.before: a code commit whose run failed or was cancelled must not be hidden by a
+      # documentation commit on top of it. A tag, a release calling this file, a schedule, an API or git error and a step that
+      # did not run: every step. The token is the job's own, with `actions: read`; the rule is in .githooks/docs-only.sh.
       - name: Is this a documentation-only change
         id: docs
         if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         env:
-          GITHUB_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
+          GITHUB_TOKEN: ${{ github.token }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_HEAD_REF: ${{ github.head_ref }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
           if bash .githooks/docs-only.sh ci gates.yml; then
             echo 'docs_only=true' >> "$GITHUB_OUTPUT"
