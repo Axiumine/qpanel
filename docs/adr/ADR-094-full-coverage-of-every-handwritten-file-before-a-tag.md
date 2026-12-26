@@ -1,6 +1,6 @@
 # ADR-094 — Full coverage of every handwritten file before a tag
 
-**Status:** accepted · **Date:** 2026-12-26 · **Deciders:** owner · **Plan:** — · **Supersedes:** — · **Superseded by:** —
+**Status:** accepted · **Date:** 2026-12-26 · **Deciders:** owner · **Plan:** — · **Supersedes:** — · **Superseded by:** which run the coverage of a tag is read from, [ADR-096](./ADR-096-the-tests-run-once-on-the-pull-request.md)
 
 ## Context
 

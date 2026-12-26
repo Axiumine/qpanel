@@ -51,3 +51,5 @@ Option B, in all eight repositories.
 Dated, newest last.
 - 2026-12-22: a second ruleset, `main: merge only with green CI`, requires `gates`, CodeQL and `pr-agent / Review` before a merge
   ([`ci-and-hooks.md`](../ci-and-hooks.md)). This record's "no required check" no longer holds.
+- 2026-12-26: the owner requires signed commits on the default branch of every repository. GitHub cannot sign a rebase merge, so a
+  pull request merges with `gh pr merge --merge --delete-branch`: the history of `main` is no longer linear.

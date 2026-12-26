@@ -182,7 +182,8 @@ choose the admin email and password.
 No npm token is stored on GitHub. CI runs on self-hosted runners on the owner's servers, the publish job of a
 release and the OpenSSF Scorecard job excepted. They do not use
 the LAN: they install straight from npmjs, with no token, and start their test
-PostgreSQL and Redis as Docker service containers. The local git hooks run the light ones: tests run in CI, mutation testing on a `v*`
+PostgreSQL and Redis as Docker service containers. The local git hooks run the light ones: tests run in CI once, on the pull request
+([ADR-096](./docs/adr/ADR-096-the-tests-run-once-on-the-pull-request.md)), mutation testing on a `v*`
 tag ([ADR-068](./docs/adr/ADR-068-heavy-checks-run-at-a-release-tag.md)).
 
 A change that only adds or edits Markdown runs no gate and no CodeQL analysis, on a pull request and on `main`, in all
