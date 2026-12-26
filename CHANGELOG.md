@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   written on squared paper, saved or closed without saving. One note per page.
 - A server takes an optional renewal date, picked in a calendar. Its page shows the next renewal, worked out from that date and
   the renewal period (ADR-089).
+- A server's monthly price has a currency: EUR (the default), USD, GBP or CHF.
 
 ## [0.3.0] - 2026-12-26
 

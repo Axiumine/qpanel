@@ -24,6 +24,7 @@
 | `db_engine` | `mongodb`, `redis`, `postgres`, `mysql` |
 | `db_topology` | `standalone`, `replica_set`, `sharded`, `cluster`, `sentinel` |
 | `invoice_frequency` | `monthly`, `quarterly`, `semiannual`, `annual`, `one_off` |
+| `currency` | `eur`, `usd`, `gbp`, `chf` |
 | `disk_technology` | `hdd`, `sata`, `nvme` |
 | `ssh_key_kind` | `key`, `security_key`, `certificate` |
 | `service_credential_kind` | `control_panel`, `sftp`, `ftp`, `api_key`, `other` |
@@ -78,7 +79,7 @@ page_note (keyed by a page path, no foreign key)
 | `datacenter_map_view` | `id_admin smallint` PK and FK to `admin` (cascade), `latitude`, `longitude`, `zoom` 0–19 | where the datacenter map was last left, one row at most (ADR-078) |
 | `datacenter_detail_map_view` | `id_datacenter` PK and FK to `datacenter` (cascade), `latitude`, `longitude`, `zoom` 0–19 | where the map on a datacenter's page was last left; dropped by a trigger when its coordinates change (ADR-086) |
 | `page_note` | `page text` PK (a path, starting with `/`), `body` (never empty) | the note of one page of the panel, deleted when saved blank (ADR-087) |
-| `server` | `id_datacenter` (restrict), `name citext`, `notes`, `public_ipv4`, `public_ipv6`, `private_ipv4`, `private_ipv6`, `floating_ips` (all `inet[]`, empty by default), `cpu_count`, `ram_gb`, `monthly_price_cents`, `renewal_months`, `renewal_date`, `id_iso_image` (restrict), all `NULL` | `cpu_count` and `ram_gb` above 0, the price of a month in euro cents ≥ 0, `renewal_months` 1, 2, 4, 6, 12, 24, 36 or 48 (ADR-077), counted from `renewal_date` (ADR-089); each address list holds 32 single hosts at most, of its family (`floating_ips`: either), none unique (ADR-076); unique (`id_datacenter`, `name`); cannot be deleted while a service or a database node runs on it (ADR-038, ADR-082), or while a server is reached through one of its SSH users (ADR-039) |
+| `server` | `id_datacenter` (restrict), `name citext`, `notes`, `public_ipv4`, `public_ipv6`, `private_ipv4`, `private_ipv6`, `floating_ips` (all `inet[]`, empty by default), `cpu_count`, `ram_gb`, `monthly_price_cents`, `monthly_price_currency` default `eur`, `renewal_months`, `renewal_date`, `id_iso_image` (restrict), all `NULL` | `cpu_count` and `ram_gb` above 0, the price of a month in cents of its currency ≥ 0 (ADR-090), `renewal_months` 1, 2, 4, 6, 12, 24, 36 or 48 (ADR-077), counted from `renewal_date` (ADR-089); each address list holds 32 single hosts at most, of its family (`floating_ips`: either), none unique (ADR-076); unique (`id_datacenter`, `name`); cannot be deleted while a service or a database node runs on it (ADR-038, ADR-082), or while a server is reached through one of its SSH users (ADR-039) |
 | `server_disk` | `id_server` (cascade), `position`, `size_gb`, `technology disk_technology` | a server's disks in order; unique (`id_server`, `position`), `size_gb` above 0 (ADR-077) |
 | `iso_image` | `name citext` unique, `image_mime`, `image_bytes` | the ISO images of the settings; the picture is optional, PNG, JPEG or WebP of at most 128 KB; cannot be deleted while a server names it (ADR-077) |
 | `ssh_access` | `id_server` PK (cascade), `host`, `port` default 22, `knock_sequence text[]`, `knock_close_sequence text[]`, `knock_delay_ms` 0–60000, `knock_open_seconds` 1–86400, `id_jump_user` (restrict) | at most one per server (ADR-039). A knock port is `<port>/<tcp\|udp>`, at most 16, none empty; the closing sequence and the times need a knock. No route passes a server twice (the service's rule, under an advisory lock) |
@@ -127,7 +128,7 @@ write; free entries are allowed with a warning. The plan (§2) lists them.
 
 ## Billing (ADR-019)
 
-EUR is the only currency: there is no currency column, and every amount is an integer in euro cents. Domains and
+Every amount is an integer in euro cents, with no currency column, except a server's monthly price, which has one (ADR-090). Domains and
 services are the priced items, and each carries the same three columns:
 
 | Column | Meaning | Domain | Service |

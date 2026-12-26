@@ -1,6 +1,6 @@
 # ADR-077 — A server says what it is made of, what it costs and which ISO image it runs
 
-**Status:** accepted · **Date:** 2026-12-23 · **Deciders:** owner; Claude for the shape, under the standing instruction to decide defaults · **Plan:** — · **Supersedes:** — · **Superseded by:** —
+**Status:** accepted · **Date:** 2026-12-23 · **Deciders:** owner; Claude for the shape, under the standing instruction to decide defaults · **Plan:** — · **Supersedes:** — · **Superseded by:** [090](./ADR-090-a-servers-monthly-price-has-a-currency.md), the currency of a server's monthly price only
 
 ## Context
 
