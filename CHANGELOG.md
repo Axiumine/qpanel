@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A datacenter's page lists the database instances that run in it.
+- In the instances table, each datacenter's name opens its page.
 - A datacenter's page has a map of its place at the side of its details, which keeps the centre and zoom you leave it at.
 - The GEO Region of a datacenter shows the flag of its country.
 - A Note button on every signed-in page, with a dot when the page has a note. It opens a popup that floats, drags and resizes,
