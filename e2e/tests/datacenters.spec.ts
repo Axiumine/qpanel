@@ -424,21 +424,6 @@ test('datacenters are added with a GEO Region, shown on maps, edited and deleted
     await expect(map.getByTitle('DC Milan')).toBeVisible()
     await expectScreen(page, 'datacenter-list.png')
 
-    await page.evaluate(() => {
-      for (const kind of ['mousedown', 'mouseup', 'click', 'popupopen']) {
-        document.addEventListener(kind, (event) => console.log(`DIAG ${kind} ${(event.target as HTMLElement).className}`), true)
-      }
-      const pane = document.querySelector('.leaflet-container') as HTMLElement
-      new MutationObserver((changes) => {
-        for (const change of changes) {
-          for (const node of change.addedNodes) console.log(`DIAG added ${(node as HTMLElement).className}`)
-          for (const node of change.removedNodes) console.log(`DIAG removed ${(node as HTMLElement).className}`)
-        }
-      }).observe(pane, { childList: true, subtree: true })
-    })
-    page.on('console', (message) => {
-      if (message.text().startsWith('DIAG')) process.stdout.write(`${message.text()}\n`)
-    })
     await map.getByTitle('DC Falkenstein').click()
     const popup = page.locator('.leaflet-popup-content')
     await expect(popup).toContainText('No servers')

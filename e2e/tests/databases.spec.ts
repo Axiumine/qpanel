@@ -741,6 +741,8 @@ test('application databases and their users are managed on an instance', async (
   })
 
   await test.step('an instance with a database is not deleted', async () => {
+    // The notice of a copy made above must not be in the picture of the refusal: whether it is still up depends on time.
+    await closeToasts(page)
     await button(page, 'Delete instance').click()
     await confirmDialog(page, 'Delete instance')
     await expectToast(page, 'An application database still uses this instance. Delete the database first.')
