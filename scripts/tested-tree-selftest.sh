@@ -98,7 +98,7 @@ change() {
 	commit "$3"
 }
 
-# $1 = a head, $2 = its base. A new commit with the head's tree, as a rebase merge leaves on main.
+# $1 = a head, $2 = its base. A new commit with the head's tree: main may hold one, the guard goes by trees and not by shas.
 rebased() {
 	git commit-tree "$1^{tree}" -p "$2" -m rebased
 }
@@ -155,13 +155,17 @@ forget
 pull 7 "$TESTED"
 ran "11:$TESTED"
 report 11
-accepts 'the commit a rebase merge left on main' guard "$MERGED"
+accepts 'a commit of main with the tree of the head' guard "$MERGED"
 accepts 'it names the run that has the coverage report' named 11
 accepts 'it asks for the pull requests of the tagged commit' \
 	grep -qxF "https://api.invalid/repos/owner/repo/commits/$MERGED/pulls?per_page=100" "$CURL_ARGS"
 accepts 'the token reaches curl on stdin' grep -qxF "Authorization: Bearer $TOKEN" "$CURL_STDIN"
 refuses 'and never as an argument' grep -qF "$TOKEN" "$CURL_ARGS"
 refuses 'nor in what it prints' grep -qF "$TOKEN" "$FIXTURES/said"
+
+# How a pull request reaches main: a merge commit of the base and the head (the repositories require signed commits).
+accepts 'the merge commit of the pull request' guard "$(git commit-tree "$TESTED^{tree}" -p "$BASE" -p "$TESTED" -m merged)"
+accepts 'it names the same run' named 11
 
 printf '\ntested-tree, every other tag\n\n'
 
