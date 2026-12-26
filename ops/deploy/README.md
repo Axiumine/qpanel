@@ -379,6 +379,17 @@ A tag that names anything else is refused after the clone and before anything is
 | 6 | **the rollback failed too**: look at the units and at `/opt/qpanel/current` now |
 | 9 | another deploy or rotation is running |
 
+### The version the SPA shows
+
+The SPA shows the installed release, such as `v1.1.0`, beside the qPanel name. Nothing is to be set: the deploy builds it with
+`VITE_APP_VERSION=<tag>`, the tag given to `deploy.sh`, whatever the caller's environment says.
+
+- A deploy is only ever of a tag (a commit with no tag is refused: tag it first), so a deployed SPA has a version.
+- Going back to an earlier tag shows that tag. A release from before this one shows none.
+- The scripts that run are the operations checkout's: the version shows from the first deploy after
+  [that checkout is updated](#updating-the-scripts).
+- A build made by hand shows no version unless `VITE_APP_VERSION` is a release tag.
+
 ### Error reports of the SPA
 
 Optional. The SPA reports errors only when it was **built** with a Sentry DSN, and a deploy builds a fresh clone in an

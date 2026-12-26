@@ -222,6 +222,7 @@ The Redis names are fixed by `@axiumine/koa-utils`, whose session middleware ope
 | `QODANA_TOKEN` | Infisical only, folder `/<repo name>` | the release's Qodana job (ADR-057) |
 | `SEED_DEMO` | db-setup `.env` | demo data |
 | `VITE_GRAPHQL_ENDPOINT_*`, `VITE_SENTRY_*` | SPA `.env` | SPA (public: compiled into the bundle) |
+| `VITE_APP_VERSION` | no file: [`deploy.sh`](./ops/deploy/README.md#the-version-the-spa-shows) sets it to the tag | SPA (public: the version beside its name) |
 
 ## Contributing and support
 

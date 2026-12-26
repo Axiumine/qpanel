@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The web app shows the installed version, such as `v1.2.3`, beside the qPanel name. A deploy builds it in from the release tag.
 - A datacenter's page lists the database instances that run in it.
 - In the instances table, each datacenter's name opens its page.
 - A datacenter's page has a map of its place at the side of its details, which keeps the centre and zoom you leave it at.
