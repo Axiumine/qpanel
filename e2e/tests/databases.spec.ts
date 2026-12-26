@@ -440,7 +440,10 @@ test('the instance list is searched, filtered and sorted, and an engine has its 
         { datacenter: 'Index Falkenstein', server: 'index-b', role: 'Replica' }
       ]
     })
-    await page.getByRole('checkbox', { name: 'MySQL partial revokes', exact: true }).check()
+    // Not check(): the box is drawn from the parameter rows, so it is ticked one render after the click.
+    const revokes = page.getByRole('checkbox', { name: 'MySQL partial revokes', exact: true })
+    await revokes.click()
+    await expect(revokes).toBeChecked()
     await expect(field(page, 'Parameter 1 key')).toHaveValue('partialRevokes')
     await expectScreen(page, 'instance-mysql-form.png')
     await saveNewInstance(page, 'Bravo mysql')

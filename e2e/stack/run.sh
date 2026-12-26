@@ -6,8 +6,9 @@
 #   e2e/stack/run.sh           compare with the committed baselines; a missing one is written and fails its test
 #   e2e/stack/run.sh update    rewrite every baseline
 #
-# How many run at once: E2E_PARALLEL, or one per core, and never more than the free memory holds: E2E_STACK_MB (2048)
-# for each, over E2E_MEM_RESERVE_MB (8192) left to the host. The job log says what an install took at its peak.
+# How many run at once: E2E_PARALLEL, or one per core, and never more than the free memory holds: E2E_STACK_MB (1600;
+# an install peaked at 1393 MB on 2026-12-26) for each, over E2E_MEM_RESERVE_MB (8192) left to the host. An install is
+# not started while less than that is free, so the host does not swap for them. The job log says what one took.
 #
 # Needs what up.sh needs, and `yarn install` in e2e/. What comes out is in $E2E_WORK/out: snapshots/ of all of them, and
 # for each install that failed <name>/logs and <name>/test-results. $E2E_WORK/secrets.txt is what scrub.py takes out of
@@ -47,7 +48,7 @@ available_mb() { awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo; 
 swap_used_mb() { awk '/^SwapTotal:/ { t = $2 } /^SwapFree:/ { f = $2 } END { print int((t - f) / 1024) }' /proc/meminfo; }
 
 cores=$(nproc)
-stack_mb=${E2E_STACK_MB:-2048}
+stack_mb=${E2E_STACK_MB:-1600}
 reserve_mb=${E2E_MEM_RESERVE_MB:-8192}
 free_mb=$(available_mb)
 fits=$(((free_mb - reserve_mb) / stack_mb))

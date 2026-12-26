@@ -31,7 +31,8 @@ const bucket = (burst: number, perSecond: number): (() => Promise<void>) => {
 const LIMITS: readonly (readonly [string, () => Promise<void>])[] = [
   ['/admin-authenticated-resource', bucket(40, 1.8)],
   ['/admin-authenticated-authorization', bucket(15, 0.45)],
-  ['/public-authorization', bucket(9, 0.098)]
+  // The first-run setup runs in a worker of its own, before this one: its three requests count at nginx too.
+  ['/public-authorization', bucket(7, 0.095)]
 ]
 
 export const pace = async (context: BrowserContext): Promise<void> => {

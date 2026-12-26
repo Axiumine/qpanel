@@ -27,7 +27,7 @@ matters between them or between files. A new `test()` is a new install: nothing 
 The installs run at once, **one per core** as long as the free memory holds them, so a run is as long as its slowest
 tests and not their sum. `run.sh` prints how many it runs and, at the end, what an install took at its peak and how much
 swap was in use. Repository variables change the numbers: `E2E_PARALLEL` (at once), `E2E_STACK_MB` (memory counted for
-one, 2048) and `E2E_MEM_RESERVE_MB` (left to the host, 8192).
+one, 1600) and `E2E_MEM_RESERVE_MB` (left to the host, 8192).
 
 All containers share one network namespace that has **no network**: no port is published on the runner, and no call can
 leave, from the browser or from a service (map tiles, geocoder, Sentry, mail). The domain service is the one that calls
