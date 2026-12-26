@@ -12,6 +12,9 @@ const MILAN = { query: 'milan', name: 'Milan, Lombardy, Italy' }
 
 type Place = typeof MILAN
 
+const SERVER_IN_USE =
+  'A service or a database node still runs on this server, or another server is reached through it. Move or delete those first.'
+
 /** A public key line of OpenSSH, well formed and made of one repeated byte: nobody holds its private half. */
 const publicKeyLine = (fill: number): string => {
   const field = (bytes: Buffer): Buffer => {
@@ -46,7 +49,7 @@ const invalid = async (field: Locator): Promise<void> => {
 }
 
 /** Through the dashboard, so that the section is mounted anew: no sort, filter or open form of before. */
-const openFresh = async (page: Page, section: 'Datacenters' | 'Settings' | 'SSH identities'): Promise<void> => {
+const openFresh = async (page: Page, section: 'Datacenters' | 'Instances' | 'Settings' | 'SSH identities'): Promise<void> => {
   await openSection(page, 'Dashboard')
   await openSection(page, section)
 }
@@ -95,6 +98,13 @@ const searchPlace = async (page: Page, query: string): Promise<void> => {
 const placeFound = (page: Page, name: string): Locator =>
   page.getByRole('list', { name: 'Places found' }).getByRole('button', { name, exact: true })
 
+/** A datacenter's page with its lists read: each table is drawn only once the service has answered. */
+const datacenterShown = async (page: Page, name: string): Promise<void> => {
+  await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible()
+  await expect(tableOf(page, 'Servers')).toBeVisible()
+  await expect(tableOf(page, 'Instances')).toBeVisible()
+}
+
 interface DatacenterFixture {
   provider?: string
   region?: string
@@ -114,13 +124,13 @@ const createDatacenter = async (page: Page, name: string, fixture: DatacenterFix
     await placeFound(page, fixture.place.name).click()
   }
   await page.getByRole('button', { name: 'Save new datacenter' }).click()
-  await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible()
+  await datacenterShown(page, name)
 }
 
 const openDatacenter = async (page: Page, name: string): Promise<void> => {
   await openFresh(page, 'Datacenters')
   await tableOf(page, 'Datacenters').getByRole('link', { name, exact: true }).click()
-  await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible()
+  await datacenterShown(page, name)
 }
 
 const deleteDatacenter = async (page: Page, name: string): Promise<void> => {
@@ -384,7 +394,8 @@ test('datacenters are added with a GEO Region, shown on maps, edited and deleted
   })
 
   await test.step('detail page with flag and map', async () => {
-    await expect(page.getByRole('heading', { level: 1, name: 'DC Falkenstein' })).toBeVisible()
+    await datacenterShown(page, 'DC Falkenstein')
+    await expect(page.getByText('No instances here yet.')).toBeVisible()
     const details = page.getByRole('region', { name: 'Details' })
     await expect(details).toContainText('Prov Gamma')
     await expect(details).toContainText(FALKENSTEIN.name)
@@ -575,6 +586,53 @@ test('servers have hardware, addresses and reverse DNS, and hold what they use',
     await page.getByRole('spinbutton', { name: 'Filter CPUs min' }).fill('8')
     await expect(rowOf(page, 'Servers', 'web-beta')).toHaveCount(0)
     await expect(rowOf(page, 'Servers', 'web-alpha')).toBeVisible()
+  })
+
+  await test.step('a database instance runs on a server', async () => {
+    await openFresh(page, 'Instances')
+    await page.getByRole('link', { name: 'New instance', exact: true }).click()
+    await page.getByLabel('Name', { exact: true }).fill('dc-db')
+    await page.getByLabel('Version', { exact: true }).fill('16.4')
+    await page.getByLabel('Production', { exact: true }).check()
+    await page.getByLabel('Node 1 datacenter', { exact: true }).selectOption({ label: 'DC Servers' })
+    await page.getByLabel('Node 1 host', { exact: true }).selectOption({ label: 'web-alpha' })
+    // A blank IP is the server's private address.
+    await expect(page.getByLabel('Node 1 IP', { exact: true })).toHaveAttribute('placeholder', '198.51.100.10')
+    await page.getByRole('button', { name: 'Save new instance' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'dc-db' })).toBeVisible()
+
+    // A datacenter's name in the list of instances opens the datacenter.
+    await openFresh(page, 'Instances')
+    await rowOf(page, 'Instances', 'dc-db').getByRole('link', { name: 'DC Servers', exact: true }).click()
+    await datacenterShown(page, 'DC Servers')
+    const instances = tableOf(page, 'Instances')
+    await expect(rowOf(page, 'Instances', 'dc-db')).toContainText('1 node')
+    await expectScreen(page, 'datacenter-instances.png')
+
+    await instances.getByRole('button', { name: /^Name/ }).click()
+    await expect(instances.getByRole('columnheader', { name: /^Name/ })).toHaveAttribute('aria-sort', 'ascending')
+    await instances.getByRole('textbox', { name: 'Filter Name' }).fill('dc-')
+    await instances.getByRole('combobox', { name: 'Filter Environments' }).selectOption('PRODUCTION')
+    await instances.getByRole('combobox', { name: 'Filter Engine' }).selectOption('POSTGRES')
+    await expect(rowOf(page, 'Instances', 'dc-db')).toBeVisible()
+    await expectScreen(page, 'datacenter-instances-filtered.png')
+    await instances.getByRole('combobox', { name: 'Filter Engine' }).selectOption('MONGODB')
+    await expect(page.getByText('No instances here yet.')).toBeVisible()
+    await instances.getByRole('combobox', { name: 'Filter Engine' }).selectOption('')
+    await expect(rowOf(page, 'Instances', 'dc-db')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Delete server web-alpha', exact: true }).click()
+    await confirmDialog(page, 'Delete server')
+    await expectToast(page, SERVER_IN_USE)
+    await expectScreen(page, 'server-in-use.png', [], { toasts: true })
+    await closeToasts(page)
+
+    // The instance goes before the server it runs on.
+    await instances.getByRole('link', { name: 'dc-db', exact: true }).click()
+    await page.getByRole('button', { name: 'Delete instance', exact: true }).click()
+    await confirmDialog(page, 'Delete instance')
+    await expect(page.getByRole('heading', { level: 1, name: 'Instances' })).toBeVisible()
+    await expect(rowOf(page, 'Instances', 'dc-db')).toHaveCount(0)
   })
 
   await test.step('a datacenter with servers and a GPU in a server cannot be deleted', async () => {
@@ -1145,10 +1203,7 @@ test('shared SSH identities and a server reached through another', async ({ sign
     await openDatacenter(page, 'DC Jump')
     await page.getByRole('button', { name: 'Delete server bastion', exact: true }).click()
     await confirmDialog(page, 'Delete server')
-    await expectToast(
-      page,
-      'A service or a database node still runs on this server, or another server is reached through it. Move or delete those first.'
-    )
+    await expectToast(page, SERVER_IN_USE)
     await closeToasts(page)
   })
 
