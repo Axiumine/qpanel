@@ -95,4 +95,7 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [087](./ADR-087-one-note-per-page-kept-by-the-service.md) | One note per page, kept by the service | — | accepted |
 | [089](./ADR-089-a-server-keeps-one-renewal-date.md) | A server keeps one renewal date, and the next renewal is worked out from it | — | accepted |
 | [090](./ADR-090-a-servers-monthly-price-has-a-currency.md) | A server's monthly price has a currency | supersedes ADR-019 and ADR-077 in part | accepted |
+| [091](./ADR-091-a-public-ipv6-may-carry-a-prefix-length.md) | A server's public IPv6 may carry a prefix length | supersedes ADR-076 in part | accepted |
+| [092](./ADR-092-gpus-are-a-list-kept-in-settings.md) | GPU models are a list kept in Settings, and a server counts them | — | accepted |
+| [093](./ADR-093-every-table-column-is-sorted-and-filtered.md) | Every data column of every table is sorted and filtered | — | accepted |
 | [094](./ADR-094-full-coverage-of-every-handwritten-file-before-a-tag.md) | Full coverage of every handwritten file before a tag | — | accepted |

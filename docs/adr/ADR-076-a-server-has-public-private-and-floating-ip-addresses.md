@@ -1,6 +1,6 @@
 # ADR-076 — A server has public, private and floating IP addresses
 
-**Status:** accepted · **Date:** 2026-12-23 · **Deciders:** owner asked for it, Claude chose the details · **Plan:** — · **Supersedes:** — · **Superseded by:** —
+**Status:** accepted · **Date:** 2026-12-23 · **Deciders:** owner asked for it, Claude chose the details · **Plan:** — · **Supersedes:** — · **Superseded by:** ADR-091 in part (one host per entry, for `public_ipv6`)
 
 ## Context
 
