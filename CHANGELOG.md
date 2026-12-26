@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The GEO Region of a datacenter shows the flag of its country.
 - A Note button on every signed-in page, with a dot when the page has a note. It opens a popup that floats, drags and resizes,
   written on squared paper, saved or closed without saving. One note per page.
+- A server takes an optional renewal date, picked in a calendar. Its page shows the next renewal, worked out from that date and
+  the renewal period (ADR-089).
 
 ## [0.3.0] - 2026-12-26
 
