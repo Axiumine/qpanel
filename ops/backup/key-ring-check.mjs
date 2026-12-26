@@ -76,6 +76,8 @@ function rowOpens(ring, row) {
   if (row.iv.length !== IV_LENGTH || row.authTag.length !== TAG_LENGTH) return false
   let dek
   let value
+  // No `return` inside the `try`: V8 then counts an unreachable block before `finally`, which no test can cover (ADR-094).
+  let opens = true
   try {
     dek = open(
       kek,
@@ -85,13 +87,13 @@ function rowOpens(ring, row) {
       row.wrappedDek.subarray(IV_LENGTH + KEY_LENGTH)
     )
     value = open(dek, row.iv, Buffer.from(JSON.stringify([FORMAT_TAG, 'value', row.id, row.purpose])), row.ciphertext, row.authTag)
-    return true
   } catch {
-    return false
+    opens = false
   } finally {
     dek?.fill(0)
     value?.fill(0)
   }
+  return opens
 }
 
 function parseRows(text) {
