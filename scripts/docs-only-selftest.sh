@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Proves `.githooks/docs-only.sh` (ADR-032) in both directions: it accepts a documentation-only change and refuses every
+# Proves `.githooks/docs-only.sh` (ADR-085) in both directions: it accepts a documentation-only change and refuses every
 # other one. A rule that decides which gates to skip and has only ever said yes is indistinguishable from no gate.
 #
 #   ./scripts/docs-only-selftest.sh
@@ -112,10 +112,22 @@ printf 'new\n' > docs/a/b/deep.md
 accepts 'a new docs/**/*.md, several folders down' qpanel_docs_only "$BASE" "$(commit)"
 
 reset
+mkdir -p nginx ops/deploy semgrep .githooks .github .agents/skills/x src-docs docsx a/src
+for file in nginx/README.md ops/deploy/README.md semgrep/README.md .githooks/notes.md .github/pull_request_template.md \
+	.agents/skills/x/SKILL.md src-docs/a.md docsx/a.md a/src/b.md; do
+	printf 'new\n' > "$file"
+done
+accepts 'new *.md in folders no gate reads' qpanel_docs_only "$BASE" "$(commit)"
+
+reset
 printf 'more\n' >> docs/guide.md
 printf 'new\n' > 'docs/with space é.md'
 printf 'new\n' > "docs/new"$'\n'"line.md"
 accepts 'several documents at once, with a space, a non-ASCII letter and a newline in their names' qpanel_docs_only "$BASE" "$(commit)"
+
+reset
+printf 'new\n' > docs/README.md
+accepts 'a new README.md that is not the root one' qpanel_docs_only "$BASE" "$(commit)"
 
 reset
 printf 'one\n' >> README.md
@@ -154,11 +166,16 @@ refuses_change 'code alone' 'printf "more\n" >> src/main.mts'
 refuses_change 'a document and code' 'printf "more\n" >> README.md; printf "more\n" >> src/main.mts'
 refuses_change 'a document and a new file after it in the listing' 'printf "more\n" >> CLAUDE.md; printf "x\n" > zzz.txt'
 refuses_change 'a *.md under src/' 'printf "more\n" >> src/note.md'
+refuses_change 'a new *.md under src/, several folders down' 'mkdir -p src/docs; printf "x\n" > src/docs/a.md'
 refuses_change 'a *.md under test/' 'mkdir -p test; printf "x\n" > test/fixture.md'
-refuses_change 'a *.md under semgrep/' 'mkdir -p semgrep; printf "x\n" > semgrep/README.md'
-refuses_change 'a *.md under .githooks/' 'mkdir .githooks; printf "x\n" > .githooks/notes.md'
-refuses_change 'a *.md in a docs/ folder that is not the root one' 'mkdir -p src/docs; printf "x\n" > src/docs/a.md'
-refuses_change 'a *.md in a folder whose name starts with docs' 'mkdir docsx; printf "x\n" > docsx/a.md'
+refuses_change 'a *.md under migrations/' 'mkdir -p migrations; printf "x\n" > migrations/README.md'
+refuses_change 'a *.md under sql/' 'mkdir -p sql; printf "x\n" > sql/notes.md'
+refuses_change 'a *.md under redis/' 'mkdir -p redis; printf "x\n" > redis/notes.md'
+refuses_change 'a new root README*.md' 'printf "x\n" > README.it.md'
+refuses_change 'a new root readme in another case' 'printf "x\n" > Readme-two.md'
+refuses_change 'a new root LICENSE*.md' 'printf "x\n" > LICENSE.md'
+refuses_change 'a new root LICENCE*.md' 'printf "x\n" > licence-notes.md'
+refuses_change 'a new README.md and a document' 'printf "x\n" > README.de.md; printf "more\n" >> CLAUDE.md'
 refuses_change 'a file under docs/ that is not *.md' 'printf "x\n" > docs/diagram.svg'
 refuses_change 'a *.md.sh under docs/' 'printf "x\n" > docs/a.md.sh'
 refuses_change 'an upper-case .MD' 'printf "x\n" > NOTES.MD'
@@ -270,9 +287,9 @@ refuses 'a line of three fields' push "refs/heads/main $README_HEAD refs/heads/m
 refuses 'a line of five fields' push "$DOC_LINE extra"$'\n'
 
 # ---------------------------------------------------------------------------
-# The decision of gates.yml: `bash .githooks/docs-only.sh ci`, with a stand-in curl.
+# The decision of a workflow: `bash .githooks/docs-only.sh ci <file>`, with a stand-in curl.
 # ---------------------------------------------------------------------------
-printf '\ndocs-only, the decision of the CI job\n\n'
+printf '\ndocs-only, the decision of the CI job: a push to main\n\n'
 
 mkdir -p "$FIXTURES/bin"
 cat > "$FIXTURES/bin/curl" <<-'STUB'
@@ -300,8 +317,8 @@ decide() {
 	shift
 	rm -f "$CURL_ARGS" "$CURL_STDIN"
 	env PATH="$FIXTURES/bin:$PATH" CURL_EXIT=0 GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/main GITHUB_SHA="$head" \
-		GITHUB_TOKEN="$TOKEN" GITHUB_API_URL=https://api.invalid GITHUB_REPOSITORY=owner/repo "$@" \
-		bash "$RULE" ci > "$FIXTURES/ci-out" 2>&1
+		GITHUB_TOKEN="$TOKEN" GITHUB_API_URL=https://api.invalid GITHUB_REPOSITORY=owner/repo PR_HEAD_SHA= WORKFLOW=gates.yml "$@" \
+		bash -c 'exec bash "$1" ci "$WORKFLOW"' _ "$RULE" > "$FIXTURES/ci-out" 2>&1
 }
 
 answer "$BASE"
@@ -323,8 +340,12 @@ answer "$CODE_HEAD"
 accepts 'the same push once the code commit has a successful run' decide "$ON_CODE"
 
 answer "$BASE"
-refuses 'a pull request' decide "$README_HEAD" GITHUB_EVENT_NAME=pull_request
-refuses 'a pull request asks nothing' test -e "$CURL_ARGS"
+accepts 'codeql.yml asks for its own runs' decide "$README_HEAD" WORKFLOW=codeql.yml
+accepts 'by its file name' \
+	grep -qxF 'https://api.invalid/repos/owner/repo/actions/workflows/codeql.yml/runs?branch=main&event=push&status=success&per_page=1' "$CURL_ARGS"
+refuses 'a schedule' decide "$README_HEAD" GITHUB_EVENT_NAME=schedule
+refuses 'a schedule asks nothing' test -e "$CURL_ARGS"
+refuses 'a manual run' decide "$README_HEAD" GITHUB_EVENT_NAME=workflow_dispatch
 refuses 'a tag, as in a release that calls the workflow' decide "$README_HEAD" GITHUB_REF=refs/tags/v1.0.0
 refuses 'a tag asks nothing' test -e "$CURL_ARGS"
 refuses 'another branch' decide "$README_HEAD" GITHUB_REF=refs/heads/other
@@ -355,15 +376,67 @@ refuses 'a run that is not an ancestor of the head' decide "$README_HEAD"
 answer "$README_HEAD"
 refuses 'a run of the head itself (a re-run)' decide "$README_HEAD"
 
-answer "$BASE"
-bash "$RULE" > "$FIXTURES/ci-out" 2>&1
-accepts 'run with no command, it exits 2' test "$?" = 2
-accepts 'and says how to call it' grep -qF 'usage: docs-only.sh ci' "$FIXTURES/ci-out"
+printf '\ndocs-only, the decision of the CI job: a pull request\n\n'
+
+# $1 = the message, then the parents: a commit with the tree of the last parent, as GitHub's merge of a pull request whose
+# head already holds the base.
+merge_of() {
+	local message="$1" parent args=() tree=''
+	shift
+	for parent in "$@"; do
+		args+=(-p "$parent")
+		tree="$parent"
+	done
+	git commit-tree "$tree^{tree}" "${args[@]}" -m "$message"
+}
+
+# $1 = the merge commit, $2 = the head of the pull request; the rest as for decide.
+decide_pr() {
+	local merge="$1" head="$2"
+	shift 2
+	decide "$merge" GITHUB_EVENT_NAME=pull_request GITHUB_REF=refs/pull/1/merge PR_HEAD_SHA="$head" "$@"
+}
+
+PR_DOCS=$(merge_of docs "$BASE" "$README_HEAD")
+accepts 'a pull request that changes documentation only' decide_pr "$PR_DOCS" "$README_HEAD"
+accepts 'it says so, naming the commit it is merged into' grep -qF "documentation only since $BASE" "$FIXTURES/ci-out"
+refuses 'and asks the API nothing' test -e "$CURL_ARGS"
+accepts 'it needs no token' decide_pr "$PR_DOCS" "$README_HEAD" GITHUB_TOKEN=
+refuses 'a pull request that changes code' decide_pr "$(merge_of code "$BASE" "$CODE_HEAD")" "$CODE_HEAD"
+refuses 'a documentation commit on top of a code commit of the same pull request' decide_pr "$(merge_of both "$BASE" "$ON_CODE")" "$ON_CODE"
+
+# The base branch moved on since the pull request left it: what it brought is not the pull request's.
+git checkout -q -f --detach "$CODE_HEAD"
+git merge -q --no-ff -m merged "$README_HEAD"
+MOVED=$(git rev-parse HEAD)
+accepts 'a documentation pull request merged into a base that has new code' decide_pr "$MOVED" "$README_HEAD"
+
+refuses 'a head that is not the second parent' decide_pr "$PR_DOCS" "$CODE_HEAD"
+refuses 'the parents the other way round' decide_pr "$(merge_of swapped "$README_HEAD" "$BASE")" "$README_HEAD"
+refuses 'no head of the pull request' decide_pr "$PR_DOCS" ''
+refuses 'a head of the pull request that is no sha' decide_pr "$PR_DOCS" main
+refuses 'a checkout that is no merge commit' decide_pr "$README_HEAD" "$README_HEAD"
+refuses 'a merge of three' decide_pr "$(merge_of three "$BASE" "$README_HEAD" "$SIDE")" "$README_HEAD"
+refuses 'a merge commit that is not in the clone' decide_pr "$UNKNOWN" "$README_HEAD"
+refuses 'pull_request_target' decide_pr "$PR_DOCS" "$README_HEAD" GITHUB_EVENT_NAME=pull_request_target
+
+printf '\ndocs-only, the command line\n\n'
+
+# $1... = the arguments; succeeds when the script exits 2 and says how to call it.
+usage() {
+	bash "$RULE" "$@" > "$FIXTURES/ci-out" 2>&1
+	[ "$?" = 2 ] && grep -qF 'usage: docs-only.sh ci <workflow file name>' "$FIXTURES/ci-out"
+}
+
+accepts 'no command' usage
+accepts 'no workflow' usage ci
+accepts 'a workflow that is a path' usage ci ../gates.yml
+accepts 'a workflow that adds to the address' usage ci 'gates.yml/runs?x=.yml'
 
 printf '\n'
 if [ "$FAILED" -eq 0 ]; then
-	printf '%d cases, all green: documentation alone is accepted, and a deletion, a rename, a link, a mode change, code, an\n' "$PASSED"
-	printf 'unknown or unrelated base, a tag, a new or deleted branch and an unreadable run each keep every gate.\n\n'
+	printf '%d cases, all green: Markdown nothing reads is accepted, and a deletion, a rename, a link, a mode change, code, an\n' "$PASSED"
+	printf 'unknown or unrelated base, a tag, a schedule, a new or deleted branch and an unreadable run each keep every gate.\n\n'
 	exit 0
 fi
 

@@ -7,6 +7,9 @@
 # That is also why this job checks out no submodule: what it checks is this repository's
 # own, and each package repository runs its own gates.
 #
+# A pull request, or a push to main, that only adds or edits Markdown no gate reads runs neither gate (ADR-085): the job
+# still runs and reports its check, which the ruleset requires. See the step "Is this a documentation-only change".
+#
 # ⚠️ The jobs run on the owner's self-hosted runners and never on a GitHub-hosted image:
 # `runs-on: [self-hosted, Linux, X64]`. One exception: `approval`, which only echoes, runs on
 # `ubuntu-24.04` for a pull request from a fork (parent ADR-083). This file references no secret.
@@ -65,18 +68,45 @@ jobs:
     # Dependabot pull requests run on the CI runners outside the LAN (label dependabot-ci).
     runs-on: ${{ github.event.pull_request.user.login == 'dependabot[bot]' && 'dependabot-ci' || fromJSON('["self-hosted","Linux","X64"]') }}
     timeout-minutes: 15
+    # `actions: read` is for one step: the documentation-only decision reads the latest successful run of this file.
+    permissions:
+      contents: read
+      actions: read
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The whole history: the documentation-only decision compares this commit with an older one.
+          fetch-depth: 0
 
       - name: Set up node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
 
+      # Documentation only? (ADR-085.) A change that only adds or edits Markdown no gate reads runs none of the
+      # steps whose `if` reads this step's output. A pull request is compared with the commit it is merged into; a push to main
+      # with the head of the latest SUCCESSFUL run of this file on main, never github.event.before: a code push whose run failed
+      # or was cancelled must not be hidden by a documentation push on top of it. A tag, a release calling this file, a
+      # schedule, an API or git error and a step that did not run: every step. The token is the job's own, with
+      # `actions: read`, and only a push needs it; the rule and the request are in .githooks/docs-only.sh.
+      - name: Is this a documentation-only change
+        id: docs
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        env:
+          GITHUB_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if bash .githooks/docs-only.sh ci gates.yml; then
+            echo 'docs_only=true' >> "$GITHUB_OUTPUT"
+            echo '::notice title=Documentation only::Only Markdown that nothing reads changed: the gates are not run (ADR-085).'
+          else
+            echo 'docs_only=false' >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Gate 1 - cross-repo check self-tests
+        if: steps.docs.outputs.docs_only != 'true'
         run: |
           shopt -s nullglob
           selftests=(scripts/*-selftest.sh)
@@ -90,6 +120,7 @@ jobs:
       # pinned in nginx/test/run.sh; the container is thrown away, and the folder is mounted
       # read-only. The step needs the runner's Docker and its network (the image, `apk add`).
       - name: Gate 2 - nginx edge suite
+        if: steps.docs.outputs.docs_only != 'true'
         env:
           NGINX_TEST_ENGINE: docker
         run: ./nginx/test/run.sh

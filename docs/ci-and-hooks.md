@@ -1,6 +1,6 @@
 # CI, hooks and gates
 
-What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md`; read it before you touch a hook, `gates.yml`, a runner setting, Dependabot or a documentation-only change. Why: ADR-011, ADR-014, ADR-029, ADR-032, ADR-058, ADR-061, ADR-068, ADR-079, ADR-080, ADR-081, ADR-082.
+What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md`; read it before you touch a hook, `gates.yml`, a runner setting, Dependabot or a documentation-only change. Why: ADR-011, ADR-014, ADR-029, ADR-058, ADR-061, ADR-068, ADR-079, ADR-080, ADR-081, ADR-082, ADR-085.
 
 - **`main` changes only through a merged pull request** (ADR-058), in all eight repositories: branch `<type>/<slug>` in a worktree, push
   (the pre-push hook runs its light gates), `gh pr create`, wait for the required checks, `gh pr merge --rebase --delete-branch`, then
@@ -73,9 +73,13 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
     checks the real tree when you run it: run it after changing any hook. `commit-msg` and the
     secret-guard rule lines and `env-file.sh` must stay byte-identical in all 8 repos, and the four
     services share one pair of hooks.
-- **Documentation-only changes skip the slow gates** (ADR-032): a root `*.md` or a `docs/**/*.md`, added or
-  edited. A package's `gates.yml` then runs semgrep, trivy and lint only, and its `pre-push` runs lint alone; CI judges since the latest
-  successful run on `main`; any doubt runs every gate. `.githooks/docs-only.sh` stays byte-identical in all 8 repos.
+- **Documentation-only changes run no gate** (ADR-085): `*.md` in any folder, added or edited. `gates.yml` runs no gate
+  step and `codeql.yml` no analysis, on a pull request and on a push to `main`, in all eight repositories; the jobs still
+  run, so the required checks are reported (a pull request uploads an empty result for `CodeQL`). A package's `pre-push`
+  runs lint alone. Not documentation: a `*.md` under `src/`, `test/`, `migrations/`, `sql/` or `redis/`, a **new** root
+  `README*` or `LICENSE*`, and anything deleted, renamed or mixed with another file. A tag, a release, a schedule and any
+  doubt run everything. ⚠️ A test or gate that starts to read a `*.md` adds its path to `.githooks/docs-only.sh`, which
+  stays byte-identical in all 8 repos.
 - **CodeQL and OpenSSF Scorecard** (`codeql.yml`, `scorecard.yml`) run on all eight repositories, which are public
   (ADR-044). Their jobs still carry `if: !github.event.repository.private`, since GitHub's free plan refuses code scanning on a
   private repository. There is no Scorecard floor (owner, 2026-11-27).

@@ -1,6 +1,6 @@
 # ADR-032 — A documentation-only change skips the gates that type, test and build
 
-**Status:** accepted · **Date:** 2026-11-29 · **Deciders:** owner asked for it, Claude chose the details · **Plan:** — · **Supersedes:** [011](./ADR-011-blueprint-quality-gates.md), for documentation-only changes · **Superseded by:** —
+**Status:** accepted · **Date:** 2026-11-29 · **Deciders:** owner asked for it, Claude chose the details · **Plan:** — · **Supersedes:** [011](./ADR-011-blueprint-quality-gates.md), for documentation-only changes · **Superseded by:** [085](./ADR-085-markdown-only-changes-run-no-gate.md)
 
 ## Context
 
