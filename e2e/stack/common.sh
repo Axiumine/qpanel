@@ -1,0 +1,19 @@
+# Shared by the scripts of this folder, which CI runs (.github/workflows/e2e.yml). Sourced, never run by itself.
+#
+#   E2E_ID    names every container and the volume of one run, so that two runs on one host never meet
+#   E2E_WORK  a folder of this run alone, outside the checkout: env files, certificate, what is uploaded
+
+: "${E2E_ID:?}" "${E2E_WORK:?}"
+
+ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
+
+# Pinned by digest. PostgreSQL and Redis are the ones the services' own gates run; the Playwright image and
+# @playwright/test (e2e/package.json) move together.
+NODE_IMAGE='node:26.13.1@sha256:f8e5d4bb28fa55c74f1345166a082a10b7c68f22304350c1ce0d18358ae94996'
+NGINX_IMAGE='nginx:1.30.8@sha256:755983e0e0e568e4c86297cc91485d7a6f9fb73e42d8a19cdba3eac9e8b8cfc9'
+POSTGRES_IMAGE='postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328'
+REDIS_IMAGE='redis:8.10.3@sha256:91cc9227bca4d2f717b1ad33d2ebba8127c16b0c2ca731dd9e6010d7629227a5'
+PLAYWRIGHT_IMAGE='mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199'
+
+LABEL="qpanel-e2e=$E2E_ID"
+SECRETS_VOLUME="$E2E_ID-secrets"

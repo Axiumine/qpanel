@@ -1,0 +1,134 @@
+# The whole app, end to end: the web app and the four services from a fresh install, driven by a browser, with screenshot
+# baselines (ADR-097). How it works, how to add a spec and how to update the baselines: e2e/README.md.
+#
+# It runs ONCE for a change, on the pull request of this repository that pins the sub-repos' new commits: never on a push
+# to main and never on a tag. It runs before a tag, because a tag is made of what was merged.
+#
+# ⚠️ Never for a fork: a fork's code must not run on a self-hosted runner, so its pull request has this job skipped. Nor
+# for Dependabot, whose jobs run on the `dependabot-ci` runners alone (ADR-079).
+#
+# ⚠️ Every `uses:` is pinned to a commit SHA, not a tag: a tag is mutable.
+#
+# ⚠️ YAML forbids tabs.
+name: E2E
+
+on:
+  pull_request:
+    branches: ['main']
+    # Only what the tests run: the pinned commits, the edge, the harness. Never Markdown.
+    paths:
+      - 'BEs/**'
+      - 'qpanel-admin'
+      - 'nginx/**'
+      - 'e2e/**'
+      - '.nvmrc'
+      - '.github/workflows/e2e.yml'
+      - '!**/*.md'
+  # By hand, on a branch, to rewrite the screenshot baselines.
+  workflow_dispatch:
+    inputs:
+      update_snapshots:
+        description: 'Rewrite the screenshot baselines and upload them as the artifact e2e-snapshots'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    name: e2e
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]')
+    runs-on: [self-hosted, Linux, X64, qpanel-e2e]
+    timeout-minutes: 45
+    steps:
+      - name: Checkout the code and the pinned sub-repos
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+
+      # Every container and the volume carry the run's id: two runs on one host never meet.
+      - name: Name this run
+        run: |
+          {
+            echo "E2E_ID=qpanel-e2e-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            echo "E2E_WORK=$RUNNER_TEMP/qpanel-e2e"
+          } >> "$GITHUB_ENV"
+
+      - name: Set up node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      # Corepack as the services' gates install it, pinned by their .github/tools lockfile.
+      - name: Install corepack
+        run: |
+          tools=BEs/qpanel-public-authorization/.github/tools
+          cp "$tools/package.json" "$tools/package-lock.json" "$RUNNER_TEMP/"
+          npm ci --prefix "$RUNNER_TEMP" --ignore-scripts --no-audit --no-fund
+          mkdir -p "$RUNNER_TEMP/bin"
+          "$RUNNER_TEMP/node_modules/.bin/corepack" enable --install-directory "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Install dependencies
+        run: |
+          set -euo pipefail
+          for package in BEs/qpanel-db-setup BEs/qpanel-public-authorization BEs/qpanel-admin-authenticated-authorization \
+            BEs/qpanel-admin-authenticated-resource BEs/qpanel-authenticated-logout qpanel-admin e2e; do
+            (cd "$package" && yarn install --immutable)
+          done
+
+      # What a deploy builds. `vite build` alone: the types of the web app are its own repository's gate.
+      - name: Build the public authorization service and the web app
+        run: |
+          (cd BEs/qpanel-public-authorization && yarn build)
+          (cd qpanel-admin && yarn vite build)
+
+      - name: Start a fresh install
+        id: stack
+        run: e2e/stack/up.sh
+
+      - name: Run the specs
+        env:
+          MODE: ${{ inputs.update_snapshots && 'update' || '' }}
+        run: e2e/stack/test.sh "$MODE"
+
+      - name: Collect the logs of a failed run
+        if: ${{ failure() && steps.stack.outcome != 'skipped' }}
+        run: e2e/stack/logs.sh
+
+      # The repository is public, and so are its artifacts: nothing is uploaded unless this step passed.
+      - name: Take every secret out of what will be uploaded
+        id: scrub
+        if: ${{ failure() && steps.stack.outcome != 'skipped' }}
+        run: python3 -I e2e/stack/scrub.py "$E2E_WORK/secrets.txt" "$E2E_WORK/out"
+
+      - name: Keep the traces and logs of a failed run
+        if: ${{ failure() && steps.scrub.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-failure
+          path: ${{ env.E2E_WORK }}/out
+          retention-days: 7
+
+      # Pictures only. A failed run has them too: a baseline that was missing has just been written.
+      - name: Keep the screenshot baselines
+        if: ${{ !cancelled() && (inputs.update_snapshots || failure()) }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-snapshots
+          path: ${{ env.E2E_WORK }}/out/snapshots
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Remove the install
+        if: ${{ always() }}
+        run: |
+          if [ -n "${E2E_ID:-}" ]; then e2e/stack/down.sh; fi

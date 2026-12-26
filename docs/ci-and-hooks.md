@@ -58,6 +58,7 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
 | pull request | semgrep, trivy, lint, types, the tests with 100% coverage and `qpanel-common`'s exports contract; in the root, the self-tests and the nginx suite |
 | push to `main` | semgrep, trivy, lint, types; no test. The root's `gates.yml` does not run on it |
 | `v*` tag | the guard of a tested tree, semgrep, trivy, lint, types, mutation testing (100) and Qodana |
+| in the root, a pull request that moves a submodule pointer or changes `e2e/` or `nginx/` | the whole app end to end, with screenshots ([`e2e/`](../e2e/README.md), ADR-097); never on `main`, a tag or a fork |
 
   ⚠️ No hook runs a test or a scan: run `yarn test:cov` yourself before a push. A repository without a `v*` tag never runs mutation testing.
   - ⚠️ **Arm the hooks with `./scripts/bootstrap.sh`** after every clone. `core.hooksPath` is local git
