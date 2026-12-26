@@ -19,7 +19,7 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [011](./ADR-011-blueprint-quality-gates.md) | The blueprint's quality gates, in hooks and in CI | D11 | accepted; documentation-only changes: superseded by 032, then 085 |
 | [012](./ADR-012-a-service-is-a-name-and-an-optional-port.md) | A service is a name, an optional port and notes | D12 | accepted, billing fields added by 019, server and address by 038 |
 | [013](./ADR-013-qpanel-common-is-a-private-npm-package.md) | `qpanel-common` is a private npmjs package, published by staged approval | D13 | accepted; how a release is published: superseded by 027; name and visibility: by 045 |
-| [014](./ADR-014-ci-on-self-hosted-runners-only.md) | CI runs only on the owner's self-hosted runners | D14 | accepted; one publish job: superseded by 027 |
+| [014](./ADR-014-ci-on-self-hosted-runners-only.md) | CI runs only on the owner's self-hosted runners | D14 | accepted; one publish job: superseded by 027; `services:` containers: by 099 |
 | [015](./ADR-015-one-name-per-environment.md) | Every database, role and Redis user carries its environment | — | accepted |
 | [016](./ADR-016-no-tls-to-the-datastores.md) | No TLS between the services and the datastores | — | accepted |
 | [017](./ADR-017-branch-ff-merge-push-no-own-pull-requests.md) | Branch, fast-forward merge, push: no pull requests of our own | — | superseded by 058 |
@@ -103,3 +103,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [096](./ADR-096-the-tests-run-once-on-the-pull-request.md) | The tests run once, on the pull request; a tag proves that its tree was tested | supersedes ADR-068 and ADR-094 in part; amends ADR-057 | accepted |
 | [097](./ADR-097-the-whole-app-is-tested-end-to-end-on-the-parent-pull-request.md) | The whole app is tested end to end, with screenshots, on the parent's pull request | — | accepted |
 | [098](./ADR-098-no-tag-without-a-green-full-app-test.md) | No tag without a green full-app test | — | accepted |
+| [099](./ADR-099-ci-datastores-are-started-by-a-step-that-tries-again.md) | The CI datastores are started by a step that tries again, not by `services:` | supersedes ADR-014 in part | accepted |
