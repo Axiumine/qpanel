@@ -249,7 +249,7 @@ test('a new email address is confirmed by its link', async ({ browser, page }) =
 
     await logIn(device, NEW_EMAIL, admin.password)
     await expect(device.getByRole('banner').getByText(NEW_EMAIL)).toBeVisible()
-    await expectScreen(device, 'account-email-new-login.png', [device.getByRole('main')])
+    await expectScreen(device, 'account-email-new-login.png')
   })
 
   await test.step('and back the same way', async () => {
