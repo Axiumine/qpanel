@@ -104,3 +104,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [097](./ADR-097-the-whole-app-is-tested-end-to-end-on-the-parent-pull-request.md) | The whole app is tested end to end, with screenshots, on the parent's pull request | — | accepted |
 | [098](./ADR-098-no-tag-without-a-green-full-app-test.md) | No tag without a green full-app test | — | accepted |
 | [099](./ADR-099-ci-datastores-are-started-by-a-step-that-tries-again.md) | The CI datastores are started by a step that tries again, not by `services:` | supersedes ADR-014 in part | accepted |
+| [100](./ADR-100-the-disks-of-a-server-can-be-in-raid-groups.md) | The disks of a server can be in RAID groups | amends ADR-077 | accepted |
