@@ -54,7 +54,7 @@ jobs:
           submodules: true
           persist-credentials: false
 
-      # Every container and the volume carry the run's id: two runs on one host never meet.
+      # Every container and volume carry the run's id: two runs on one host never meet.
       - name: Name this run
         run: |
           {
@@ -91,23 +91,21 @@ jobs:
           (cd BEs/qpanel-public-authorization && yarn build)
           (cd qpanel-admin && yarn vite build)
 
-      - name: Start a fresh install
-        id: stack
-        run: e2e/stack/up.sh
-
-      - name: Run the specs
+      # One fresh install per test, many at once: they share no container, volume or network (e2e/stack/run.sh). One per
+      # core as long as the free memory holds them; the repository variables below change that.
+      - name: Run every test on a fresh install of its own
+        id: run
         env:
           MODE: ${{ inputs.update_snapshots && 'update' || '' }}
-        run: e2e/stack/test.sh "$MODE"
-
-      - name: Collect the logs of a failed run
-        if: ${{ failure() && steps.stack.outcome != 'skipped' }}
-        run: e2e/stack/logs.sh
+          E2E_PARALLEL: ${{ vars.E2E_PARALLEL }}
+          E2E_STACK_MB: ${{ vars.E2E_STACK_MB }}
+          E2E_MEM_RESERVE_MB: ${{ vars.E2E_MEM_RESERVE_MB }}
+        run: e2e/stack/run.sh "$MODE"
 
       # The repository is public, and so are its artifacts: nothing is uploaded unless this step passed.
       - name: Take every secret out of what will be uploaded
         id: scrub
-        if: ${{ failure() && steps.stack.outcome != 'skipped' }}
+        if: ${{ failure() && steps.run.outcome != 'skipped' }}
         run: python3 -I e2e/stack/scrub.py "$E2E_WORK/secrets.txt" "$E2E_WORK/out"
 
       - name: Keep the traces and logs of a failed run
@@ -128,7 +126,7 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-      - name: Remove the install
+      - name: Remove whatever is left of the installs
         if: ${{ always() }}
         run: |
           if [ -n "${E2E_ID:-}" ]; then e2e/stack/down.sh; fi

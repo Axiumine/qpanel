@@ -1,7 +1,8 @@
 # Shared by the scripts of this folder, which CI runs (.github/workflows/e2e.yml). Sourced, never run by itself.
 #
-#   E2E_ID    names every container and the volume of one run, so that two runs on one host never meet
-#   E2E_WORK  a folder of this run alone, outside the checkout: env files, certificate, what is uploaded
+#   E2E_ID    names every container and the volume of one install, so that two installs on one host never meet
+#   E2E_WORK  a folder of this install alone, outside the checkout: env files, certificate, what is uploaded
+#   E2E_RUN   what run.sh sets for the installs of one run, so that all of them can be removed together
 
 : "${E2E_ID:?}" "${E2E_WORK:?}"
 
@@ -16,4 +17,6 @@ REDIS_IMAGE='redis:8.10.3@sha256:91cc9227bca4d2f717b1ad33d2ebba8127c16b0c2ca731d
 PLAYWRIGHT_IMAGE='mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199'
 
 LABEL="qpanel-e2e=$E2E_ID"
+RUN_LABEL="qpanel-e2e-run=${E2E_RUN:-$E2E_ID}"
+LABELS=(--label "$LABEL" --label "$RUN_LABEL")
 SECRETS_VOLUME="$E2E_ID-secrets"
