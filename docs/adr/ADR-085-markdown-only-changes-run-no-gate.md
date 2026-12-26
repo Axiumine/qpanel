@@ -36,9 +36,15 @@ repositories (`./scripts/hooks-drift-check.sh`).
   unknown commit or an error from git runs every gate.
 - **What is skipped:** every gate step of `gates.yml` (the root's self-tests and nginx suite included), and the analysis of
   `codeql.yml`. The jobs still run, so their checks are reported.
+- **The unit is the commit** (owner, 2026-12-26: "commits with only md files"): commits that only change documentation
+  skip, on a pull request too. What is compared is always everything since a **verified** commit, never the last push.
 - **A pull request** is compared with the commit GitHub merged it into: the first parent of the merge commit the job
-  checks out, whose second parent has to be the pull request's head. So the whole pull request is judged, never its last
-  commit. **A push to `main`** is compared with the head of the latest successful run **of the same workflow** on `main`.
+  checks out, whose second parent has to be the pull request's head. When the whole pull request is more than
+  documentation, it is compared with the newest commit of its branch that passed **the same workflow**: code under the
+  documentation that never passed stays in the difference. For CodeQL that commit's `CodeQL` check has to have passed
+  too, since a run succeeds with alerts and the empty upload would take them out of the pull request. A fork has only
+  the first comparison.
+- **A push to `main`** is compared with the head of the latest successful run of the same workflow on `main`.
   A tag, a release, a schedule and every other event run everything.
 - **The `CodeQL` check** is made by GitHub from uploaded results. A documentation-only pull request uploads a SARIF file
   with no result. A push to `main` uploads nothing: an empty result there would close every open alert. A pull request
@@ -55,6 +61,8 @@ repositories (`./scripts/hooks-drift-check.sh`).
 - **Harder:** the `services:` containers still start for a documentation run.
 - **Harder:** a documentation pull request is not compared with a verified run. On a broken `main` it goes green, and the
   push that follows the merge runs every gate, since it compares with the latest successful run.
+- **Harder:** a documentation commit on a pull request is not tested against what reached `main` since the commit that
+  passed. The ruleset does not ask a branch to be up to date either, and the push that follows the merge tests the result.
 - **Left open:** as with the workflow itself, the script that decides comes from the commit being gated.
 - **Revisit when:** a test, a build or a published artefact starts to read a Markdown file: add its path to the rule in
   the same change.
@@ -62,6 +70,6 @@ repositories (`./scripts/hooks-drift-check.sh`).
 ## Compliance
 
 `./scripts/docs-only-selftest.sh` (run by the root's CI) proves the rule: what it accepts, every refusal, the ref lines
-of a push, and the CI decision for a pull request and, against a stand-in API, for a push to `main`. A violation looks
+of a push, and the CI decision for a pull request and for a push to `main`, against a stand-in API. A violation looks
 like: a gate step skipped for a change that holds anything but documentation; a `paths-ignore`; the base of a push taken
 from `github.event.before`; a copy of the script that differs from the root's.
