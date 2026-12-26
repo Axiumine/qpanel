@@ -44,6 +44,9 @@ Vitest 5, Stryker 10, ESLint 10 + Prettier.
 - ⚠️ **No tag in any repo until the commit to be tagged has 100% coverage**, read from the pull request run with the same tree
   (ADR-096; the tag run checks that there is one), with no baseline and no handwritten file excluded: only generated code,
   `.d.ts` and CSS stay in `coverage-exempt.txt` (owner, 2026-12-26, ADR-094).
+- ⚠️ **No product tag without a green full-app test** (`e2e`) on the parent pull request that pins the commits to be tagged.
+  Release order: tag `qpanel-common` and `qpanel-db-setup`, merge the parent pull request with `e2e` green, tag the services and
+  the web app, tag the parent (ADR-098). No workflow checks it: whoever tags does.
 - **Never echo or commit a secret-bearing file** (`.env`, `.env.shared`, `.npmrc`, `.yarnrc.yml`, `*.pem`, the master key file).
   You may read and edit them to set this machine up (owner, 2026-12-17); no value goes into output, a log, a commit or an outside
   service. Templates: `env.example` (per repo), `env.shared.example`, `envrc`. To show what is set, print key names only:
