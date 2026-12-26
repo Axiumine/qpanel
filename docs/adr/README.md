@@ -16,7 +16,7 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [008](./ADR-008-singleton-admin-and-setup-token.md) | One admin row, and a one-time setup token for first run | D8 | accepted |
 | [009](./ADR-009-email-change-token-stored-as-a-digest.md) | Email-change tokens stored as SHA-256 digests | D9 | accepted; the stored value: superseded by 031; where it is kept: superseded by 075 |
 | [010](./ADR-010-connection-strings-built-in-the-browser.md) | Connection strings and create scripts built in the browser | D10 | accepted |
-| [011](./ADR-011-blueprint-quality-gates.md) | The blueprint's quality gates, in hooks and in CI | D11 | accepted; documentation-only changes: superseded by 032 |
+| [011](./ADR-011-blueprint-quality-gates.md) | The blueprint's quality gates, in hooks and in CI | D11 | accepted; documentation-only changes: superseded by 032, then 085 |
 | [012](./ADR-012-a-service-is-a-name-and-an-optional-port.md) | A service is a name, an optional port and notes | D12 | accepted, billing fields added by 019, server and address by 038 |
 | [013](./ADR-013-qpanel-common-is-a-private-npm-package.md) | `qpanel-common` is a private npmjs package, published by staged approval | D13 | accepted; how a release is published: superseded by 027; name and visibility: by 045 |
 | [014](./ADR-014-ci-on-self-hosted-runners-only.md) | CI runs only on the owner's self-hosted runners | D14 | accepted; one publish job: superseded by 027 |
@@ -37,7 +37,7 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [029](./ADR-029-a-worktree-reads-the-main-trees-env-file.md) | A linked worktree without an env file reads the main working tree's | — | accepted |
 | [030](./ADR-030-dumps-are-made-by-a-read-only-backup-role.md) | Dumps are made by a read-only backup role, not by the migrator | — | accepted |
 | [031](./ADR-031-sessions-follow-the-credentials.md) | Sessions and pending changes follow the credentials; open tabs share one refresh | — | accepted |
-| [032](./ADR-032-documentation-only-changes-skip-the-slow-gates.md) | A documentation-only change skips the gates that type, test and build | — | accepted |
+| [032](./ADR-032-documentation-only-changes-skip-the-slow-gates.md) | A documentation-only change skips the gates that type, test and build | — | superseded by 085 |
 | [033](./ADR-033-a-database-instance-serves-one-or-more-environments.md) | A database instance serves one or more environments | — | accepted |
 | [034](./ADR-034-topologies-and-node-roles-depend-on-the-engine.md) | Topologies, node roles and engine-only fields depend on the database engine | — | accepted |
 | [035](./ADR-035-copying-a-stored-password-is-a-reveal.md) | Copying a stored password is a reveal, and the clipboard receives it | — | accepted |
@@ -89,3 +89,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [081](./ADR-081-codeql-runs-on-the-codeql-runners.md) | CodeQL runs on the runners labelled `codeql` | amends ADR-060 | accepted |
 | [082](./ADR-082-a-database-node-runs-on-a-server.md) | A database node runs on a server and listens on a list of addresses | — | accepted |
 | [083](./ADR-083-the-approval-job-runs-on-the-self-hosted-runners.md) | The approval job runs on the self-hosted runners | supersedes ADR-060 in part | accepted |
+| [085](./ADR-085-markdown-only-changes-run-no-gate.md) | A change to Markdown that no gate reads runs no gate | supersedes ADR-032 | accepted |

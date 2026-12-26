@@ -23,7 +23,7 @@
 #      indexed, and the working-tree bit when it is not indexed yet (a new file not yet `git add`ed).
 #   6. `.githooks/env-file.sh` (which env file a working tree reads, ADR-029) exists and is byte-identical
 #      to the root's. The hooks source it, so it needs no executable bit.
-#   7. `.githooks/docs-only.sh` (which changes are documentation only, so skip the slow gates, ADR-032) exists and is
+#   7. `.githooks/docs-only.sh` (which changes are documentation only, so skip the gates, ADR-085) exists and is
 #      byte-identical to the root's. The package hooks source it and their gates.yml runs it.
 #   8. `.github/tools/read-infisical-secret.py` (the reader of the Qodana job of a release, ADR-057) exists in
 #      every package repo and is byte-identical to qpanel-common's, the reference. The root has no package and no copy.
