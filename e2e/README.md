@@ -32,10 +32,11 @@ One file, `tests/<area>.spec.ts`. Nothing to register.
 ```ts
 import { expect, expectScreen, test } from '../support/test.ts'
 
-test('the clients page of a fresh install is empty', async ({ signedInPage: page }) => {
+test('the clients page opens', async ({ signedInPage: page }) => {
   await page.getByRole('link', { name: 'Clients' }).click()
   await expect(page.getByRole('heading', { name: 'Clients' })).toBeVisible()
-  await expectScreen(page, 'empty.png')
+  // The rows are whatever the specs before this one left: masked.
+  await expectScreen(page, 'list.png', [page.getByRole('table')])
 })
 ```
 
@@ -59,6 +60,7 @@ test('the clients page of a fresh install is empty', async ({ signedInPage: page
 
   ```sh
   gh workflow run e2e.yml -R Axiumine/qpanel --ref <branch> -f update_snapshots=true
+  rm -r e2e/snapshots   # `gh run download` does not write over a file
   gh run download <run id> -R Axiumine/qpanel -n e2e-snapshots -D e2e/snapshots
   ```
 
