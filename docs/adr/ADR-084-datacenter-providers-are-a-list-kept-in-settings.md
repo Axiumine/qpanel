@@ -49,4 +49,4 @@ The second.
 ## Notes
 
 - 2026-12-26: `qpanel-common` 0.24.0 and `qpanel-db-setup` 0.18.0 carry the purpose, the types and the migration
-  `datacenter-providers`; 0.25.0 and 0.19.0 the logo and the colour (`datacenter-provider-logo-color`).
+  `datacenter-providers`; 0.25.0 and 0.19.1 the logo and the colour (`datacenter-provider-logo-color`; 0.19.0 was never published).
