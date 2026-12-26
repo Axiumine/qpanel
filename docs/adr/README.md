@@ -93,3 +93,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [085](./ADR-085-markdown-only-changes-run-no-gate.md) | A change to Markdown that no gate reads runs no gate | supersedes ADR-032 | accepted |
 | [086](./ADR-086-the-map-of-one-datacenter-keeps-its-own-view.md) | A datacenter's page has a map with a view of its own, and the flag of its country | — | accepted |
 | [087](./ADR-087-one-note-per-page-kept-by-the-service.md) | One note per page, kept by the service | — | accepted |
+| [089](./ADR-089-a-server-keeps-one-renewal-date.md) | A server keeps one renewal date, and the next renewal is worked out from it | — | accepted |
