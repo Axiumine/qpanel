@@ -31,7 +31,7 @@ const bucket = (burst: number, perSecond: number): (() => Promise<void>) => {
 const LIMITS: readonly (readonly [string, () => Promise<void>])[] = [
   ['/admin-authenticated-resource', bucket(40, 1.8)],
   ['/admin-authenticated-authorization', bucket(15, 0.45)],
-  ['/public-authorization', bucket(8, 0.09)]
+  ['/public-authorization', bucket(9, 0.098)]
 ]
 
 export const pace = async (context: BrowserContext): Promise<void> => {

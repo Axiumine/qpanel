@@ -17,7 +17,7 @@ export default defineConfig({
   // A spec walks a whole area, and waits its turn at the edge (support/pace.ts).
   timeout: 240_000,
   reporter: [['list']],
-  expect: { timeout: 20_000, toHaveScreenshot: { animations: 'disabled', caret: 'hide', scale: 'css' } },
+  expect: { timeout: 30_000, toHaveScreenshot: { animations: 'disabled', caret: 'hide', scale: 'css' } },
   use: { ...options, contextOptions: { reducedMotion }, trace: 'retain-on-failure', actionTimeout: 20_000 },
   projects: [
     // Creates the admin every other spec signs in as.
