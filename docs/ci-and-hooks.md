@@ -3,8 +3,10 @@
 What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md`; read it before you touch a hook, `gates.yml`, a runner setting, Dependabot or a documentation-only change. Why: ADR-011, ADR-014, ADR-029, ADR-058, ADR-061, ADR-068, ADR-079, ADR-080, ADR-081, ADR-082, ADR-085, ADR-096.
 
 - **`main` changes only through a merged pull request** (ADR-058), in all eight repositories: branch `<type>/<slug>` in a worktree, push
-  (the pre-push hook runs its light gates), `gh pr create`, wait for the required checks, `gh pr merge --rebase --delete-branch`, then
+  (the pre-push hook runs its light gates), `gh pr create`, wait for the required checks, `gh pr merge --merge --delete-branch`, then
   `git pull --ff-only` in the main checkout. The ruleset refuses a direct push and asks for no approval.
+- **Signed commits** (owner, 2026-12-26): the default branch of every repository takes signed commits only, with no bypass. Sign
+  each commit (`commit.gpgsign`, never `--no-gpg-sign`) and merge with a merge commit: GitHub cannot sign a rebase merge.
 - **Required checks** (2026-12-22): the ruleset `main: merge only with green CI` refuses a merge until `gates`,
   `Analyze JavaScript and TypeScript`, `CodeQL` and `pr-agent / Review` are green on the head commit; in `qpanel-admin` also `checks`.
   The branch must be up to date with `main` (2026-12-26, ADR-096): when GitHub refuses the merge, update the branch and let CI run
@@ -102,7 +104,8 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
   `ossf/scorecard-action` and `Axiumine`'s, each pinned by a full commit SHA, and Dependabot security updates are on. **A new
   third-party action must be added to that list first** (Settings › Actions › General), or the workflow that uses it does not start.
 - **Repository settings** (ADR-046, ADR-058), on all eight: the ruleset `main-protection` (a pull request with no required
-  approval, no deletion, no non-fast-forward push, no bypass) and private vulnerability reporting.
+  approval, no deletion, no non-fast-forward push, no bypass), the organisation's ruleset `default branch: signed commits`, and
+  private vulnerability reporting.
 - **OpenSSF Best Practices** (`bestpractices.dev`): the project is registered on the root repository, and
   `.bestpractices.json` there proposes its answers. Change an answer in that file when the fact behind it changes.
 - **Dependabot is on** (owner, 2026-11-27). It covers GitHub Actions and the public npm packages, the
@@ -111,7 +114,7 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
   pull request run on the `dependabot-ci` runners (ADR-079), with no approval (owner, 2026-12-22, ADR-073).
 
   To merge one of its pull requests (only when the owner asks, ADR-058): look at its branch as below, wait for its required checks, then
-  `gh pr merge --rebase`. If `main` has moved, comment `@dependabot rebase` first.
+  `gh pr merge --merge`. If `main` has moved, comment `@dependabot rebase` first.
 - **Dependabot waits a week** (S-10): every update entry of the eight `dependabot.yml` has a `cooldown` (7 days, 10 for a minor and 7 for a patch
   of the npm packages; no longer wait for a major since 2026-12-22, when the owner dropped it), so a release that was published and pulled within days never becomes a pull request. A security
   update is not delayed. **Look at a bot's branch without secrets before you run it**: its install scripts and its toolchain run on your

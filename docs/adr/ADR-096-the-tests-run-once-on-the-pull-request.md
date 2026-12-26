@@ -6,7 +6,8 @@
 
 The same tests ran up to three times on one tree: on the pull request, on the push to `main`, and on the `v*` tag, the one
 `release.yml` calls included. Since 2026-12-26 the rulesets of all eight repositories merge a branch only when it is up to date
-with `main`, so the tree that lands on `main` is the tree of the head that the pull request tested.
+with `main`, so the tree that lands on `main` is the tree of the head that the pull request tested. That holds for a merge commit,
+the way a pull request reaches `main` since commits must be signed, as it did for the rebase merges before it.
 
 ## Options considered
 
