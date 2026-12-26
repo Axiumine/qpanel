@@ -22,7 +22,8 @@
 #   --prepare           stop after step 3, switching nothing: the first deploy, before the keys exist
 #
 # From the caller's environment, both optional: VITE_SENTRY_DSN and VITE_SENTRY_ENVIRONMENT. Of everything run as the
-# deploy user, only the SPA's build receives them (README, "Error reports of the SPA").
+# deploy user, only the SPA's build receives them (README, "Error reports of the SPA"). That build is also given
+# VITE_APP_VERSION, the tag being deployed, which the SPA shows beside its name (README, "The version the SPA shows").
 #
 # Exit codes: 0 done · 1 usage · 2 refused · 3 checkout, install or build failed · 4 migration failed ·
 # 5 a service did not come back healthy, the previous release is back · 6 the rollback failed too · 9 busy
@@ -252,9 +253,10 @@ for package in "${PACKAGES[@]}"; do
 	say "yarn install --immutable in $package"
 	run_as_deploy "$RELEASE/$package" yarn install --immutable || die "$EX_BUILD" "yarn install failed in $package"
 done
-# The SPA's error reporting is set when it is built. Vite compiles both values into the bundle, so neither is a secret.
-# Only what the caller set is handed on, and neither is printed.
-spa_settings=()
+# The SPA is told which release it is when it is built: the tag, which the checks above hold to the commit that is built.
+# Its error reporting is set then too. Vite compiles all of them into the bundle, so none is a secret. Of the error
+# reporting's two, only what the caller set is handed on, and neither is printed.
+spa_settings=("VITE_APP_VERSION=$TAG")
 for name in VITE_SENTRY_DSN VITE_SENTRY_ENVIRONMENT; do
 	[ -z "${!name:-}" ] || spa_settings+=("$name=${!name}")
 done

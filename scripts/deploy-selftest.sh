@@ -314,7 +314,7 @@ check 'no secret is printed' no_secret_in_output
 refute 'nor handed to a command line' grep -rqF "$SECRET_SENTINEL" "$FIX/log"
 check 'no half-made link is left' equals "$(find "$QPANEL_ROOT" "$QPANEL_WEB_ROOT" -maxdepth 1 -name '.*.new' | wc -l)" 0
 
-# --- the SPA's error reporting -----------------------------------------------------------------------------------------
+# --- the SPA's build settings: its version and its error reporting -------------------------------------------------------
 echo "$TEST_NAME: the SPA's build settings"
 
 # Both made up.
@@ -326,21 +326,28 @@ given() {
 	grep -v 'dsn=unset environment=unset ' "$FIX/log/yarn-env.log"
 }
 
+# The yarn calls that were given a version, one per line.
+versioned() {
+	grep -v ' version=unset ' "$FIX/log/yarn-env.log"
+}
+
 make_fixture
-VITE_GRAPHQL_ENDPOINT_LOGOUT=/not-passed deploy "$V1" prod v1.0.0 --migrate
+VITE_APP_VERSION=v9.9.9 VITE_GRAPHQL_ENDPOINT_LOGOUT=/not-passed deploy "$V1" prod v1.0.0 --migrate
 check 'a deploy with neither setting succeeds' equals "$RC" 0
 check 'every yarn call is recorded, and none sees another VITE_ variable' equals \
 	"$(count_logged yarn-env ' others=0')/$(grep -c . "$FIX/log/yarn-env.log")" '9/9'
-check 'the SPA is built' logged yarn-env 'qpanel-admin build dsn=unset environment=unset others=0'
+check 'the SPA build, and it alone, is given the tag as its version, whatever the caller set' equals "$(versioned)" \
+	'qpanel-admin build dsn=unset environment=unset version=v1.0.0 others=0'
 refute 'no yarn call is given either one' given
-refute 'no command names one' logged runuser 'VITE_'
+check 'only that command names a setting, the version' equals \
+	"$(count_logged runuser 'VITE_')/$(count_logged runuser 'VITE_APP_VERSION=v1.0.0 yarn build')" '1/1'
 
 make_fixture
 VITE_SENTRY_DSN="$REPORT_URL" VITE_SENTRY_ENVIRONMENT="$FILED_AS" VITE_GRAPHQL_ENDPOINT_LOGOUT=/not-passed \
 	deploy "$V1" prod v1.0.0 --migrate
 check 'a deploy with both settings succeeds' equals "$RC" 0
 check 'the SPA build, and it alone, is given them' equals "$(given)" \
-	"qpanel-admin build dsn=$REPORT_URL environment=$FILED_AS others=0"
+	"qpanel-admin build dsn=$REPORT_URL environment=$FILED_AS version=v1.0.0 others=0"
 refute 'the DSN is not printed' output_has 'madeUpKey'
 refute 'nor the environment' output_has "$FILED_AS"
 check 'it is still built as the deploy user' logged runuser "VITE_SENTRY_ENVIRONMENT=$FILED_AS yarn build"
@@ -349,13 +356,13 @@ check 'only that command names them' equals "$(count_logged runuser 'VITE_')" 1
 make_fixture
 VITE_SENTRY_DSN="$REPORT_URL" deploy "$V1" prod v1.0.0 --prepare
 check '--prepare hands on the one that is set, alone' equals "$(given)" \
-	"qpanel-admin build dsn=$REPORT_URL environment=unset others=0"
+	"qpanel-admin build dsn=$REPORT_URL environment=unset version=v1.0.0 others=0"
 
 make_fixture
 VITE_SENTRY_DSN='' VITE_SENTRY_ENVIRONMENT='' deploy "$V1" prod v1.0.0 --prepare
 check 'empty settings are as no settings' equals "$RC" 0
 refute 'nothing is handed on' given
-refute 'not even an empty one' logged runuser 'VITE_'
+refute 'not even an empty one' logged runuser 'VITE_SENTRY'
 
 # --- the next deploy -----------------------------------------------------------------------------------------------------
 echo "$TEST_NAME: next deploys"
