@@ -35,3 +35,8 @@ id_ed25519
 
 # Each repository's worktrees live beside it (owner rule: never change code in a main working tree).
 *-worktrees/
+
+# The end-to-end harness (e2e/) is the one package of this repository: its Yarn settings name no registry and hold no credential.
+!/e2e/.yarnrc.yml
+/e2e/test-results/
+/e2e/.yarn/
