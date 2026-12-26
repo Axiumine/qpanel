@@ -100,4 +100,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [093](./ADR-093-every-table-column-is-sorted-and-filtered.md) | Every data column of every table is sorted and filtered | — | accepted |
 | [094](./ADR-094-full-coverage-of-every-handwritten-file-before-a-tag.md) | Full coverage of every handwritten file before a tag | — | accepted |
 | [095](./ADR-095-a-public-address-may-have-a-reverse-dns-name.md) | A server's public address may have a reverse DNS name | — | accepted |
-| [096](./ADR-096-the-whole-app-is-tested-end-to-end-on-the-parent-pull-request.md) | The whole app is tested end to end, with screenshots, on the parent's pull request | — | accepted |
+| [097](./ADR-097-the-whole-app-is-tested-end-to-end-on-the-parent-pull-request.md) | The whole app is tested end to end, with screenshots, on the parent's pull request | — | accepted |

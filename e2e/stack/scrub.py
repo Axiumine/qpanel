@@ -49,9 +49,11 @@ def files(folder: pathlib.Path):
 
 
 def contents(path: pathlib.Path):
+    """Everything of one file that would be uploaded: its bytes, and for a zip the name of each member too."""
     if path.suffix == '.zip':
         with zipfile.ZipFile(path) as archive:
             for info in archive.infolist():
+                yield info.filename.encode()
                 yield archive.read(info)
     else:
         yield path.read_bytes()
@@ -70,7 +72,8 @@ def rewrite(path: pathlib.Path, secrets: list[bytes]) -> None:
     clean = path.with_suffix('.zip.clean')
     with zipfile.ZipFile(path) as archive, zipfile.ZipFile(clean, 'w', zipfile.ZIP_DEFLATED) as target:
         for info in archive.infolist():
-            target.writestr(info.filename, redact(archive.read(info), secrets))
+            name = redact(info.filename.encode(), secrets).decode()
+            target.writestr(name, redact(archive.read(info), secrets))
     clean.replace(path)
 
 
@@ -95,6 +98,8 @@ def main(secrets_file: str, folder_name: str) -> int:
         rewrite(path, ordered)
 
     left = sum(1 for path in files(folder) for data in contents(path) for secret in ordered if secret in data)
+    # A file's own name is not rewritten: one that holds a secret stops the upload.
+    left += sum(1 for path in files(folder) for secret in ordered if secret in str(path.relative_to(folder)).encode())
     if left:
         print(f'scrub: {left} secret(s) are still there', file=sys.stderr)
         return 1

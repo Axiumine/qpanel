@@ -1,5 +1,5 @@
 # The whole app, end to end: the web app and the four services from a fresh install, driven by a browser, with screenshot
-# baselines (ADR-096). How it works, how to add a spec and how to update the baselines: e2e/README.md.
+# baselines (ADR-097). How it works, how to add a spec and how to update the baselines: e2e/README.md.
 #
 # It runs ONCE for a change, on the pull request of this repository that pins the sub-repos' new commits: never on a push
 # to main and never on a tag. It runs before a tag, because a tag is made of what was merged.

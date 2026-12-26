@@ -55,7 +55,7 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
 | `pre-push` | lint, types; in the root, that every shell file parses |
 | pull request and `main` | semgrep, trivy, lint, types, the tests with 100% coverage and `qpanel-common`'s exports contract; in the root, the self-tests and the nginx suite |
 | `v*` tag | all of that, plus mutation testing (100) and Qodana |
-| in the root, a pull request that moves a submodule pointer or changes `e2e/` or `nginx/` | the whole app end to end, with screenshots ([`e2e/`](../e2e/README.md), ADR-096); never on `main`, a tag or a fork |
+| in the root, a pull request that moves a submodule pointer or changes `e2e/` or `nginx/` | the whole app end to end, with screenshots ([`e2e/`](../e2e/README.md), ADR-097); never on `main`, a tag or a fork |
 
   ⚠️ No hook runs a test or a scan: run `yarn test:cov` yourself before a push. A repository without a `v*` tag never runs mutation testing.
   - ⚠️ **Arm the hooks with `./scripts/bootstrap.sh`** after every clone. `core.hooksPath` is local git

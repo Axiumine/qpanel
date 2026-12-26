@@ -217,7 +217,9 @@ for _ in $(seq 1 30); do
   sleep 1
 done
 if [ -z "$token" ]; then
-  echo 'the public authorization service printed no setup token' >&2
+  # Its log is not printed here: with a token in another shape it would show it unmasked.
+  echo 'no setup token in the public authorization log: compare the lines read above with the banner of' >&2
+  echo 'BEs/qpanel-public-authorization/src/lib/setup/setupToken.mts' >&2
   exit 1
 fi
 secret "$token"

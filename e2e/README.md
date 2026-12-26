@@ -1,7 +1,7 @@
 # End-to-end tests
 
 The whole app from a fresh install: the web app behind the parent's nginx with TLS, the four services, PostgreSQL and a
-Redis cluster, driven by Playwright, with screenshot baselines. Why and what was weighed: ADR-096.
+Redis cluster, driven by Playwright, with screenshot baselines. Why and what was weighed: ADR-097.
 
 **It runs once, on the pull request of the parent repository that pins the versions** (`.github/workflows/e2e.yml`, on the
 runner labelled `qpanel-e2e`), and only when that pull request moves a submodule pointer or changes `e2e/`, `nginx/`,
