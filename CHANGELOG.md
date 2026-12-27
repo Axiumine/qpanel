@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- On a server's page, the hardware is on one row, in a card as wide as the page, and a monthly price is no longer followed by
+  "Renewal: Every month".
+
 ## [0.4.0] - 2026-12-27
 
 ### Added
