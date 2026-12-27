@@ -19,8 +19,9 @@ the operating system need not log in over SSH at all (`www-data`, `postgres`), a
 
 The first option, the owner's choice.
 
-- **`system_user`** holds an account of a server: its name, unique on the server, and optionally its shell, a note and its
-  password, a `secret` row of purpose `system_user.password`, deleted with its user by a trigger.
+- **`server_system_user`** holds an account of a server: its name, unique on the server, and optionally its shell, a note and its
+  password, a `secret` row of purpose `system_user.password`, deleted with its user by a trigger. Not named `system_user`,
+  a reserved word of PostgreSQL that an unquoted query would read as the session's user.
 - **The name** follows the rule of an SSH user's (qpanel-common's `isSshUsername`), which every account name passes.
 - **`ssh_user` loses** the shell, the note and the password of ADR-109. The migration refuses while one is filled: a
   password cannot move by itself, its ciphertext being bound to its purpose.
