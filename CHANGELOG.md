@@ -7,15 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-27
+
 ### Added
 
 - On an instance's page, each node's datacenter and server open their pages.
 - A registrar's icon, a datacenter provider's logo and an ISO image's picture may be SVG files.
+- A server's creation date can be set in its form.
+- A datacenter provider's map colour can be pasted as a hex value.
+- The datacenter list shows the country's flag before the GEO Region.
+
+### Changed
+
+- Dependencies updated: `@sentry/node`, `kysely`, `@hookform/resolvers` and the development toolchain, with the property tests
+  on fast-check 5.
 
 ### Fixed
 
 - A user of a MongoDB application database has an authentication database: the form asks for it, the list shows it and the
   connection strings use it. Before, only a management account had one.
+- A datacenter provider's edit page shows the stored password.
 
 ## [0.3.0] - 2026-12-27
 
@@ -61,3 +72,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rollback names them in its message.
 
 [0.3.0]: https://github.com/Axiumine/qPanel/compare/v0.2.0...v0.3.0
+[0.4.0]: https://github.com/Axiumine/qPanel/compare/v0.3.0...v0.4.0
