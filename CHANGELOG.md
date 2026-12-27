@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- An SSH user of a server takes an optional account password, shell (`/bin/bash`, `/bin/sh`) and note (ADR-109).
+
 ### Changed
 
 - Every checkbox is now a switch.

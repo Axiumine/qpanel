@@ -113,3 +113,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [106](./ADR-106-a-fork-is-tested-off-the-lan-and-github-refuses-an-untested-tag.md) | A fork is tested on a GitHub-hosted runner, and GitHub refuses an untested version tag | supersedes ADR-097 and ADR-104 in part | accepted |
 | [107](./ADR-107-a-choice-of-yes-or-no-is-a-switch.md) | A choice of yes or no is a switch | — | accepted |
 | [108](./ADR-108-a-mongodb-string-without-tls-says-so.md) | A MongoDB connection string without TLS says so | — | accepted |
+| [109](./ADR-109-an-ssh-user-keeps-the-password-shell-and-note-of-its-account.md) | An SSH user keeps the password, shell and note of its account | supersedes ADR-043 in part | accepted |
