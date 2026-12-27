@@ -1,4 +1,4 @@
-# ADR-107 — An SSH user keeps the password, shell and note of its account
+# ADR-109 — An SSH user keeps the password, shell and note of its account
 
 **Status:** accepted · **Date:** 2026-12-27 · **Deciders:** owner asked for it, Claude chose the details · **Plan:** — · **Supersedes:** ADR-043, in part (no secret or note on the user) · **Superseded by:** —
 
@@ -34,3 +34,8 @@ and their secrets stay as ADR-043 has them: a user still has one way at least.
 The migration holds the unique and foreign keys and the trigger, and refuses to go back while a password is kept. Its
 tests, and those of the resource service and the web app, cover that the password is stored, replaced, removed and never
 answered. A violation looks like a plaintext in an answer, or a secret that outlives its user.
+
+## Notes
+
+- 2026-12-27: the comment of migration `20261227040000-ssh-user-account` names this record ADR-107, the number it had
+  while the migration was written. ADR-107 went to another change that landed first; a released migration is not edited.
