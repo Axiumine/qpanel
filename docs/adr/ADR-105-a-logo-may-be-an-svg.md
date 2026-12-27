@@ -1,4 +1,4 @@
-# ADR-103 — A logo may be an SVG
+# ADR-105 — A logo may be an SVG
 
 **Status:** accepted · **Date:** 2026-12-27 · **Deciders:** owner · **Plan:** — · **Supersedes:** ADR-084 in part (its "no SVG") · **Superseded by:** —
 

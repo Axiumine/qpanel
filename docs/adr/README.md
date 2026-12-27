@@ -89,7 +89,7 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [081](./ADR-081-codeql-runs-on-the-codeql-runners.md) | CodeQL runs on the runners labelled `codeql` | amends ADR-060 | accepted |
 | [082](./ADR-082-a-database-node-runs-on-a-server.md) | A database node runs on a server and listens on a list of addresses | — | accepted |
 | [083](./ADR-083-the-approval-job-runs-on-the-self-hosted-runners.md) | The approval job runs on the self-hosted runners | supersedes ADR-060 in part | accepted |
-| [084](./ADR-084-datacenter-providers-are-a-list-kept-in-settings.md) | Datacenter providers are a list kept in Settings | superseded by ADR-103 in part | accepted |
+| [084](./ADR-084-datacenter-providers-are-a-list-kept-in-settings.md) | Datacenter providers are a list kept in Settings | superseded by ADR-105 in part | accepted |
 | [085](./ADR-085-markdown-only-changes-run-no-gate.md) | A change to Markdown that no gate reads runs no gate | supersedes ADR-032 | accepted |
 | [086](./ADR-086-the-map-of-one-datacenter-keeps-its-own-view.md) | A datacenter's page has a map with a view of its own, and the flag of its country | — | accepted |
 | [087](./ADR-087-one-note-per-page-kept-by-the-service.md) | One note per page, kept by the service | — | accepted |
@@ -106,4 +106,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [099](./ADR-099-ci-datastores-are-started-by-a-step-that-tries-again.md) | The CI datastores are started by a step that tries again, not by `services:` | supersedes ADR-014 in part | accepted |
 | [100](./ADR-100-the-disks-of-a-server-can-be-in-raid-groups.md) | The disks of a server can be in RAID groups | amends ADR-077 | accepted |
 | [101](./ADR-101-on-a-release-tag-qodana-runs-before-mutation-testing.md) | On a release tag Qodana runs before mutation testing | supersedes ADR-057 in part; amends ADR-067 and ADR-096 | accepted |
-| [103](./ADR-103-a-logo-may-be-an-svg.md) | A logo may be an SVG | supersedes ADR-084 in part | accepted |
+| [103](./ADR-105-a-logo-may-be-an-svg.md) | A logo may be an SVG | supersedes ADR-084 in part | accepted |
