@@ -1,6 +1,6 @@
 # ADR-098 — No tag without a green full-app test
 
-**Status:** accepted · **Date:** 2026-12-26 · **Deciders:** owner · **Plan:** — · **Supersedes:** — · **Superseded by:** —
+**Status:** accepted · **Date:** 2026-12-26 · **Deciders:** owner · **Plan:** — · **Supersedes:** — · **Superseded by:** ADR-104 in part
 
 ## Context
 

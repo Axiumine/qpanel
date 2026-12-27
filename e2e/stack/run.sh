@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Runs every test of the specs on a fresh install of its own, many installs at once. Two installs share nothing but the
+# Runs every test of the specs on a fresh install of its own: the first one alone, then, if it passed, the others many
+# installs at once (ADR-104): an install that does not work fails once and not on every core. Two installs share nothing but the
 # checkout and the images: each has its own containers, database, Redis, services and browser, and no network, so no
 # port can clash and no test can see what another made.
 #
@@ -57,7 +58,7 @@ if [ "$parallel" -gt "$fits" ]; then parallel=$fits; fi
 if [ "$parallel" -gt "${#units[@]}" ]; then parallel=${#units[@]}; fi
 if [ "$parallel" -lt 1 ]; then parallel=1; fi
 swap_before=$(swap_used_mb)
-echo "${#units[@]} tests, $parallel installs at once ($cores cores; $free_mb MB free holds $fits installs of $stack_mb MB)"
+echo "${#units[@]} tests, the first alone, then $parallel installs at once ($cores cores; $free_mb MB free holds $fits installs of $stack_mb MB)"
 
 # The memory of the installs while they run: one line a sample, "<biggest install> <all of them> <host's free>", in MB.
 sample() {
@@ -107,7 +108,17 @@ running() {
   done
   echo "$count"
 }
-for unit in "${units[@]}"; do
+# The first test alone: it sets an install up and signs in, as every other one does before its own steps.
+run_one "${units[0]}" > "$base/logs/$(name_of "${units[0]}").log" 2>&1 &
+wait "$!"
+rest=("${units[@]:1}")
+if [ "$(cat "$base/status/$(name_of "${units[0]}")" 2> /dev/null || echo 1)" != 0 ]; then
+  echo "the first test failed: the other ${#rest[@]} were not started" >&2
+  units=("${units[0]}")
+  rest=()
+fi
+
+for unit in ${rest[@]+"${rest[@]}"}; do
   # A free place, and memory for one more: an install grows after it starts, so the count alone is not enough.
   while [ "$(running)" -ge "$parallel" ] || { [ "$(running)" -gt 0 ] && [ "$(available_mb)" -lt $((reserve_mb + stack_mb)) ]; }; do
     sleep 1
@@ -115,7 +126,7 @@ for unit in "${units[@]}"; do
   run_one "$unit" > "$base/logs/$(name_of "$unit").log" 2>&1 &
   pids+=($!)
 done
-wait "${pids[@]}"
+if [ "${#pids[@]}" -gt 0 ]; then wait "${pids[@]}"; fi
 kill "$sampler"
 
 # One at a time from here: every install has its own picture of the first-run setup. An update takes what was drawn; a

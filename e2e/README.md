@@ -5,7 +5,8 @@ Redis cluster, driven by Playwright, with screenshot baselines. Why and what was
 
 **It runs once, on the pull request of the parent repository that pins the versions** (`.github/workflows/e2e.yml`, on the
 runner labelled `qpanel-e2e`), and only when that pull request moves a submodule pointer or changes `e2e/`, `nginx/`,
-`.nvmrc` or the workflow. Not on a push to `main`, not on a tag, not in a sub-repo, never for a fork or Dependabot. It is
+`.nvmrc` or the workflow. Its check `e2e` is required to merge (ADR-104): the workflow starts on every pull request to
+`main`, and on one that changes none of those `e2e` passes without running a test. Not on a push to `main`, not on a tag, not in a sub-repo, never for a fork or Dependabot. It is
 CI only: nothing here is run on a workstation.
 
 ## What a run does

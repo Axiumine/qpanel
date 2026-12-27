@@ -101,10 +101,11 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [094](./ADR-094-full-coverage-of-every-handwritten-file-before-a-tag.md) | Full coverage of every handwritten file before a tag | — | accepted; which run a tag reads: superseded by 096 |
 | [095](./ADR-095-a-public-address-may-have-a-reverse-dns-name.md) | A server's public address may have a reverse DNS name | — | accepted |
 | [096](./ADR-096-the-tests-run-once-on-the-pull-request.md) | The tests run once, on the pull request; a tag proves that its tree was tested | supersedes ADR-068 and ADR-094 in part; amends ADR-057 | accepted |
-| [097](./ADR-097-the-whole-app-is-tested-end-to-end-on-the-parent-pull-request.md) | The whole app is tested end to end, with screenshots, on the parent's pull request | — | accepted |
-| [098](./ADR-098-no-tag-without-a-green-full-app-test.md) | No tag without a green full-app test | — | accepted |
+| [097](./ADR-097-the-whole-app-is-tested-end-to-end-on-the-parent-pull-request.md) | The whole app is tested end to end, with screenshots, on the parent's pull request | — | accepted; the check being optional: superseded by 104 |
+| [098](./ADR-098-no-tag-without-a-green-full-app-test.md) | No tag without a green full-app test | — | accepted; who checks it: superseded by 104 |
 | [099](./ADR-099-ci-datastores-are-started-by-a-step-that-tries-again.md) | The CI datastores are started by a step that tries again, not by `services:` | supersedes ADR-014 in part | accepted |
 | [100](./ADR-100-the-disks-of-a-server-can-be-in-raid-groups.md) | The disks of a server can be in RAID groups | amends ADR-077 | accepted |
 | [101](./ADR-101-on-a-release-tag-qodana-runs-before-mutation-testing.md) | On a release tag Qodana runs before mutation testing | supersedes ADR-057 in part; amends ADR-067 and ADR-096 | accepted |
 | [102](./ADR-102-a-mongodb-database-user-has-an-authentication-database.md) | A MongoDB application database user has an authentication database | — | accepted |
 | [103](./ADR-103-the-creation-date-of-a-server-can-be-set.md) | The creation date of a server can be set | — | accepted |
+| [104](./ADR-104-the-full-app-test-is-required-and-enforced-at-the-tag.md) | The full-app test is required to merge, and a hook enforces it at the tag | supersedes ADR-097 and ADR-098 in part | accepted |
