@@ -921,6 +921,63 @@ test('the SSH address, the other addresses and the host keys of a server', async
   })
 })
 
+test('the system users of a server', async ({ signedInPage: page }) => {
+  test.slow()
+  const account = page.getByRole('article', { name: 'System user deploy', exact: true })
+  const username = page.getByLabel('Username', { exact: true })
+  const password = page.getByLabel('Password', { exact: true })
+  const shell = page.getByLabel('Shell', { exact: true })
+  const notes = page.getByLabel('Notes', { exact: true })
+
+  await createDatacenter(page, 'DC System', { region: 'sys1' })
+  await addServer(page, 'system-users')
+  await tableOf(page, 'Servers').getByRole('link', { name: 'system-users', exact: true }).click()
+  await expect(page.getByText('No system users yet.')).toBeVisible()
+
+  await test.step('add a system user', async () => {
+    await page.getByRole('button', { name: 'Add system user' }).click()
+    await username.fill('deploy')
+    await password.fill('fake-pw-system')
+    await expect(shell).toHaveAttribute('placeholder', '/bin/bash, /bin/sh')
+    await shell.fill('/bin/bash')
+    await notes.fill('Deploys the sites.')
+    await expectScreen(page, 'system-user-form.png')
+    await page.getByRole('button', { name: 'Save new system user' }).click()
+
+    await expect(account).toContainText('/bin/bash')
+    await expect(account).toContainText('Deploys the sites.')
+    await expectScreen(page, 'system-user.png')
+  })
+
+  await test.step('a taken name is refused', async () => {
+    await page.getByRole('button', { name: 'Add system user' }).click()
+    await username.fill('deploy')
+    await page.getByRole('button', { name: 'Save new system user' }).click()
+    await expectToast(page, 'This server already has a system user of that name. Choose another name.')
+    await invalid(username)
+    await closeToasts(page)
+    await page.getByRole('button', { name: 'Cancel system user form' }).click()
+  })
+
+  await test.step('reveal the password, then remove it', async () => {
+    const shown = account.getByText('fake-pw-system', { exact: true })
+    await reveal(page, 'Show password of deploy', shown)
+    await page.getByRole('button', { name: 'Edit system user deploy', exact: true }).click()
+    await expect(shell).toHaveValue('/bin/bash')
+    await page.getByRole('button', { name: 'Remove password', exact: true }).click()
+    await page.getByRole('button', { name: 'Save system user', exact: true }).click()
+    await expect(page.getByRole('group', { name: 'Password of deploy', exact: true })).toHaveCount(0)
+  })
+
+  await test.step('delete the user and the server', async () => {
+    await closeToasts(page)
+    await remove(page, 'Delete system user deploy', 'Delete system user', 'Deleted the system user deploy.')
+    await expect(page.getByText('No system users yet.')).toBeVisible()
+    await deleteDatacenterWithServers(page, 'DC System', ['system-users'])
+    await openSection(page, 'Dashboard')
+  })
+})
+
 test('SSH users, their secrets, keys, commands and knock', async ({ signedInPage: page }) => {
   test.slow()
   const user = sshUser(page, 'deploy')
@@ -969,19 +1026,12 @@ test('SSH users, their secrets, keys, commands and knock', async ({ signedInPage
     await page.getByLabel('Password of way 2', { exact: true }).fill('fake-pw-2')
     await page.getByLabel('One-time code secret of way 2', { exact: true }).fill('fake-otp-1')
     await page.getByLabel('Notes of way 2', { exact: true }).fill('Code on the phone.')
-    const form = page.getByRole('group', { name: 'New SSH user' })
-    await form.getByLabel('Password', { exact: true }).fill('fake-pw-0')
-    await form.getByLabel('Shell', { exact: true }).fill('/bin/bash')
-    await form.getByLabel('Notes', { exact: true }).fill('Deploys the sites.')
     await expectScreen(page, 'ssh-user-form.png')
     await page.getByRole('button', { name: 'Save new SSH user' }).click()
 
     const ways = page.getByRole('list', { name: 'Ways deploy logs in' })
     await expect(ways).toContainText('Public key')
     await expect(ways).toContainText('Password, then one-time code')
-    await expect(user).toContainText('/bin/bash')
-    await expect(user).toContainText('Deploys the sites.')
-    await expect(page.getByRole('group', { name: 'Password of deploy', exact: true })).toBeVisible()
     await expect(keys).toContainText('No keys.')
     await expect(user).toContainText('No shared identities.')
     await expectScreen(page, 'ssh-user.png')
@@ -1109,7 +1159,6 @@ test('SSH users, their secrets, keys, commands and knock', async ({ signedInPage
     await page.getByRole('button', { name: 'Edit SSH user deploy', exact: true }).click()
     await expect(username).toHaveValue('deploy')
     await expect(page.getByLabel('Notes of way 2', { exact: true })).toHaveValue('Code on the phone.')
-    await expect(page.getByLabel('Shell', { exact: true })).toHaveValue('/bin/bash')
     await expectScreen(page, 'ssh-user-edit.png')
     await page.getByRole('button', { name: 'Remove way 2' }).click()
     await page.getByRole('button', { name: 'Save SSH user', exact: true }).click()
