@@ -1,6 +1,6 @@
 # CI, hooks and gates
 
-What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md`; read it before you touch a hook, `gates.yml`, a runner setting, Dependabot or a documentation-only change. Why: ADR-011, ADR-014, ADR-029, ADR-058, ADR-061, ADR-068, ADR-079, ADR-080, ADR-081, ADR-082, ADR-085, ADR-096.
+What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md`; read it before you touch a hook, `gates.yml`, a runner setting, Dependabot or a documentation-only change. Why: ADR-011, ADR-014, ADR-029, ADR-058, ADR-061, ADR-068, ADR-079, ADR-080, ADR-081, ADR-082, ADR-085, ADR-096, ADR-101.
 
 - **`main` changes only through a merged pull request** (ADR-058), in all eight repositories: branch `<type>/<slug>` in a worktree, push
   (the pre-push hook runs its light gates), `gh pr create`, wait for the required checks, `gh pr merge --merge --delete-branch`, then
@@ -58,7 +58,7 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
 | `pre-push` | lint, types; in the root, that every shell file parses |
 | pull request | semgrep, trivy, lint, types, the tests with 100% coverage and `qpanel-common`'s exports contract; in the root, the self-tests and the nginx suite |
 | push to `main` | semgrep, trivy, lint, types; no test. The root's `gates.yml` does not run on it |
-| `v*` tag | the guard of a tested tree, semgrep, trivy, lint, types, mutation testing (100) and Qodana |
+| `v*` tag | the guard of a tested tree, semgrep, trivy, lint, types; then Qodana; then mutation testing (100), only if Qodana passed |
 | in the root, a pull request that moves a submodule pointer or changes `e2e/` or `nginx/` | the whole app end to end, with screenshots ([`e2e/`](../e2e/README.md), ADR-097); never on `main`, a tag or a fork |
 
   ⚠️ No hook runs a test or a scan: run `yarn test:cov` yourself before a push. A repository without a `v*` tag never runs mutation testing.
@@ -84,6 +84,10 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
   commit's tree is the head of a pull request merged into `main` on which `gates.yml` passed, and a pull request run still has the
   coverage report of that code; Qodana reads that report. The report is kept 90 days, so ⚠️ tag within 90 days of the last pull
   request that was not documentation only, and tag only what a pull request left on `main`: a `v*` tag cannot be moved.
+- **On a `v*` tag Qodana runs before mutation testing** (owner, 2026-12-27, ADR-101): Qodana takes about 3 minutes, mutation
+  testing about an hour or more. In the services, `qpanel-common` and `qpanel-db-setup` the jobs are `gates`, `qodana`, `mutation`.
+  `mutation` takes the set-up steps of `gates` by YAML alias, so **change such a step in `gates`**, where its text is. It runs on
+  every tag and fails unless `gates` and `qodana` passed: never give it an `if` that skips it, a skipped job fails no run.
 - **Documentation-only changes run no gate** (ADR-085): `*.md` in any folder, added or edited. `gates.yml` runs no gate
   step and `codeql.yml` no analysis, on a pull request and on a push to `main`, in all eight repositories; the jobs still
   run, so the required checks are reported (a pull request uploads an empty result for `CodeQL`). A package's `pre-push`
@@ -99,9 +103,9 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
   fails the run. The API checks the shape of the workflow: no `env`, `defaults`, `container`, `services` or `run:` in
   that job, and only the actions it approves. Its `Fuzzing` check sees fast-check only in `*.ts` / `*.tsx` files, so the
   property tests of a package are `test/property/*.property.test.ts`, kept out of the mutation run.
-- **The web app mutates in parts** (ADR-067): `qpanel-admin`'s `gates.yml` has the jobs `checks` (every gate but mutation), `mutation`
-  (one job per part of `src/` named in `scripts/mutation-shards.mjs`, each at 100, on a `v*` tag only) and `gates`, which reads their
-  results and stays the required check.
+- **The web app mutates in parts** (ADR-067): `qpanel-admin`'s `gates.yml` has the jobs `checks` (every gate but mutation), `qodana`
+  (a `v*` tag only), `mutation` (one job per part of `src/` named in `scripts/mutation-shards.mjs`, each at 100, on a `v*` tag only,
+  after `qodana` passed) and `gates`, which reads their results and stays the required check.
 - **Only listed actions run** (S-40, set by the owner's delivery of 2026-12-22 on all eight): GitHub's own actions,
   `ossf/scorecard-action` and `Axiumine`'s, each pinned by a full commit SHA, and Dependabot security updates are on. **A new
   third-party action must be added to that list first** (Settings › Actions › General), or the workflow that uses it does not start.
