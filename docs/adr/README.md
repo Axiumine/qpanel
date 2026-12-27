@@ -106,3 +106,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [099](./ADR-099-ci-datastores-are-started-by-a-step-that-tries-again.md) | The CI datastores are started by a step that tries again, not by `services:` | supersedes ADR-014 in part | accepted |
 | [100](./ADR-100-the-disks-of-a-server-can-be-in-raid-groups.md) | The disks of a server can be in RAID groups | amends ADR-077 | accepted |
 | [101](./ADR-101-on-a-release-tag-qodana-runs-before-mutation-testing.md) | On a release tag Qodana runs before mutation testing | supersedes ADR-057 in part; amends ADR-067 and ADR-096 | accepted |
+| [102](./ADR-102-a-mongodb-database-user-has-an-authentication-database.md) | A MongoDB application database user has an authentication database | — | accepted |

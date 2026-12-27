@@ -832,6 +832,25 @@ test('MongoDB and Redis have their own names and connection formats', async ({ s
     await button(databases, 'Cancel database form').click()
   })
 
+  await test.step('a MongoDB database user with its authentication database', async () => {
+    await button(databases, 'Add database').click()
+    await field(databases, 'Database name').fill('catalog')
+    await button(databases, 'Save new database').click()
+
+    await button(databases, 'Add user to catalog').click()
+    await field(databases, 'Username').fill('catalog_app')
+    await field(databases, 'Authentication database').fill('admin')
+    await button(databases, 'Save new user').click()
+    await expect(table(page, 'Users of catalog')).toContainText('admin')
+
+    await button(databases, 'Show connection of catalog_app').click()
+    await expect(
+      region(page, 'Connection of catalog_app')
+        .getByText('mongodb://catalog_app:********@192.0.2.61,192.0.2.62/catalog?authSource=admin', { exact: true })
+        .first()
+    ).toBeVisible()
+  })
+
   await test.step('a Redis database is an index', async () => {
     await createInstance(page, {
       name: 'Format redis',
@@ -886,7 +905,7 @@ test('MongoDB and Redis have their own names and connection formats', async ({ s
 
   await test.step('clean up', async () => {
     await removeInstance(page, 'Format redis', ['3'])
-    await removeInstance(page, 'Format mongo')
+    await removeInstance(page, 'Format mongo', ['catalog'])
     await removeDatacenter(page, 'Format Falkenstein', ['fmt-a', 'fmt-b'])
   })
 })
