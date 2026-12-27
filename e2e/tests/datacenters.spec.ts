@@ -548,6 +548,8 @@ test('servers have hardware, addresses and reverse DNS, and hold what they use',
 
   await test.step('create with every field', async () => {
     await serverName.fill('web-alpha')
+    // A fixed day: left blank it is today, and the edit form would show another one in every run.
+    await page.getByLabel('Creation date', { exact: true }).fill('2020-01-15')
     await page.getByLabel('Public IPv4', { exact: true }).fill('192.0.2.10')
     await page.getByLabel('Public IPv6', { exact: true }).fill('2001:db8:1::/64\n2001:db8::10')
     await page.getByLabel('Private IPv4', { exact: true }).fill('198.51.100.10')
@@ -706,6 +708,7 @@ test('servers have hardware, addresses and reverse DNS, and hold what they use',
     await page.getByRole('button', { name: 'Edit server', exact: true }).click()
     await expect(page.getByLabel('CPUs', { exact: true })).toHaveValue('16')
     await expect(page.getByLabel('GPU 1 quantity', { exact: true })).toHaveValue('2')
+    await expect(page.getByLabel('Creation date', { exact: true })).toHaveValue('2020-01-15')
     await expectScreen(page, 'server-form-edit.png')
     await page.getByLabel('RAM (GB)', { exact: true }).fill('128')
     await page.getByRole('button', { name: 'Remove disk 2', exact: true }).click()
