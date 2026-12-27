@@ -105,7 +105,7 @@ page_note (keyed by a page path, no foreign key)
 | `db_instance_node_address` | `id_db_instance_node` (cascade), `position`, `host text NULL`, `port int NULL` (1–65535) | what a node listens on, the first entry being the one connections use; a null is the server's address or the engine's port (ADR-082); unique (`id_db_instance_node`, `position`) |
 | `db_account` | `id_db_instance` (cascade), `username`, `auth_database` (MongoDB), `host_pattern` (MySQL, default `%`), `roles text[]`, `id_secret`, `notes` | management users (`root`, `postgres`, `userAdminAnyDatabase`, …); `id_secret` unique, restrict, and a trigger deletes the secret with the row |
 | `app_database` | `id_db_instance` (restrict), `name` | unique (`id_db_instance`, `name`); Redis: db index or key prefix |
-| `app_database_user` | `id_app_database` (cascade), `username`, `host_pattern`, `roles text[]`, `id_secret`, `notes` | unique (`id_app_database`, `username`); `id_secret` as on `db_account` |
+| `app_database_user` | `id_app_database` (cascade), `username`, `auth_database` (MongoDB), `host_pattern` (MySQL, default `%`), `roles text[]`, `id_secret`, `notes` | unique (`id_app_database`, `username`); `id_secret` as on `db_account` |
 | `subdomain_app_database` | `id_subdomain`, `id_app_database_user` | primary key on both; one DB user may serve several subdomains |
 
 Audit actions so far (`audit_event.action`, free text; a new one is added here when its code lands). Every row also carries
