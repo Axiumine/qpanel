@@ -7,17 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-
-- An SSH user of a server takes an optional account password, shell (`/bin/bash`, `/bin/sh`) and note (ADR-109).
-
-### Changed
-
-- Every checkbox is now a switch.
-- A MongoDB connection string of an instance without TLS says `tls=false`, where it left the option out.
-- On a server's page, the hardware is on one row, in a card as wide as the page, and a monthly price is no longer followed by
-  "Renewal: Every month".
-
 ## [0.4.0] - 2026-12-27
 
 ### Added
@@ -27,11 +16,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A server's creation date can be set in its form.
 - A datacenter provider's map colour can be pasted as a hex value.
 - The datacenter list shows the country's flag before the GEO Region.
+- An SSH user of a server takes an optional account password, shell (`/bin/bash`, `/bin/sh`) and note (ADR-109).
 
 ### Changed
 
 - Dependencies updated: `@sentry/node`, `kysely`, `@hookform/resolvers` and the development toolchain, with the property tests
   on fast-check 5.
+- Every checkbox is now a switch.
+- A MongoDB connection string of an instance without TLS says `tls=false`, where it left the option out.
+- On a server's page, the hardware is on one row, in a card as wide as the page, and a monthly price is no longer followed by
+  "Renewal: Every month".
 
 ### Fixed
 
