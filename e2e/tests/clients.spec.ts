@@ -184,7 +184,7 @@ test('registrars are added with an icon, searched, sorted, edited and deleted', 
     await expect(heading(page, 'New registrar')).toBeVisible()
     await field(page, 'Website').fill('ftp://example.com')
     await field(page, 'Icon').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('no image') })
-    await expect(page.getByText('The icon must be a PNG, JPEG or WebP image.')).toBeVisible()
+    await expect(page.getByText('The icon must be a PNG, JPEG, WebP or SVG image.')).toBeVisible()
     await button(page, 'Save new registrar').click()
     await expect(page.getByText('Enter the registrar name.')).toBeVisible()
     await expect(page.getByText('Enter an address that starts with http:// or https://.')).toBeVisible()

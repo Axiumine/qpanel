@@ -237,7 +237,7 @@ test('datacenter providers are listed, added, refused, edited and deleted', asyn
     await page
       .getByLabel('Logo', { exact: true })
       .setInputFiles({ name: 'logo.txt', mimeType: 'text/plain', buffer: Buffer.from('not an image') })
-    await expect(page.getByText('The logo must be a PNG, JPEG or WebP image.')).toBeVisible()
+    await expect(page.getByText('The logo must be a PNG, JPEG, WebP or SVG image.')).toBeVisible()
     await page.getByRole('button', { name: 'Save new datacenter provider' }).click()
     await expect(page.getByText('Enter the provider name.')).toBeVisible()
     await invalid(name)
@@ -251,10 +251,19 @@ test('datacenter providers are listed, added, refused, edited and deleted', asyn
     await page.getByLabel('Website', { exact: true }).fill('https://alpha.example.com')
     await page.getByLabel('Username', { exact: true }).fill('alpha-user')
     await page.getByLabel('Password', { exact: true }).fill('fake-pw-1')
+    // An SVG is drawn under the page's own Content-Security-Policy; the PNG then takes its place.
+    await page.getByLabel('Logo', { exact: true }).setInputFiles({
+      name: 'logo.svg',
+      mimeType: 'image/svg+xml',
+      buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20"/></svg>')
+    })
+    const preview = page.getByRole('img', { name: 'Logo preview' })
+    await expect(preview).toHaveAttribute('src', /^data:image\/svg\+xml;base64,/)
+    await expect.poll(() => preview.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0)
     await page
       .getByLabel('Logo', { exact: true })
       .setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: await squarePng(page) })
-    await expect(page.getByRole('img', { name: 'Logo preview' })).toBeVisible()
+    await expect(preview).toHaveAttribute('src', /^data:image\/png;base64,/)
     await page.getByLabel('Own color on the map').check()
     await page.getByLabel('Map color').fill('#ff8800')
     await expectScreen(page, 'provider-form-filled.png')

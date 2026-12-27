@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - On an instance's page, each node's datacenter and server open their pages.
+- A registrar's icon, a datacenter provider's logo and an ISO image's picture may be SVG files.
 
 ### Fixed
 
