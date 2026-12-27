@@ -54,7 +54,7 @@ secret ◄── id_secret (db_account, app_database_user)        admin (singlet
 server ◄──id_server── ssh_access ──id_jump_user──► ssh_user ──id_server──► server
                                                       ▲
                                                       ├──id_ssh_user── ssh_login
-secret ◄── (ssh_login, ssh_key)                       ├──id_ssh_user── ssh_key
+secret ◄── (ssh_user, ssh_login, ssh_key)             ├──id_ssh_user── ssh_key
                                                       └──id_ssh_user── ssh_user_identity ──id_ssh_identity──► ssh_identity ──► secret
 ssh_access ◄──id_server── ssh_address                                                                server ◄──id_server── ssh_host_key
 domain ◄──id_domain── domain_reminder
@@ -91,7 +91,7 @@ page_note (keyed by a page path, no foreign key)
 | `gpu` | `name citext` unique | the GPU models of the settings; cannot be deleted while a server has it (ADR-092) |
 | `server_gpu` | `id_server` (cascade), `id_gpu` (restrict), `position`, `quantity` | a server's GPUs in order, one row per model; unique (`id_server`, `id_gpu`) and (`id_server`, `position`), `quantity` above 0 (ADR-092) |
 | `ssh_access` | `id_server` PK (cascade), `host`, `port` default 22, `knock_sequence text[]`, `knock_close_sequence text[]`, `knock_delay_ms` 0–60000, `knock_open_seconds` 1–86400, `id_jump_user` (restrict) | at most one per server (ADR-039). A knock port is `<port>/<tcp\|udp>`, at most 16, none empty; the closing sequence and the times need a knock. No route passes a server twice (the service's rule, under an advisory lock) |
-| `ssh_user` | `id_server` (cascade), `username` | unique (`id_server`, `username`), case included |
+| `ssh_user` | `id_server` (cascade), `username`, `shell`, `notes`, `id_password_secret` | unique (`id_server`, `username`), case included; the shell, the note and the account's password are optional (ADR-107), the password unique, restrict, deleted with the row by a trigger |
 | `ssh_login` | `id_ssh_user` (cascade), `position` 0–7, `methods`, `id_password_secret`, `id_otp_secret`, `notes` | a way to log in (ADR-043); unique (`id_ssh_user`, `position`), checked at the end of the transaction; `methods` is 1 to 4 of `publickey`, `password`, `keyboard-interactive`, `gssapi-with-mic`, `hostbased` joined with commas (the last two since ADR-062; the migration's revert refuses while a way uses one); that a user has a way, and none twice, is the service's rule; secrets unique, restrict, deleted with the row by a trigger |
 | `ssh_key` | `id_ssh_user` (cascade), `kind`, `label`, `public_key`, `certificate`, `location`, `id_private_key_secret`, `id_passphrase_secret`, `id_pin_secret` | unique (`id_ssh_user`, `label`); a certificate only on `certificate`, a PIN only on `security_key`; secrets as on `ssh_login` |
 | `ssh_address` | `id_server` (to `ssh_access`, cascade), `position` 0–7, `label`, `host`, `port` default 22 | the other addresses beside `ssh_access.host` (ADR-062); unique (`id_server`, `position`), checked at the end of the transaction, and (`id_server`, `label`); host and port as on `ssh_access` |
