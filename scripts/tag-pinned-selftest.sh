@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 #
-# Proves `.githooks/tag-pinned.sh` (ADR-104) in both directions: it lets through the tag of a commit the parent's main has had
-# and refuses every other one.
+# Proves `.githooks/tag-pinned.sh` (ADR-104, ADR-106) in both directions: it lets through the tag of a commit the parent's main
+# has had and refuses every other one, and it lets a tag out only once GitHub has the check `pinned` on its commit.
 #
 #   ./scripts/tag-pinned-selftest.sh
 #
 # ⚠️ **Nothing here touches this workspace, GitHub or a datastore.** The repositories are throwaway `git init` ones under
-# `mktemp -d`, removed on exit.
+# `mktemp -d`, removed on exit; GitHub is a stand-in `gh`.
 
 # The cases are run through `accepts` and `refuses`, which shellcheck does not follow.
 # shellcheck disable=SC2329
@@ -95,28 +95,69 @@ export QPANEL_PARENT_URL="$FIXTURES/parent"
 
 printf '\ntag-pinned, every direction\n\n'
 
-accepts 'a commit main pins now' qpanel_tag_pinned "$ADMIN" "$(line refs/tags/v1.0.0 "$NOW")"
-accepts 'a commit main pinned before' qpanel_tag_pinned "$ADMIN" "$(line refs/tags/v1.0.0 "$EARLIER")"
-accepts 'an annotated tag of such a commit' qpanel_tag_pinned "$ADMIN" "$(line refs/tags/v1.0.0 "$ANNOTATED")"
-accepts 'a service under BEs/, by an ssh address' qpanel_tag_pinned "$LOGOUT" "$(line refs/tags/v1.0.0 "$EARLIER")"
-refuses 'a commit pinned only inside a pull request' qpanel_tag_pinned "$ADMIN" "$(line refs/tags/v1.0.0 "$INSIDE")"
-refuses 'a commit pinned nowhere' qpanel_tag_pinned "$ADMIN" "$(line refs/tags/v1.0.0 "$NEVER")"
-refuses 'a commit pinned for another repository' qpanel_tag_pinned "$LOGOUT" "$(line refs/tags/v1.0.0 "$NOW")"
-refuses 'one bad tag among good ones' qpanel_tag_pinned "$ADMIN" \
+accepts 'a commit main pins now' qpanel_pinned_check "$ADMIN" "$(line refs/tags/v1.0.0 "$NOW")"
+accepts 'a commit main pinned before' qpanel_pinned_check "$ADMIN" "$(line refs/tags/v1.0.0 "$EARLIER")"
+accepts 'an annotated tag of such a commit' qpanel_pinned_check "$ADMIN" "$(line refs/tags/v1.0.0 "$ANNOTATED")"
+accepts 'a service under BEs/, by an ssh address' qpanel_pinned_check "$LOGOUT" "$(line refs/tags/v1.0.0 "$EARLIER")"
+refuses 'a commit pinned only inside a pull request' qpanel_pinned_check "$ADMIN" "$(line refs/tags/v1.0.0 "$INSIDE")"
+refuses 'a commit pinned nowhere' qpanel_pinned_check "$ADMIN" "$(line refs/tags/v1.0.0 "$NEVER")"
+refuses 'a commit pinned for another repository' qpanel_pinned_check "$LOGOUT" "$(line refs/tags/v1.0.0 "$NOW")"
+refuses 'one bad tag among good ones' qpanel_pinned_check "$ADMIN" \
 	"$(line refs/tags/v1.0.0 "$NOW")"$'\n'"$(line refs/tags/v1.0.1 "$NEVER")"
 
 cd "$FIXTURES/parent" || exit 1
-accepts 'the parent, on a commit of its main' qpanel_tag_pinned "$ROOT_URL" "$(line refs/tags/v1.0.0 "$MERGED")"
-refuses 'the parent, on a commit of a branch' qpanel_tag_pinned "$ROOT_URL" "$(line refs/tags/v1.0.0 "$BRANCH_ONLY")"
+accepts 'the parent, on a commit of its main' qpanel_pinned_check "$ROOT_URL" "$(line refs/tags/v1.0.0 "$MERGED")"
+refuses 'the parent, on a commit of a branch' qpanel_pinned_check "$ROOT_URL" "$(line refs/tags/v1.0.0 "$BRANCH_ONLY")"
 cd "$FIXTURES/sub" || exit 1
 
 # Nothing below may read the parent: there is none at this address.
 export QPANEL_PARENT_URL="$FIXTURES/absent"
-accepts 'a branch push reads no parent' qpanel_tag_pinned "$ADMIN" "$(line refs/heads/feat/x "$NEVER")"
-accepts 'a tag that is no version reads no parent' qpanel_tag_pinned "$ADMIN" "$(line refs/tags/nightly "$NEVER")"
-accepts 'a deleted tag reads no parent' qpanel_tag_pinned "$ADMIN" "(delete) $ZERO refs/tags/v1.0.0 $NOW"
-accepts 'an empty push reads no parent' qpanel_tag_pinned "$ADMIN" ''
-refuses 'a parent that cannot be read blocks the tag' qpanel_tag_pinned "$ADMIN" "$(line refs/tags/v1.0.0 "$NOW")"
+accepts 'a branch push reads no parent' qpanel_pinned_check "$ADMIN" "$(line refs/heads/feat/x "$NEVER")"
+accepts 'a tag that is no version reads no parent' qpanel_pinned_check "$ADMIN" "$(line refs/tags/nightly "$NEVER")"
+accepts 'a deleted tag reads no parent' qpanel_pinned_check "$ADMIN" "(delete) $ZERO refs/tags/v1.0.0 $NOW"
+accepts 'an empty push reads no parent' qpanel_pinned_check "$ADMIN" ''
+refuses 'a parent that cannot be read blocks the tag' qpanel_pinned_check "$ADMIN" "$(line refs/tags/v1.0.0 "$NOW")"
+
+# ---------------------------------------------------------------------------
+# The check GitHub asks of a tagged commit: a stand-in gh that records its calls.
+# ---------------------------------------------------------------------------
+export QPANEL_PARENT_URL="$FIXTURES/parent" QPANEL_PINNED_TRIES=2 QPANEL_PINNED_WAIT=0
+mkdir -p "$FIXTURES/bin"
+cat > "$FIXTURES/bin/gh" <<-'STUB'
+	#!/usr/bin/env bash
+	printf '%s\n' "$*" >> "$GH_CALLS"
+	case "$1" in
+		workflow)
+			[ "$GH_SAYS" != no-dispatch ] || exit 1
+			[ "$GH_SAYS" = never ] || touch "$GH_MARK"
+			;;
+		api)
+			if [ "$GH_SAYS" = there ] || [ -f "$GH_MARK" ]; then echo 1; else echo 0; fi
+			;;
+	esac
+STUB
+chmod +x "$FIXTURES/bin/gh"
+export PATH="$FIXTURES/bin:$PATH" GH_CALLS="$FIXTURES/calls" GH_MARK="$FIXTURES/mark" GH_SAYS=there
+
+# $1 = what GitHub does, then the command. The calls of this case alone are kept.
+github() {
+	export GH_SAYS="$1"
+	shift
+	rm -f "${GH_MARK:?}" "${GH_CALLS:?}"
+	"$@"
+}
+# $1 = how often pinned.yml was started in the last case.
+started() { [ "$(grep -c '^workflow run pinned.yml' "$GH_CALLS" 2> /dev/null || true)" = "$1" ]; }
+
+good="$(line refs/tags/v1.0.0 "$NOW")"
+accepts 'a commit that has the check' github there qpanel_tag_pinned "$ADMIN" "$good"
+accepts 'and nothing is started for it' started 0
+accepts 'a commit whose check arrives' github arrives qpanel_tag_pinned "$ADMIN" "$good"
+accepts 'after pinned.yml was started once' started 1
+refuses 'a check that never arrives' github never qpanel_tag_pinned "$ADMIN" "$good"
+refuses 'pinned.yml that cannot be started' github no-dispatch qpanel_tag_pinned "$ADMIN" "$good"
+refuses 'a commit the parent never pinned' github there qpanel_tag_pinned "$ADMIN" "$(line refs/tags/v1.0.0 "$NEVER")"
+accepts 'and GitHub is not asked about it' test ! -s "$GH_CALLS"
 
 printf '\n'
 if [ "$FAILED" -eq 0 ]; then

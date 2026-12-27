@@ -69,6 +69,8 @@ write_hooks() {
 	printf '# secret reader stand-in\n' > "$dir/.github/tools/read-infisical-secret.py"
 	printf '# tested-tree stand-in\n' > "$dir/.github/tools/tested-tree.sh"
 	printf '# tag-pinned stand-in\n' > "$dir/.githooks/tag-pinned.sh"
+	mkdir -p "$dir/.github/workflows"
+	printf '# pinned workflow stand-in\n' > "$dir/.github/workflows/pinned.yml"
 }
 
 # $1 = "unindexed" leaves the hooks out of the git index; anything else `git add`s them.
@@ -295,6 +297,16 @@ expect 0 'no drift' 'a package with no tag guard is not drift'
 build
 rm -f "$FIXTURES/.githooks/tag-pinned.sh"
 expect 2 'the root has no .githooks/tag-pinned.sh' 'a root with no tag guard exits 2'
+
+# 36. The workflow that marks a commit, edited in one repo: it would mark by another rule.
+build
+printf '# drift\n' >> "$FIXTURES/BEs/qpanel-authenticated-logout/.github/workflows/pinned.yml"
+expect 1 'BEs/qpanel-authenticated-logout — .github/workflows/pinned.yml differs' 'a pinned.yml that is not the root'"'"'s fails'
+
+# 37. No such workflow at the root: nothing to compare with.
+build
+rm -f "$FIXTURES/.github/workflows/pinned.yml"
+expect 2 'the root has no .github/workflows/pinned.yml' 'a root with no pinned.yml exits 2'
 
 printf '\n'
 if [ "$FAILED" -eq 0 ]; then

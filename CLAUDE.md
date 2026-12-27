@@ -47,7 +47,8 @@ Vitest 5, Stryker 10, ESLint 10 + Prettier.
 - ⚠️ **No product tag without a green full-app test** (`e2e`) on the parent pull request that pins the commits to be tagged.
   Release order: tag `qpanel-common` and `qpanel-db-setup`, merge the parent pull request with `e2e` green, tag the services and
   the web app, tag the parent (ADR-098). `e2e` is a required check of the parent's `main`, and `pre-push` refuses a `v*` tag on a
-  commit that `main` has never had (ADR-104): push tags with git, never through the API, never with `--no-verify`.
+  commit that `main` has never had (ADR-104). GitHub refuses a `v*` tag on a commit with no check `pinned`, however it is made:
+  `pre-push` asks `pinned.yml` for it (ADR-106).
 - **Never echo or commit a secret-bearing file** (`.env`, `.env.shared`, `.npmrc`, `.yarnrc.yml`, `*.pem`, the master key file).
   You may read and edit them to set this machine up (owner, 2026-12-17); no value goes into output, a log, a commit or an outside
   service. Templates: `env.example` (per repo), `env.shared.example`, `envrc`. To show what is set, print key names only:
@@ -65,7 +66,7 @@ Vitest 5, Stryker 10, ESLint 10 + Prettier.
 - **CI runs only on the owner's self-hosted runners** (`runs-on: [self-hosted, Linux, X64]`); two exceptions on `ubuntu-24.04`:
   `publish` of `release.yml` (ADR-027) and `analysis` of `scorecard.yml` (ADR-046). Never give a self-hosted runner a GitHub label.
   Off that list too: `analyze` of `codeql.yml` runs on the org runners labelled `codeql` (ADR-081), and on `ubuntu-24.04` for a
-  pull request from a fork, as `approval` of `gates.yml` does (ADR-083).
+  pull request from a fork, as `approval` of `gates.yml` does (ADR-083), and as `e2e.yml` does for a fork (ADR-106).
 - ⚠️ **Everything is English**: identifiers, columns, GraphQL fields, UI text, routes, comments, fixtures. Italian terms get an English
   name plus a comment (`pec`, `sdiCode`, `taxCode`, `vatNumber`); it is `registrar`.
 - ⚠️ **Exactly one admin, no `role` field anywhere.** The `admin` table is a singleton.
