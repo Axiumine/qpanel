@@ -31,7 +31,8 @@
 #      byte-identical to the root's, which ./scripts/tested-tree-selftest.sh proves.
 #  10. `.githooks/tag-pinned.sh` (no version tag on a commit the full-app test has not seen, ADR-104) exists in the four
 #      services and the web app and is byte-identical to the root's, which ./scripts/tag-pinned-selftest.sh proves.
-#      qpanel-common and qpanel-db-setup are tagged before the parent's pull request and carry none.
+#      qpanel-common and qpanel-db-setup are tagged before the parent's pull request and carry none. The same holds for
+#      `.github/workflows/pinned.yml`, which makes the check the tag ruleset requires (ADR-106).
 #
 # A submodule listed in `.gitmodules` that is not checked out is skipped with a note: there is nothing to
 # compare, and `./scripts/bootstrap.sh` is what checks it out.
@@ -103,6 +104,8 @@ ROOT_TESTED_TREE="$ROOT/.github/tools/tested-tree.sh"
 [ -f "$ROOT_TESTED_TREE" ] || cannot_run 'the root has no .github/tools/tested-tree.sh — nothing to compare the others with.'
 ROOT_TAG_PINNED="$ROOT/.githooks/tag-pinned.sh"
 [ -f "$ROOT_TAG_PINNED" ] || cannot_run 'the root has no .githooks/tag-pinned.sh — nothing to compare the others with.'
+ROOT_PINNED_YML="$ROOT/.github/workflows/pinned.yml"
+[ -f "$ROOT_PINNED_YML" ] || cannot_run 'the root has no .github/workflows/pinned.yml — nothing to compare the others with.'
 
 for name in "${RULE_NAMES[@]}"; do
 	grep -Eq "^${name}\\+?=" "$ROOT_PRE_COMMIT" ||
@@ -252,6 +255,11 @@ for repo in "${REPOS[@]}"; do
 		pass "$repo — tag-pinned.sh is byte-identical to the root's"
 	else
 		fail "$repo — .githooks/tag-pinned.sh differs from the root's (or is missing)"
+	fi
+	if cmp -s "$ROOT_PINNED_YML" "$ROOT/$repo/.github/workflows/pinned.yml"; then
+		pass "$repo — pinned.yml is byte-identical to the root's"
+	else
+		fail "$repo — .github/workflows/pinned.yml differs from the root's (or is missing)"
 	fi
 done
 

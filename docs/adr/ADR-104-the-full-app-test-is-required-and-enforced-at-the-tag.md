@@ -1,6 +1,6 @@
 # ADR-104 — The full-app test is required to merge, and a hook enforces it at the tag
 
-**Status:** accepted · **Date:** 2026-12-27 · **Deciders:** owner asked for it, Claude chose the details · **Plan:** — · **Supersedes:** ADR-097 and ADR-098 in part · **Superseded by:** —
+**Status:** accepted · **Date:** 2026-12-27 · **Deciders:** owner asked for it, Claude chose the details · **Plan:** — · **Supersedes:** ADR-097 and ADR-098 in part · **Superseded by:** ADR-106 in part
 
 ## Context
 

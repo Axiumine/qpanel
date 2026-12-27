@@ -9,8 +9,9 @@
 # it has to, and `e2e`, which always runs on a pull request, says whether the change may merge. ⚠️ Do not rename `e2e`: the
 # ruleset names it.
 #
-# ⚠️ Never for a fork: a fork's code must not run on a self-hosted runner, so its pull request has this job skipped. Nor
-# for Dependabot, whose jobs run on the `dependabot-ci` runners alone (ADR-079).
+# ⚠️ A fork's code never runs on a self-hosted runner: its pull request is tested on a GitHub-hosted one, `ubuntu-24.04`
+# (ADR-106), after a maintainer approved the run. Never for Dependabot, whose jobs run on the `dependabot-ci` runners alone
+# (ADR-079).
 #
 # ⚠️ Every `uses:` is pinned to a commit SHA, not a tag: a tag is mutable.
 #
@@ -27,6 +28,10 @@ on:
         description: 'Rewrite the screenshot baselines and upload them as the artifact e2e-snapshots'
         type: boolean
         default: true
+      hosted:
+        description: 'Run on a GitHub-hosted runner, as the pull request of a fork does'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -39,10 +44,8 @@ jobs:
   # Did anything the tests run change: the pinned commits, the edge, the harness? Never Markdown.
   scope:
     name: e2e scope
-    if: >-
-      github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]'
-    runs-on: [self-hosted, Linux, X64]
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ${{ github.event.pull_request.head.repo.fork && fromJSON('["ubuntu-24.04"]') || fromJSON('["self-hosted","Linux","X64"]') }}
     timeout-minutes: 5
     outputs:
       run: ${{ steps.paths.outputs.run }}
@@ -73,7 +76,10 @@ jobs:
     if: >-
       !cancelled() && (github.event_name == 'workflow_dispatch' ||
       (needs.scope.result != 'skipped' && needs.scope.outputs.run != 'false'))
-    runs-on: [self-hosted, Linux, X64, qpanel-e2e]
+    # ⚠️ The fork comes first: its code must not reach the runner that serves the others.
+    runs-on: >-
+      ${{ (github.event.pull_request.head.repo.fork || inputs.hosted) && fromJSON('["ubuntu-24.04"]') ||
+      fromJSON('["self-hosted","Linux","X64","qpanel-e2e"]') }}
     timeout-minutes: 45
     steps:
       - name: Checkout the code and the pinned sub-repos
@@ -171,8 +177,8 @@ jobs:
       github.event.pull_request.user.login == 'dependabot[bot]' && 'dependabot-ci' || fromJSON('["self-hosted","Linux","X64"]') }}
     timeout-minutes: 5
     steps:
-      # Passes when the full app passed, when nothing it runs changed, and for a fork or Dependabot, which never run it
-      # (no tag goes out for what only they pinned: .githooks/tag-pinned.sh takes what main has, so look before merging).
+      # Passes when the full app passed, when nothing it runs changed, and for Dependabot, which never runs it: it bumps the
+      # actions of this repository alone, so look at a bump of this file before merging it.
       - name: May this change merge
         env:
           SCOPE: ${{ needs.scope.result }}

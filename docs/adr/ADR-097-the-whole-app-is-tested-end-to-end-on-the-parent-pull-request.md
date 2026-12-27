@@ -1,6 +1,6 @@
 # ADR-097 — The whole app is tested end to end on the parent's pull request
 
-**Status:** accepted · **Date:** 2026-12-26 · **Deciders:** owner · **Plan:** — · **Supersedes:** — · **Superseded by:** ADR-104 in part
+**Status:** accepted · **Date:** 2026-12-26 · **Deciders:** owner · **Plan:** — · **Supersedes:** — · **Superseded by:** ADR-104 and ADR-106 in part
 
 ## Context
 
