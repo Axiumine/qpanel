@@ -72,7 +72,7 @@ test('ISO images are added, edited and deleted', async ({ signedInPage: page }) 
     await expectScreen(page, 'iso-name-missing.png')
 
     await file.setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('not an image') })
-    await expect(page.getByText('The icon must be a PNG, JPEG or WebP image.')).toBeVisible()
+    await expect(page.getByText('The icon must be a PNG, JPEG, WebP or SVG image.')).toBeVisible()
     await expect(file).toHaveAttribute('aria-invalid', 'true')
     await expectScreen(page, 'iso-icon-refused.png')
   })

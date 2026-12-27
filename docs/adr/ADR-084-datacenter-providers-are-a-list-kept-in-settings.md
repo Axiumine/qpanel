@@ -1,6 +1,6 @@
 # ADR-084 — Datacenter providers are a list kept in Settings
 
-**Status:** accepted · **Date:** 2026-12-26 · **Deciders:** owner · **Plan:** — · **Supersedes:** — · **Superseded by:** —
+**Status:** accepted · **Date:** 2026-12-26 · **Deciders:** owner · **Plan:** — · **Supersedes:** — · **Superseded by:** ADR-103 in part (its "no SVG")
 
 ## Context
 
