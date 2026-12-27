@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A user of a MongoDB application database has an authentication database: the form asks for it, the list shows it and the
   connection strings use it. Before, only a management account had one.
 
-## [0.3.0] - 2026-12-26
+## [0.3.0] - 2026-12-27
 
 ### Added
 
