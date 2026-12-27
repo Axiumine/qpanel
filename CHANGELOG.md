@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Every checkbox is now a switch.
+- A MongoDB connection string of an instance without TLS says `tls=false`, where it left the option out.
 - On a server's page, the hardware is on one row, in a card as wide as the page, and a monthly price is no longer followed by
   "Renewal: Every month".
 
