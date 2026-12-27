@@ -68,6 +68,7 @@ write_hooks() {
 	mkdir -p "$dir/.github/tools"
 	printf '# secret reader stand-in\n' > "$dir/.github/tools/read-infisical-secret.py"
 	printf '# tested-tree stand-in\n' > "$dir/.github/tools/tested-tree.sh"
+	printf '# tag-pinned stand-in\n' > "$dir/.githooks/tag-pinned.sh"
 }
 
 # $1 = "unindexed" leaves the hooks out of the git index; anything else `git add`s them.
@@ -275,9 +276,29 @@ build
 rm -f "$FIXTURES/.github/tools/tested-tree.sh"
 expect 2 'the root has no .github/tools/tested-tree.sh' 'a root with no tested-tree guard exits 2'
 
+# 32. The tag guard, edited in the web app: its tags would be judged by another rule.
+build
+printf '# drift\n' >> "$FIXTURES/qpanel-admin/.githooks/tag-pinned.sh"
+expect 1 'qpanel-admin — .githooks/tag-pinned.sh differs' 'a tag guard that is not the root'"'"'s fails'
+
+# 33. Missing from a service.
+build
+rm -f "$FIXTURES/BEs/qpanel-authenticated-logout/.githooks/tag-pinned.sh"
+expect 1 'BEs/qpanel-authenticated-logout — .githooks/tag-pinned.sh differs' 'a service without the tag guard fails'
+
+# 34. The two packages are tagged first and need none.
+build
+rm -f "$FIXTURES/BEs/qpanel-common/.githooks/tag-pinned.sh" "$FIXTURES/BEs/qpanel-db-setup/.githooks/tag-pinned.sh"
+expect 0 'no drift' 'a package with no tag guard is not drift'
+
+# 35. No tag guard at the root: nothing to compare with.
+build
+rm -f "$FIXTURES/.githooks/tag-pinned.sh"
+expect 2 'the root has no .githooks/tag-pinned.sh' 'a root with no tag guard exits 2'
+
 printf '\n'
 if [ "$FAILED" -eq 0 ]; then
-	printf '%d cases, all green: the check fires on a drifted commit-msg, env-file, documentation-only rule, Infisical secret reader or tested-tree guard, on the five\n' "$PASSED"
+	printf '%d cases, all green: the check fires on a drifted commit-msg, env-file, documentation-only rule, Infisical secret reader, tested-tree or tag guard, on the five\n' "$PASSED"
 	printf 'rule lines, on a service that leaves the template, on a hook that is not executable, and refuses to call a tree it\n'
 	printf 'cannot measure agreement.\n\n'
 	exit 0

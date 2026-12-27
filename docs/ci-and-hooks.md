@@ -8,7 +8,8 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
 - **Signed commits** (owner, 2026-12-26): the default branch of every repository takes signed commits only, with no bypass. Sign
   each commit (`commit.gpgsign`, never `--no-gpg-sign`) and merge with a merge commit: GitHub cannot sign a rebase merge.
 - **Required checks** (2026-12-22): the ruleset `main: merge only with green CI` refuses a merge until `gates`,
-  `Analyze JavaScript and TypeScript`, `CodeQL` and `pr-agent / Review` are green on the head commit; in `qpanel-admin` also `checks`.
+  `Analyze JavaScript and TypeScript`, `CodeQL` and `pr-agent / Review` are green on the head commit; in `qpanel-admin` also `checks`,
+  in the root also `e2e` (ADR-104), which passes without a test when nothing the full-app test runs changed.
   The branch must be up to date with `main` (2026-12-26, ADR-096): when GitHub refuses the merge, update the branch and let CI run
   again. ⚠️ Each new commit starts `pr-agent` again, so fix what a reviewer found before the push. When its model times out the check fails: run the job again; there is no way around it.
 - ⚠️ **CI runs only on the owner's self-hosted runners, never on GitHub-hosted ones** (owner,
@@ -55,11 +56,11 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
 | When | What runs |
 |---|---|
 | `pre-commit` | secret guard, lint and format of the staged files |
-| `pre-push` | lint, types; in the root, that every shell file parses |
+| `pre-push` | lint, types; in the root, that every shell file parses. A `v*` tag of the product (root, services, web app) also has to be on a commit the root's `main` has had (ADR-104) |
 | pull request | semgrep, trivy, lint, types, the tests with 100% coverage and `qpanel-common`'s exports contract; in the root, the self-tests and the nginx suite |
 | push to `main` | semgrep, trivy, lint, types; no test. The root's `gates.yml` does not run on it |
 | `v*` tag | the guard of a tested tree, semgrep, trivy, lint, types; then Qodana; then mutation testing (100), only if Qodana passed |
-| in the root, a pull request that moves a submodule pointer or changes `e2e/` or `nginx/` | the whole app end to end, with screenshots ([`e2e/`](../e2e/README.md), ADR-097); never on `main`, a tag or a fork |
+| in the root, a pull request that moves a submodule pointer or changes `e2e/` or `nginx/` | the whole app end to end, with screenshots ([`e2e/`](../e2e/README.md), ADR-097), the first test alone and then the others; required to merge (ADR-104); never on `main`, a tag or a fork |
 
   ⚠️ No hook runs a test or a scan: run `yarn test:cov` yourself before a push. A repository without a `v*` tag never runs mutation testing.
   - ⚠️ **Arm the hooks with `./scripts/bootstrap.sh`** after every clone. `core.hooksPath` is local git
