@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- On an instance's page, each node's datacenter and server open their pages.
+
 ## [0.3.0] - 2026-12-27
 
 ### Added
