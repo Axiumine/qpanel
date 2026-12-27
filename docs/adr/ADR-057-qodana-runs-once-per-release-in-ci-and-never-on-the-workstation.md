@@ -1,6 +1,6 @@
 # ADR-057 — Qodana runs once per release, in CI, and never on the workstation
 
-**Status:** accepted · **Date:** 2026-12-18 · **Deciders:** owner · **Plan:** — · **Supersedes:** [ADR-055](./ADR-055-the-qodana-token-comes-from-infisical-alone-read-with-the-sdk.md), [ADR-041](./ADR-041-the-tests-and-gates-may-take-a-missing-setting-from-infisical.md) in full; amends [ADR-011](./ADR-011-blueprint-quality-gates.md) (Qodana is no longer a local gate) · **Superseded by:** where the coverage report comes from, [ADR-096](./ADR-096-the-tests-run-once-on-the-pull-request.md)
+**Status:** accepted · **Date:** 2026-12-18 · **Deciders:** owner · **Plan:** — · **Supersedes:** [ADR-055](./ADR-055-the-qodana-token-comes-from-infisical-alone-read-with-the-sdk.md), [ADR-041](./ADR-041-the-tests-and-gates-may-take-a-missing-setting-from-infisical.md) in full; amends [ADR-011](./ADR-011-blueprint-quality-gates.md) (Qodana is no longer a local gate) · **Superseded by:** where the coverage report comes from, [ADR-096](./ADR-096-the-tests-run-once-on-the-pull-request.md); that Qodana runs after mutation testing, [ADR-101](./ADR-101-on-a-release-tag-qodana-runs-before-mutation-testing.md)
 
 ## Context
 

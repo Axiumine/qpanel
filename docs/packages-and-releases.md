@@ -18,7 +18,7 @@ How packages are installed and how `qpanel-common` and `qpanel-db-setup` are rel
     `.npmrc`**, and no repo ever has one.
 - ⚠️ **Releases are published from a tag with npm trusted publishing (ADR-027, owner, 2026-11-28)**: bump and changelog
   in a pull request, merge it (ADR-058), then push the tag `v<version>`. `release.yml` in that repo runs the gates on a self-hosted runner (no test:
-  it fails unless a pull request tested the tagged tree, ADR-096), builds
+  it fails unless a pull request tested the tagged tree, ADR-096), then Qodana, then mutation testing (ADR-101), builds
   the tarball on a fresh GitHub-hosted VM (ADR-052, so that no shared runner touches what is published) and publishes it from a
   second hosted job with the workflow's identity: no token, no one-time code. The `build` job prints the tarball's SHA-256; a
   rebuild from the tag (`yarn install --immutable && npm pack`) must give the same. Never

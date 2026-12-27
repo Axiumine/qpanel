@@ -62,7 +62,7 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [054](./ADR-054-the-hardened-runner-opens-named-lan-endpoints.md) | The hardened runner opens named LAN endpoints, one address and one port each | amends ADR-051 | superseded by 061 |
 | [055](./ADR-055-the-qodana-token-comes-from-infisical-alone-read-with-the-sdk.md) | The Qodana token comes from Infisical alone, read with the official SDK | supersedes ADR-041 in part | accepted |
 | [056](./ADR-056-no-dedicated-runner-group.md) | No dedicated runner group: public repositories' jobs run on the Default group | supersedes ADR-051 in part | accepted |
-| [057](./ADR-057-qodana-runs-once-per-release-in-ci-and-never-on-the-workstation.md) | Qodana runs once per release, in CI, and never on the workstation | supersedes ADR-055 and ADR-041; amends ADR-011 | accepted; where the coverage report comes from: superseded by 096 |
+| [057](./ADR-057-qodana-runs-once-per-release-in-ci-and-never-on-the-workstation.md) | Qodana runs once per release, in CI, and never on the workstation | supersedes ADR-055 and ADR-041; amends ADR-011 | accepted; where the coverage report comes from: superseded by 096; its place in the order of a tag: by 101 |
 | [058](./ADR-058-main-changes-only-through-a-merged-pull-request.md) | `main` changes only through a merged pull request | supersedes ADR-017; amends ADR-051 | accepted; Dependabot's approval: superseded by 073 |
 | [059](./ADR-059-the-services-stay-on-sentry-node-10.md) | The services stay on `@sentry/node` 10 | — | accepted |
 | [060](./ADR-060-cheap-ci-jobs-run-on-the-app1-org-runner.md) | The CodeQL and approval jobs run on the `app1` org runner, a fork's pull request on a GitHub-hosted one | amends ADR-014 and ADR-051 | CodeQL: superseded by 081; approval: by 082 |
@@ -105,3 +105,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [098](./ADR-098-no-tag-without-a-green-full-app-test.md) | No tag without a green full-app test | — | accepted |
 | [099](./ADR-099-ci-datastores-are-started-by-a-step-that-tries-again.md) | The CI datastores are started by a step that tries again, not by `services:` | supersedes ADR-014 in part | accepted |
 | [100](./ADR-100-the-disks-of-a-server-can-be-in-raid-groups.md) | The disks of a server can be in RAID groups | amends ADR-077 | accepted |
+| [101](./ADR-101-on-a-release-tag-qodana-runs-before-mutation-testing.md) | On a release tag Qodana runs before mutation testing | supersedes ADR-057 in part; amends ADR-067 and ADR-096 | accepted |
