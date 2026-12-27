@@ -19,6 +19,16 @@ set -uo pipefail
 
 ROOT="$(git rev-parse --show-toplevel)"
 
+# shellcheck source=tag-pinned.sh
+. "$(dirname "${BASH_SOURCE[0]}")/tag-pinned.sh"
+
+# git hands a pre-push hook one line per pushed ref on stdin. A run by hand has none.
+PUSHED=''
+[ -t 0 ] || PUSHED="$(cat)"
+
+# No version tag on a commit the full-app test has not seen (ADR-104).
+qpanel_tag_pinned "${2:-}" "$PUSHED" || exit 1
+
 echo 'pre-push: checking that every shell file parses…'
 
 failed=0

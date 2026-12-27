@@ -29,6 +29,9 @@
 #      every package repo and is byte-identical to qpanel-common's, the reference. The root has no package and no copy.
 #   9. `.github/tools/tested-tree.sh` (what a tag runs instead of the tests, ADR-096) exists in every package repo and is
 #      byte-identical to the root's, which ./scripts/tested-tree-selftest.sh proves.
+#  10. `.githooks/tag-pinned.sh` (no version tag on a commit the full-app test has not seen, ADR-104) exists in the four
+#      services and the web app and is byte-identical to the root's, which ./scripts/tag-pinned-selftest.sh proves.
+#      qpanel-common and qpanel-db-setup are tagged before the parent's pull request and carry none.
 #
 # A submodule listed in `.gitmodules` that is not checked out is skipped with a note: there is nothing to
 # compare, and `./scripts/bootstrap.sh` is what checks it out.
@@ -37,7 +40,7 @@
 # throwaway one; the default is the workspace this script lives in.
 #
 # Exit 0 = no drift. Exit 1 = drift, each one named. Exit 2 = the check could not run (no `.gitmodules`,
-# no root hook, no env-file or documentation-only rule, no tested-tree guard, or no rule lines in the root's hook to compare
+# no root hook, no env-file or documentation-only rule, no tested-tree or tag guard, or no rule lines in the root's hook to compare
 # against) — a check that cannot measure is not a pass.
 set -uo pipefail
 
@@ -98,6 +101,8 @@ ROOT_DOCS_RULE="$ROOT/.githooks/docs-only.sh"
 [ -f "$ROOT_DOCS_RULE" ] || cannot_run 'the root has no .githooks/docs-only.sh — nothing to compare the others with.'
 ROOT_TESTED_TREE="$ROOT/.github/tools/tested-tree.sh"
 [ -f "$ROOT_TESTED_TREE" ] || cannot_run 'the root has no .github/tools/tested-tree.sh — nothing to compare the others with.'
+ROOT_TAG_PINNED="$ROOT/.githooks/tag-pinned.sh"
+[ -f "$ROOT_TAG_PINNED" ] || cannot_run 'the root has no .githooks/tag-pinned.sh — nothing to compare the others with.'
 
 for name in "${RULE_NAMES[@]}"; do
 	grep -Eq "^${name}\\+?=" "$ROOT_PRE_COMMIT" ||
@@ -233,6 +238,20 @@ for repo in "${PACKAGES[@]}"; do
 		pass "$repo — tested-tree.sh is byte-identical to the root's"
 	else
 		fail "$repo — .github/tools/tested-tree.sh differs from the root's (or is missing)"
+	fi
+done
+
+# ---------------------------------------------------------------------------------------------------
+# 10. the tag guard of the product repos is the root's text
+# ---------------------------------------------------------------------------------------------------
+for repo in "${REPOS[@]}"; do
+	case "$repo" in
+		. | BEs/qpanel-common | BEs/qpanel-db-setup) continue ;;
+	esac
+	if cmp -s "$ROOT_TAG_PINNED" "$ROOT/$repo/.githooks/tag-pinned.sh"; then
+		pass "$repo — tag-pinned.sh is byte-identical to the root's"
+	else
+		fail "$repo — .githooks/tag-pinned.sh differs from the root's (or is missing)"
 	fi
 done
 

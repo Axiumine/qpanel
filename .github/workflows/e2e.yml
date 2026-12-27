@@ -4,6 +4,11 @@
 # It runs ONCE for a change, on the pull request of this repository that pins the sub-repos' new commits: never on a push
 # to main and never on a tag. It runs before a tag, because a tag is made of what was merged.
 #
+# ⚠️ The check `e2e` is required to merge into main (ADR-104), so this workflow has no `paths` filter: a filtered workflow
+# reports nothing and would leave a pull request waiting for ever. The job `scope` asks what changed, `full app` runs when
+# it has to, and `e2e`, which always runs on a pull request, says whether the change may merge. ⚠️ Do not rename `e2e`: the
+# ruleset names it.
+#
 # ⚠️ Never for a fork: a fork's code must not run on a self-hosted runner, so its pull request has this job skipped. Nor
 # for Dependabot, whose jobs run on the `dependabot-ci` runners alone (ADR-079).
 #
@@ -15,15 +20,6 @@ name: E2E
 on:
   pull_request:
     branches: ['main']
-    # Only what the tests run: the pinned commits, the edge, the harness. Never Markdown.
-    paths:
-      - 'BEs/**'
-      - 'qpanel-admin'
-      - 'nginx/**'
-      - 'e2e/**'
-      - '.nvmrc'
-      - '.github/workflows/e2e.yml'
-      - '!**/*.md'
   # By hand, on a branch, to rewrite the screenshot baselines.
   workflow_dispatch:
     inputs:
@@ -40,11 +36,43 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  e2e:
-    name: e2e
+  # Did anything the tests run change: the pinned commits, the edge, the harness? Never Markdown.
+  scope:
+    name: e2e scope
     if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]')
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: [self-hosted, Linux, X64]
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.paths.outputs.run }}
+    steps:
+      # The merge commit of the pull request and its two parents.
+      - name: Checkout the merge commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Is there anything to test
+        id: paths
+        run: |
+          changed=0
+          git diff --quiet HEAD^1 HEAD -- BEs qpanel-admin nginx e2e .nvmrc .github/workflows/e2e.yml ':(exclude,glob)**/*.md' ||
+            changed=$?
+          case "$changed" in
+            0) echo 'run=false' >> "$GITHUB_OUTPUT" ;;
+            1) echo 'run=true' >> "$GITHUB_OUTPUT" ;;
+            *) exit "$changed" ;;
+          esac
+
+  full-app:
+    name: full app
+    needs: scope
+    # A `scope` that failed has no answer, and then the tests run.
+    if: >-
+      !cancelled() && (github.event_name == 'workflow_dispatch' ||
+      (needs.scope.result != 'skipped' && needs.scope.outputs.run != 'false'))
     runs-on: [self-hosted, Linux, X64, qpanel-e2e]
     timeout-minutes: 45
     steps:
@@ -130,3 +158,28 @@ jobs:
         if: ${{ always() }}
         run: |
           if [ -n "${E2E_ID:-}" ]; then e2e/stack/down.sh; fi
+
+  # The required check. ⚠️ It is never skipped: a skipped required check counts as passed. A run by hand rewrites the
+  # baselines and compares nothing, so it reports under another name and never satisfies the requirement.
+  e2e:
+    name: ${{ github.event_name == 'pull_request' && 'e2e' || 'e2e by hand' }}
+    needs: [scope, full-app]
+    if: ${{ always() }}
+    # A fork's pull request never reaches a self-hosted runner, and Dependabot's stay outside the LAN, as in gates.yml.
+    runs-on: >-
+      ${{ github.event.pull_request.head.repo.fork && fromJSON('["ubuntu-24.04"]') ||
+      github.event.pull_request.user.login == 'dependabot[bot]' && 'dependabot-ci' || fromJSON('["self-hosted","Linux","X64"]') }}
+    timeout-minutes: 5
+    steps:
+      # Passes when the full app passed, when nothing it runs changed, and for a fork or Dependabot, which never run it
+      # (no tag goes out for what only they pinned: .githooks/tag-pinned.sh takes what main has, so look before merging).
+      - name: May this change merge
+        env:
+          SCOPE: ${{ needs.scope.result }}
+          WANTED: ${{ needs.scope.outputs.run }}
+          FULL_APP: ${{ needs.full-app.result }}
+        run: |
+          echo "scope: $SCOPE, to run: ${WANTED:-unknown}, full app: $FULL_APP"
+          [ "$FULL_APP" = success ] && exit 0
+          [ "$FULL_APP" = skipped ] || exit 1
+          [ "$SCOPE" = skipped ] || { [ "$SCOPE" = success ] && [ "$WANTED" = false ]; }
