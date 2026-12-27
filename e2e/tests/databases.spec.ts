@@ -123,7 +123,7 @@ const fillInstance = async (page: Page, seed: InstanceSeed): Promise<void> => {
   await field(page, 'Engine').selectOption({ label: seed.engine })
   if (seed.topology !== undefined) await field(page, 'Topology').selectOption({ label: seed.topology })
   if (seed.version !== undefined) await field(page, 'Version').fill(seed.version)
-  for (const environment of seed.environments) await page.getByRole('checkbox', { name: environment, exact: true }).check()
+  for (const environment of seed.environments) await page.getByRole('switch', { name: environment, exact: true }).check()
 
   for (const [index, node] of seed.nodes.entries()) {
     if (index > 0) await button(page, 'Add node').click()
@@ -180,7 +180,7 @@ test('an instance is refused, made, edited and deleted', async ({ signedInPage: 
   await test.step('an empty form is refused', async () => {
     await button(page, 'Save new instance').click()
     await expectRefused(field(page, 'Name'), 'Enter the instance name.')
-    await expect(page.getByRole('checkbox', { name: 'Production', exact: true })).toHaveAttribute('aria-invalid', 'true')
+    await expect(page.getByRole('switch', { name: 'Production', exact: true })).toHaveAttribute('aria-invalid', 'true')
     await expect(page.getByText('Choose at least one environment.')).toBeVisible()
     await expectRefused(field(page, 'Node 1 datacenter'), 'Choose the datacenter.')
     await expectRefused(field(page, 'Node 1 host'), 'Choose the server.')
@@ -261,8 +261,8 @@ test('an instance is refused, made, edited and deleted', async ({ signedInPage: 
     await expectScreen(page, 'instance-edit-form.png')
 
     await field(page, 'Version').fill('17.2')
-    await page.getByRole('checkbox', { name: 'Uses TLS', exact: true }).check()
-    await page.getByRole('checkbox', { name: 'Staging', exact: true }).check()
+    await page.getByRole('switch', { name: 'Uses TLS', exact: true }).check()
+    await page.getByRole('switch', { name: 'Staging', exact: true }).check()
     await button(page, 'Save instance').click()
 
     await expect(heading(page, 'Ledger db')).toBeVisible()
@@ -441,7 +441,7 @@ test('the instance list is searched, filtered and sorted, and an engine has its 
       ]
     })
     // Not check(): the box is drawn from the parameter rows, so it is ticked one render after the click.
-    const revokes = page.getByRole('checkbox', { name: 'MySQL partial revokes', exact: true })
+    const revokes = page.getByRole('switch', { name: 'MySQL partial revokes', exact: true })
     await revokes.click()
     await expect(revokes).toBeChecked()
     await expect(field(page, 'Parameter 1 key')).toHaveValue('partialRevokes')
@@ -806,7 +806,7 @@ test('MongoDB and Redis have their own names and connection formats', async ({ s
     // The Compass connection string is the same text.
     await expect(
       connection
-        .getByText('mongodb://root_admin:********@192.0.2.61,192.0.2.62/?authSource=admin', { exact: true })
+        .getByText('mongodb://root_admin:********@192.0.2.61,192.0.2.62/?authSource=admin&tls=false', { exact: true })
         .first()
     ).toBeVisible()
     for (const output of [
@@ -846,7 +846,7 @@ test('MongoDB and Redis have their own names and connection formats', async ({ s
     await button(databases, 'Show connection of catalog_app').click()
     await expect(
       region(page, 'Connection of catalog_app')
-        .getByText('mongodb://catalog_app:********@192.0.2.61,192.0.2.62/catalog?authSource=admin', { exact: true })
+        .getByText('mongodb://catalog_app:********@192.0.2.61,192.0.2.62/catalog?authSource=admin&tls=false', { exact: true })
         .first()
     ).toBeVisible()
   })

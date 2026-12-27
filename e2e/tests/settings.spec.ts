@@ -434,7 +434,7 @@ test('the audit log filters, sorts, pages and opens its events', async ({ signed
   await test.step('the whole log, newest first', async () => {
     await openSection(page, 'Audit log')
     await expect(page.getByRole('heading', { name: 'Audit log' })).toBeVisible()
-    await expect(filters.getByRole('checkbox', { name: 'secret_removed' })).toBeVisible()
+    await expect(filters.getByRole('switch', { name: 'secret_removed' })).toBeVisible()
     await expect(rows).toHaveCount(25)
     await expect(actions.first()).toHaveText('secret_removed')
     // Read before the ids are written over for the picture.
@@ -520,8 +520,8 @@ test('the audit log filters, sorts, pages and opens its events', async ({ signed
   await test.step('filter by action, and open an event', async () => {
     await filters.getByRole('button', { name: 'Clear filters' }).click()
     await expect(rows).toHaveCount(25)
-    await filters.getByRole('checkbox', { name: 'admin_setup' }).check()
-    await filters.getByRole('checkbox', { name: 'password_change_refused' }).check()
+    await filters.getByRole('switch', { name: 'admin_setup' }).check()
+    await filters.getByRole('switch', { name: 'password_change_refused' }).check()
     await apply.click()
     // The setup of the install happens once, and only this file has had a password refused so far.
     await expect(pager).toContainText('1–3 of 3')

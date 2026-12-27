@@ -11,6 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - An SSH user of a server takes an optional account password, shell (`/bin/bash`, `/bin/sh`) and note (ADR-109).
 
+### Changed
+
+- Every checkbox is now a switch.
+- A MongoDB connection string of an instance without TLS says `tls=false`, where it left the option out.
+- On a server's page, the hardware is on one row, in a card as wide as the page, and a monthly price is no longer followed by
+  "Renewal: Every month".
+
 ## [0.4.0] - 2026-12-27
 
 ### Added
