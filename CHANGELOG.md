@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A server's page lists its system users, each with a name and an optional password, shell (`/bin/bash`, `/bin/sh`) and note
+  (ADR-110).
+
+### Removed
+
+- The account password, shell and note of an SSH user, added in 0.4.0: they are a system user's now (ADR-110). Updating a
+  database refuses while an SSH user still holds one of them.
+
 ## [0.4.0] - 2026-12-27
 
 ### Added

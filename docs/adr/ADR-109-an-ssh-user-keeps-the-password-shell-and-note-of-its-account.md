@@ -1,6 +1,6 @@
 # ADR-109 — An SSH user keeps the password, shell and note of its account
 
-**Status:** accepted · **Date:** 2026-12-27 · **Deciders:** owner asked for it, Claude chose the details · **Plan:** — · **Supersedes:** ADR-043, in part (no secret or note on the user) · **Superseded by:** —
+**Status:** accepted · **Date:** 2026-12-27 · **Deciders:** owner asked for it, Claude chose the details · **Plan:** — · **Supersedes:** ADR-043, in part (no secret or note on the user) · **Superseded by:** ADR-110
 
 ## Context
 
