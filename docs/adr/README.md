@@ -115,3 +115,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [108](./ADR-108-a-mongodb-string-without-tls-says-so.md) | A MongoDB connection string without TLS says so | — | accepted |
 | [109](./ADR-109-an-ssh-user-keeps-the-password-shell-and-note-of-its-account.md) | An SSH user keeps the password, shell and note of its account | supersedes ADR-043 in part | superseded by 110 |
 | [110](./ADR-110-a-server-has-system-users-of-its-own.md) | A server has system users of its own, apart from its SSH users | supersedes ADR-109 | accepted |
+| [111](./ADR-111-lan-websites-are-domains-of-a-second-kind.md) | LAN websites are domains of a second kind, in a table of their own | — | accepted |
