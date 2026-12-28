@@ -510,6 +510,11 @@ write_shims() {
 			rm -f -- "$FIX/ctl/start-limit.$service"
 			;;
 		stop) echo "stop $unit" >> "$FIX/log/systemctl.log" ;;
+		disable)
+			ordered fail-disable "$service" && exit 1
+			echo "disable $unit" >> "$FIX/log/systemctl.log"
+			;;
+		daemon-reload) echo daemon-reload >> "$FIX/log/systemctl.log" ;;
 		is-active)
 			while read -r name release; do
 				[ "$name" = "$service" ] && [[ "$current" == *"$release"* ]] && exit 3

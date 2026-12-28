@@ -750,4 +750,57 @@ timer="$OPS_REAL/deploy/systemd/$REMINDERS@.timer"
 check 'reminder: every day' grep -qE '^OnCalendar=\*-\*-\* ' "$timer"
 check 'reminder: a missed run is made up' has_line "$timer" 'Persistent=true'
 
+# --- uninstall ---------------------------------------------------------------------------------------------------------
+echo "$TEST_NAME: uninstall"
+
+make_fixture
+first_deploy
+mkdir -p "$HOST/units/qpanel-authenticated-logout@.service.d"
+run deploy/uninstall.sh prod
+check 'without --yes it ends well' equals "$RC" 0
+check 'and says that nothing changed' output_has 'nothing was changed'
+check 'the units stay' test -f "$HOST/units/qpanel-authenticated-logout@.service"
+check 'the release stays' test -d "$QPANEL_ROOT/releases/$V1"
+refute 'no unit is touched' logged systemctl 'disable'
+
+run deploy/uninstall.sh prod --yes
+check 'uninstall ends well' equals "$RC" 0
+for service in "${SERVICE_NAMES[@]}"; do
+	check "$service is stopped and disabled" logged systemctl "disable $service@prod.service"
+done
+check 'the reminder timer too' logged systemctl 'disable qpanel-domain-reminders@prod.timer'
+check 'systemd reads the units again' logged systemctl 'daemon-reload'
+check 'no unit file or drop-in is left' equals "$(ls -A "$HOST/units")" ''
+refute 'the releases are gone' test -e "$QPANEL_ROOT/releases"
+refute 'and the current link' test -L "$QPANEL_ROOT/current"
+refute 'the SPA releases are gone' test -e "$QPANEL_WEB_ROOT/releases"
+refute 'and its link' test -L "$QPANEL_WEB_ROOT/dist"
+check 'the key ring stays' test -f "$KEY_FILE"
+check 'the env files stay' test -f "$QPANEL_ETC/prod/shared.env"
+check 'the releases go as the deploy user' logged runuser 'rm -rf -- releases current'
+check 'no value of an env file is printed' no_secret_in_output
+
+run deploy/uninstall.sh prod --yes
+check 'a second run ends well' equals "$RC" 0
+
+make_fixture
+first_deploy
+echo qpanel-authenticated-logout > "$FIX/ctl/fail-disable"
+run deploy/uninstall.sh prod --yes
+check 'a unit that does not stop ends the run' equals "$RC" 8
+check 'and the release stays' test -d "$QPANEL_ROOT/releases/$V1"
+check 'and its unit file' test -f "$HOST/units/qpanel-authenticated-logout@.service"
+
+make_fixture
+run deploy/uninstall.sh dev --yes
+check 'an environment with no host is refused' equals "$RC" 1
+run deploy/uninstall.sh prod --force
+check 'an unknown option is refused' equals "$RC" 1
+QPANEL_ROOT=opt/qpanel run deploy/uninstall.sh prod --yes
+check 'a relative folder is refused' equals "$RC" 2
+echo 1000 > "$FIX/ctl/uid"
+run deploy/uninstall.sh prod --yes
+check 'only root runs it' equals "$RC" 2
+refute 'and nothing was touched' logged systemctl 'disable'
+
 finish

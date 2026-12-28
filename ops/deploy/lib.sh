@@ -19,6 +19,7 @@ EX_MIGRATE=4   # the migrations failed
 EX_UNHEALTHY=5 # a service did not come back healthy
 EX_ROLLBACK=6  # the rollback itself failed: somebody has to look now
 EX_TOOL=7      # a qpanel-db-setup command or the key ring backup failed
+EX_REMOVE=8    # an uninstall stopped part way: fix the cause and run it again
 EX_BUSY=9      # another deploy or rotation is running
 
 # The host's layout (ops/deploy/README.md). Every value can be set from the environment, which is what the self-tests do;
