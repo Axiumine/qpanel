@@ -1,6 +1,6 @@
 # ADR-040 — A program may take its secrets from the owner's Infisical, read once, at boot
 
-**Status:** accepted · **Date:** 2026-11-30 · **Deciders:** owner · **Plan:** — · **Supersedes:** — · **Superseded by:** [ADR-041](./ADR-041-the-tests-and-gates-may-take-a-missing-setting-from-infisical.md) in part
+**Status:** accepted · **Date:** 2026-11-30 · **Deciders:** owner · **Plan:** — · **Supersedes:** — · **Superseded by:** [ADR-041](./ADR-041-the-tests-and-gates-may-take-a-missing-setting-from-infisical.md) in part, [ADR-112](./ADR-112-infisical-is-reached-by-oidc-only.md) in part (the Universal Auth identity)
 
 ## Context
 
