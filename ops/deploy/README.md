@@ -13,6 +13,7 @@ run there: see [Never run for real](#never-run-for-real).
 | `deploy.sh <env> <tag> --commit <sha>` | builds a tagged release beside the running one (refusing a tag that names another commit than `<sha>`), switches to it, rolls back if it is not healthy |
 | `systemd/*@.service` | one unit per service; the instance name is the environment (`…@prod`) |
 | `systemd/qpanel-domain-reminders@.service`, `.timer` | once a day, mails the admin the domains about to expire ([below](#domain-expiry-reminders)) |
+| `uninstall.sh <env> [--yes]` | removes the units and the releases; keeps the env files, the keys and the data ([below](#uninstall)) |
 | `lib.sh` | shared by these and by [`../rotate/`](../rotate/README.md) |
 
 `<env>` is `prod`; the scripts also accept `staging`, which has no server (ADR-074). One host runs one environment: ports, folders and the SPA's root are not per environment.
@@ -83,7 +84,7 @@ set -eu
 script=$1
 shift
 case $script in
-deploy/deploy.sh | deploy/preflight.sh | rotate/master-key.sh | rotate/keygrip.sh) ;;
+deploy/deploy.sh | deploy/preflight.sh | deploy/uninstall.sh | rotate/master-key.sh | rotate/keygrip.sh) ;;
 *)
 	echo "qpanel-ops: unknown script: $script" >&2
 	exit 64
@@ -445,6 +446,28 @@ sudo systemctl restart qpanel-public-authorization@prod qpanel-admin-authenticat
 
 The SPA's link, `/srv/qpanel-admin/dist`, points at `releases/<name>` in the same way.
 
+## Uninstall
+
+```bash
+cd /opt/qpanel-ops
+sudo ops/deploy/uninstall.sh prod         # says what it would remove, changes nothing
+sudo ops/deploy/uninstall.sh prod --yes
+```
+
+It stops and disables the units, removes their files and drop-ins, and removes the releases of the services and of the SPA.
+It can be run again after a failure. It keeps everything that holds data or that other sites may use. Remove those by hand,
+in this order, only when the panel will not come back:
+
+1. ⚠️ **Data.** `/etc/qpanel` holds the env files and the master key ring, `/var/backups/qpanel-keyring` its backups. Without
+   the ring no stored secret, in the database or in a dump, can be read again. Then the database, its roles and the Redis
+   user on their servers ([`postgres.md`](../../BEs/qpanel-db-setup/docs/postgres.md),
+   [`redis.md`](../../BEs/qpanel-db-setup/docs/redis.md)).
+2. **The edge**, when this host's nginx serves qPanel: `sudo rm /etc/nginx/sites-enabled/qpanel.conf`, restore
+   `/etc/nginx/nginx.conf.dist` if the edge replaced `nginx.conf`, then `sudo nginx -t && sudo systemctl reload nginx`.
+3. **The host**: `userdel` for the six users of [the host](#the-host), then `/opt/qpanel`, `/srv/qpanel-admin`,
+   `/var/lib/qpanel-ops`, `/opt/qpanel-node`, `/opt/qpanel-ops` and, if you wrote it, `/usr/local/sbin/qpanel-ops`. The
+   nightly dumps are removed as [`ops/backup/README.md`](../backup/README.md) set them up.
+
 ## Updating the scripts
 
 Root runs `ops/` from `/opt/qpanel-ops`, not from the release, so a release cannot change what root runs. When a deploy
@@ -477,7 +500,7 @@ units.
 
 ## Tests
 
-`scripts/deploy-selftest.sh` runs in the root repo's CI. It runs `preflight.sh` and `deploy.sh`
+`scripts/deploy-selftest.sh` runs in the root repo's CI. It runs `preflight.sh`, `deploy.sh` and `uninstall.sh`
 against a pretend host in a temporary folder, with stand-ins for git, Yarn, Node, systemd, curl and the user switch: no
 network, no database, no real unit, no key. It also checks the units' text, and, where the submodules are checked out,
 their start commands and ports.
@@ -493,6 +516,7 @@ These have not run there, or no run of them is recorded:
 
 - a rollback to an earlier release, and both key rotations;
 - a restore drill of a production dump ([`ops/backup/README.md`](../backup/README.md));
+- `uninstall.sh`;
 - the reminder unit and its timer, and any mail: the host has no mail settings yet.
 
 There is no staging server (ADR-074), so the first run of each of these is its rehearsal: take a backup first.
