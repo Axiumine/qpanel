@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds a qPanel install from nothing, in containers: nginx with TLS and the built web app, PostgreSQL 18, a three-node
+# Builds a qPanel install from nothing, in containers: nginx with TLS and the built web app, PostgreSQL 19, a three-node
 # Redis cluster, the database, roles, migrations, ACL user and keys through qpanel-db-setup, and the four services.
 #
 # Every container shares the network namespace of the nginx one, which has no network at all: the services are on

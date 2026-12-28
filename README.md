@@ -96,7 +96,7 @@ keys (`qpanel_dev`, which the tests share, `qpanel_prod`). Guides: `BEs/qpanel-d
 
 | Layer | Choice |
 |---|---|
-| Runtime | Node 26.13.1, Yarn 4.18.1 (`node-modules` linker), ESM, TypeScript 6 strict |
+| Runtime | Node 26.15.0, Yarn 4.18.1 (`node-modules` linker), ESM, TypeScript 6 strict |
 | Backend | Koa 3, Apollo Server 6, graphql 17, `@axiumine/koa-utils` ^12 |
 | Data | PostgreSQL + `pg` + Kysely; Redis 7 via `redis` 6 |
 | Mail | SocketLabs through `@axiumine/koa-utils` |

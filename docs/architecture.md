@@ -47,7 +47,7 @@ the user `qpanel-deploy` and switched by a link; root runs [`ops/deploy/`](../op
 
 The owner's servers, shared with other projects. Hosts and addresses belong to each environment's settings, not to this file:
 
-- **PostgreSQL 18**, a Patroni cluster (synchronous replication; clients connect to one name, `<postgres-host>:5432`, which
+- **PostgreSQL 19**, a Patroni cluster (synchronous replication; clients connect to one name, `<postgres-host>:5432`, which
   follows the leader) or a plain single server. With Patroni, `pg_hba` lives in Patroni's DCS config
   (`patronictl edit-config`), never in a hand-edited file; on a plain server it is the file `pg_hba.conf`. SCRAM
   passwords, `sslmode=disable`.
