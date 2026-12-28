@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-28
+
 ### Added
 
 - A server's page lists its system users, each with a name and an optional password, shell (`/bin/bash`, `/bin/sh`) and note
@@ -15,10 +17,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   optional client and notes, with subdomains, services and databases like any domain. They have no registrar, expiry or price, and
   stay out of the domain list and its export, the expiry reminders and every expiry and money figure (ADR-111).
 
+### Changed
+
+- Node 26.15.1, a security release, and PostgreSQL 19 in CI.
+
 ### Removed
 
 - The account password, shell and note of an SSH user, added in 0.4.0: they are a system user's now (ADR-110). Updating a
   database refuses while an SSH user still holds one of them.
+
+### Fixed
+
+- The edit page of an instance no longer lets a save through before its server's missing IP address is known.
 
 ## [0.4.0] - 2026-12-27
 
@@ -91,3 +101,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 [0.3.0]: https://github.com/Axiumine/qPanel/compare/v0.2.0...v0.3.0
 [0.4.0]: https://github.com/Axiumine/qPanel/compare/v0.3.0...v0.4.0
+[0.5.0]: https://github.com/Axiumine/qPanel/compare/v0.4.0...v0.5.0
