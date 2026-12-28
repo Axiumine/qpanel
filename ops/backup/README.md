@@ -268,7 +268,7 @@ real one: a signature is made and checked, with a throwaway key per fixture. Whe
 `age` and `age-keygen` are on `PATH`, the drill's self-test also encrypts and decrypts with them, under throwaway
 identities; elsewhere it prints that this part was skipped.
 
-⚠️ **The real end-to-end restore drill has never run.** No dump of a PostgreSQL server has been made, restored or
-recovered with these scripts. The tests prove the scripts' own rules, not that `pg_dump`, `pg_restore`, `psql` or a
+⚠️ **The real end-to-end restore drill has never run.** Production is dumped every night, but no dump of a PostgreSQL server
+has been restored or recovered with these scripts. The tests prove the scripts' own rules, not that `pg_dump`, `pg_restore`, `psql` or a
 server behave as assumed; the first [drill](#restore-drill-every-quarter) is what shows that
 ([ADR-024](../../docs/adr/ADR-024-encrypted-backups-and-a-restore-drill.md), notes).
