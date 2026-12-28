@@ -498,6 +498,9 @@ accepts 'no workflow' usage ci
 accepts 'a workflow that is a path' usage ci ../gates.yml
 accepts 'a workflow that adds to the address' usage ci 'gates.yml/runs?x=.yml'
 
+# nodejs/node#66341 crashes on an unlucky split of the pipe, which no case here can force, so the source is checked instead.
+refuses 'no node program reads its stdin with an encoding' grep -qE '^[^#]*readFileSync\(0, ' "$RULE"
+
 printf '\n'
 if [ "$FAILED" -eq 0 ]; then
 	printf '%d cases, all green: Markdown nothing reads is accepted, and a deletion, a rename, a link, a mode change, code, an\n' "$PASSED"

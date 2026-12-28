@@ -229,6 +229,9 @@ report 11
 accepts 'a tested tree found under another sha' guard "$(rebased "$ON_MAIN" "$MERGED")"
 accepts 'it names that run' named 11
 
+# nodejs/node#66341 crashes on an unlucky split of the pipe, which no case here can force, so the source is checked instead.
+refuses 'no node program reads its stdin with an encoding' grep -qE '^[^#]*readFileSync\(0, ' "$GUARD"
+
 printf '\n'
 if [ "$FAILED" -eq 0 ]; then
 	printf '%d cases, all green: a tag passes only for a tree a merged pull request tested, and fails closed.\n\n' "$PASSED"

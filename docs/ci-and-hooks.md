@@ -86,6 +86,8 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
   commit's tree is the head of a pull request merged into `main` on which `gates.yml` passed, and a pull request run still has the
   coverage report of that code; Qodana reads that report. The report is kept 90 days, so ⚠️ tag within 90 days of the last pull
   request that was not documentation only, and tag only what a pull request left on `main`: a `v*` tag cannot be moved.
+  ⚠️ A shell script never has node read a pipe with `readFileSync(0, 'utf8')`: up to node 26.13 short reads overflow a heap
+  buffer and node segfaults (nodejs/node#66341). Read the bytes, `readFileSync(0).toString()`.
 - **On a `v*` tag Qodana runs before mutation testing** (owner, 2026-12-27, ADR-101): Qodana takes about 3 minutes, mutation
   testing about an hour or more. In the services, `qpanel-common` and `qpanel-db-setup` the jobs are `gates`, `qodana`, `mutation`.
   `mutation` takes the set-up steps of `gates` by YAML alias, so **change such a step in `gates`**, where its text is. It runs on
