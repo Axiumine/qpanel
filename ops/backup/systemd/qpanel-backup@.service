@@ -16,8 +16,8 @@ User=qpanel-backup
 Group=qpanel-backup
 UMask=0077
 Environment=QPANEL_BACKUP_ENV_FILE=/etc/qpanel/backup-%i.env
-# pg_dump must be of the server's major version or later: PostgreSQL 18.
-Environment=PATH=/usr/lib/postgresql/18/bin:/usr/local/bin:/usr/bin:/bin
+# pg_dump must be of the server's major version or later: PostgreSQL 19.
+Environment=PATH=/usr/lib/postgresql/19/bin:/usr/local/bin:/usr/bin:/bin
 ExecStart=/opt/qpanel/ops/backup/backup.sh %i
 # A dump that hangs must not hold the lock until the following night.
 TimeoutStartSec=2h
