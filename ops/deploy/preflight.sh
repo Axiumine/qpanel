@@ -16,7 +16,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 # shellcheck source=lib.sh
 . "$HERE/lib.sh"
 
-MIN_NODE=26.15.0
+MIN_NODE=26.15.1
 MIN_NGINX=1.25.1
 
 [ "$#" -ge 1 ] || die "$EX_USAGE" 'usage: preflight.sh <staging|prod> [--migrate] [--prepare]'

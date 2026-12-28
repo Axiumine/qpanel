@@ -367,7 +367,7 @@ write_shims() {
 	# Node: its version, the key ring check of ops/backup, and a pretend qpanel-db-setup with the real tool's messages.
 	shim node "$HOST/node/bin" <<-'SHIM'
 		case "$*" in
-		--version) cat "$FIX/ctl/node-version" 2> /dev/null || echo v26.15.0; exit 0 ;;
+		--version) cat "$FIX/ctl/node-version" 2> /dev/null || echo v26.15.1; exit 0 ;;
 		*key-ring-check.mjs*) echo "$*" >> "$FIX/log/ring-check.log"; cat > /dev/null; echo 'key versions in the ring: fake'; exit 0 ;;
 		esac
 		[ "$1" != --disable-sigusr1 ] || shift

@@ -128,9 +128,9 @@ which pins every submodule; create and push it before the first step.
 
 ```bash
 sudo apt install git curl age nginx util-linux gnupg iproute2
-curl -fsSLO https://nodejs.org/dist/v26.15.0/node-v26.15.0-linux-x64.tar.xz
-curl -fsSLO https://nodejs.org/dist/v26.15.0/SHASUMS256.txt
-curl -fsSLO https://nodejs.org/dist/v26.15.0/SHASUMS256.txt.sig
+curl -fsSLO https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-x64.tar.xz
+curl -fsSLO https://nodejs.org/dist/v26.15.1/SHASUMS256.txt
+curl -fsSLO https://nodejs.org/dist/v26.15.1/SHASUMS256.txt.sig
 ```
 
 ⚠️ **The checksum list comes from the origin of the tarball, so it proves nothing by itself** (S-32): whoever can replace one can replace
@@ -142,7 +142,7 @@ fingerprint of the key that signed with that README before you trust it, then:
 gpg --no-default-keyring --keyring ./node-release-keys.kbx --verify SHASUMS256.txt.sig SHASUMS256.txt   # "Good signature", a fingerprint you checked
 sha256sum -c --ignore-missing SHASUMS256.txt
 sudo install -d -m 755 /opt/qpanel-node
-sudo tar -xJf node-v26.15.0-linux-x64.tar.xz -C /opt/qpanel-node --strip-components=1 --no-same-owner --no-same-permissions
+sudo tar -xJf node-v26.15.1-linux-x64.tar.xz -C /opt/qpanel-node --strip-components=1 --no-same-owner --no-same-permissions
 ```
 
 Node 26 ships no corepack. It is installed as root, so it is **pinned**, built without install scripts, and checked against the integrity
