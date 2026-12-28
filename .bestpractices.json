@@ -194,7 +194,7 @@
   "installation_development_quick_status": "Met",
   "installation_development_quick_justification": "git clone with submodules, ./scripts/bootstrap.sh, yarn install; a PostgreSQL server and a Redis cluster of your own are needed: https://github.com/Axiumine/qpanel/blob/main/README.md#getting-started",
   "external_dependencies_status": "Met",
-  "external_dependencies_justification": "package.json and yarn.lock in every package repository; the root repository has no code dependencies of its own.",
+  "external_dependencies_justification": "package.json and yarn.lock in every package repository; the root repository has no code dependencies of its own: https://github.com/Axiumine/qpanel-common/blob/main/package.json",
   "dependency_monitoring_status": "Met",
   "dependency_monitoring_justification": "Dependabot version and security updates, and trivy as a CI gate of every pull request: https://github.com/Axiumine/qpanel/blob/main/docs/ci-and-hooks.md",
   "updateable_reused_components_status": "Met",

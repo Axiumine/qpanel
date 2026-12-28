@@ -117,3 +117,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [110](./ADR-110-a-server-has-system-users-of-its-own.md) | A server has system users of its own, apart from its SSH users | supersedes ADR-109 | accepted |
 | [111](./ADR-111-lan-websites-are-domains-of-a-second-kind.md) | LAN websites are domains of a second kind, in a table of their own | — | accepted |
 | [112](./ADR-112-infisical-is-reached-by-oidc-only.md) | Infisical is reached by OIDC only, so no program has a machine identity of its own | supersedes ADR-040 in part | accepted |
+| [113](./ADR-113-a-release-fails-on-an-open-dependabot-alert.md) | A release fails on an open high or critical Dependabot alert | — | accepted |

@@ -58,9 +58,9 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
 |---|---|
 | `pre-commit` | secret guard, lint and format of the staged files |
 | `pre-push` | lint, types; in the root, that every shell file parses. A `v*` tag of the product (root, services, web app) also has to be on a commit the root's `main` has had (ADR-104); GitHub itself refuses it on a commit with no check `pinned`, which the hook asks `pinned.yml` for (ADR-106) |
-| pull request | semgrep, trivy, lint, types, the tests with 100% coverage and `qpanel-common`'s exports contract; in the root, the self-tests and the nginx suite |
+| pull request | semgrep, trivy, the open Dependabot alerts (listed, not blocking), lint, types, the tests with 100% coverage and `qpanel-common`'s exports contract; in the root, the self-tests and the nginx suite |
 | push to `main` | semgrep, trivy, lint, types; no test. The root's `gates.yml` does not run on it |
-| `v*` tag | the guard of a tested tree, semgrep, trivy, lint, types; then Qodana; then mutation testing (100), only if Qodana passed |
+| `v*` tag | the guard of a tested tree, semgrep, trivy, no open HIGH or CRITICAL Dependabot alert (ADR-113), lint, types; then Qodana; then mutation testing (100), only if Qodana passed |
 | in the root, a pull request that moves a submodule pointer or changes `e2e/` or `nginx/` | the whole app end to end, with screenshots ([`e2e/`](../e2e/README.md), ADR-097), the first test alone and then the others; required to merge (ADR-104); a fork's on `ubuntu-24.04` (ADR-106); never on `main` or a tag |
 
   ⚠️ No hook runs a test or a scan: run `yarn test:cov` yourself before a push. A repository without a `v*` tag never runs mutation testing.
