@@ -4,8 +4,8 @@ The four services and the SPA on **one Linux host of the LAN** (ADR-020), withou
 ([`nginx/README.md`](../../nginx/README.md)), PostgreSQL and Redis on the owner's servers. The decisions are in
 [ADR-025](../../docs/adr/ADR-025-one-host-deploys-with-systemd.md).
 
-⚠️ **No real deploy has run yet.** The scripts are proven against stand-ins only ([Tests](#tests), and
-[what was never run](#never-run-for-real)). Read the first deploy as a procedure to follow and check, not as a record of one.
+Releases up to v0.4.0 have been installed on one production host with these scripts. Part of what they describe has still never
+run there: see [Never run for real](#never-run-for-real).
 
 | File | What it does |
 |---|---|
@@ -484,17 +484,15 @@ their start commands and ports.
 
 ## Never run for real
 
-- No deploy, no first install, no rollback on a real host.
-- The units were checked with `systemd-analyze verify` and `systemd-analyze security --offline`, and most of their
-  restrictions, `PrivateUsers=yes` among them, with Node 26 in a transient **user** unit. They have never run as system
-  units: if a service cannot start, the journal names the restriction.
-- That one service cannot read another's `/proc` entries was proven with `unshare -U` and user units only. On the first
-  host, check it: as `qpanel-public`, the resource service's `/proc/<pid>/environ` must be refused, and so must a signal
-  to it (`kill -0 <pid>`) and a listing of `/etc/qpanel/keys/<env>`.
-- The reminder unit and its timer have never run on a host.
-- `systemd-run` with an `EnvironmentFile=` for the migrations and the key commands, `corepack` as the deploy user, the
-  credential helper under `runuser`, and `qpanel-db-setup` against a production datastore.
+On the one production host these have run for real: the first install, updates with `--migrate` up to v0.4.0, the four units as
+system units and, checked on 2026-12-28, that a service cannot read or signal another one or list the key folder, the Node
+binary against Node's signed checksums, the 429 on repeated requests to the login endpoint and the tunnel of the SPA's error
+reports.
 
-There is no staging server (ADR-074), so the first install on the production host is the rehearsal. With made-up data only, run a
-deploy, a rollback, both key rotations, a backup and a restore drill once each. Put real credentials in only after all of them
-worked.
+These have not run there, or no run of them is recorded:
+
+- a rollback to an earlier release, and both key rotations;
+- a restore drill of a production dump ([`ops/backup/README.md`](../backup/README.md));
+- the reminder unit and its timer, and any mail: the host has no mail settings yet.
+
+There is no staging server (ADR-074), so the first run of each of these is its rehearsal: take a backup first.
