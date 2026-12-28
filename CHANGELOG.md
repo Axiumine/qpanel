@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A server's page lists its system users, each with a name and an optional password, shell (`/bin/bash`, `/bin/sh`) and note
   (ADR-110).
+- LAN websites (such as `app.example.lan`), added from the Domains page and listed there in a table of their own: a name, an
+  optional client and notes, with subdomains, services and databases like any domain. They have no registrar, expiry or price, and
+  stay out of the domain list and its export, the expiry reminders and every expiry and money figure (ADR-111).
 
 ### Removed
 

@@ -573,6 +573,71 @@ test('a domain is created and edited, and holds back its client and registrar', 
   })
 })
 
+test('a LAN website is added from the domains page, listed apart from the domains, and holds a subdomain', async ({
+  signedInPage: page
+}) => {
+  const websites = rows(page, 'LAN websites')
+  const name = 'intranet.example.lan'
+
+  await createClient(page, { 'Legal name': 'Lan Holder Srl' })
+
+  await test.step('none at first, and a form that asks for a name alone', async () => {
+    await goTo(page, 'Domains')
+    await expect(page.getByText('No LAN websites yet.')).toBeVisible()
+    await link(page, 'New LAN website').click()
+    await expect(heading(page, 'New LAN website')).toBeVisible()
+    await button(page, 'Save new LAN website').click()
+    await expect(page.getByText('Enter the name.')).toBeVisible()
+    await expectInvalid(page, 'Name')
+    await expectScreen(page, 'lan-website-form-refused.png')
+  })
+
+  await test.step('saved with no client, and listed in its own table', async () => {
+    await field(page, 'Name').fill(name)
+    await button(page, 'Save new LAN website').click()
+    await expect(heading(page, name)).toBeVisible()
+    await expect(page.getByText('LAN website', { exact: true })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Details' })).not.toContainText('Registrar')
+    await expectScreen(page, 'lan-website-detail.png')
+    await goTo(page, 'Domains')
+    await expect(websites).toContainText([name])
+    await expect(page.getByText('No domains found.')).toBeVisible()
+    await expectScreen(page, 'lan-website-list.png')
+  })
+
+  await test.step('it takes a subdomain with a service that is not invoiced', async () => {
+    await table(page, 'LAN websites').getByRole('link', { name, exact: true }).click()
+    await button(page, 'Add subdomain').click()
+    const form = page.getByRole('group', { name: 'New subdomain' })
+    await field(page, 'Label').fill('www')
+    await form.getByRole('button', { name: 'Add a service' }).click()
+    await expect(form.getByLabel('Port', { exact: true })).toBeVisible()
+    await expect(form.getByLabel('Billed on its own')).toBeHidden()
+    await form.getByLabel('Name', { exact: true }).fill('web')
+    await form.getByRole('button', { name: 'Save this service' }).click()
+    await form.getByRole('button', { name: 'Save new subdomain' }).click()
+    await expect(heading(page, `www.${name}`)).toBeVisible()
+  })
+
+  await test.step('given to a client, whose page lists it apart from its domains', async () => {
+    await link(page, 'Edit LAN website').click()
+    await pick(page, 'Client', 'Lan Holder Srl')
+    await button(page, 'Save LAN website').click()
+    await page.getByRole('region', { name: 'Details' }).getByRole('link', { name: 'Lan Holder Srl' }).click()
+    await expect(page.getByRole('list', { name: 'Client LAN websites' })).toContainText(name)
+    await expect(page.getByText('No domains.')).toBeVisible()
+  })
+
+  await test.step('delete it, then its client', async () => {
+    await goTo(page, 'Domains')
+    await table(page, 'LAN websites').getByRole('link', { name, exact: true }).click()
+    await button(page, 'Delete LAN website').click()
+    await confirmDialog(page, 'Delete LAN website')
+    await expect(page.getByText('No LAN websites yet.')).toBeVisible()
+    await deleteClient(page, 'Lan Holder Srl')
+  })
+})
+
 test('the domains list is searched, filtered, sorted and exported', async ({ signedInPage: page }) => {
   const list = rows(page, 'Domains')
   const registrar = 'Find Registrar'
