@@ -50,3 +50,5 @@ No `docker` call in any hook except the Qodana gate; no `docker-compose` file in
 - 2026-11-27: the servers run PostgreSQL 18 (18.7), all three nodes on the Debian 13 PGDG build since the
   same day. `qpanel-db-setup`'s CI moved from 16.16 to 18.7 with the first migrations, which use `uuidv7()`
   (new in PostgreSQL 18).
+- 2026-12-28: the cluster reports 19.0. The CI images of the four services and of `qpanel-db-setup` and the
+  end-to-end stack moved from 18.7 to 19.0, and `pg_dump` and `pg_restore` of the backup hosts must be 19 too.

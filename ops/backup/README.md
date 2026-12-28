@@ -24,12 +24,12 @@ recover, and they are kept apart: another recipient, another place.
 | bash, coreutils | yes | yes | yes |
 | [`age`](https://age-encryption.org) 1.x (Debian package `age`) | yes | yes | yes |
 | `ssh-keygen` (OpenSSH 8.1 or later, for `-Y sign` and `-Y verify`) | yes | | yes |
-| `postgresql-client-18` or later (`pg_dump`, `pg_restore`, `psql`) | yes | | yes |
+| `postgresql-client-19` or later (`pg_dump`, `pg_restore`, `psql`) | yes | | yes |
 | `flock` (util-linux) | yes | | |
 | Node 26 | | yes | yes |
 
 `pg_dump` refuses a server newer than itself. With several client versions installed, put
-`/usr/lib/postgresql/18/bin` first on `PATH` (the example unit does).
+`/usr/lib/postgresql/19/bin` first on `PATH` (the example unit does).
 
 ## Keys
 
@@ -184,7 +184,7 @@ qpanel-backup-prod namespaces="qpanel-backup-prod" ssh-ed25519 AAAA…
 A backup nobody has restored is not known to work. Once a quarter, and after a change of PostgreSQL major version, of
 the identities or of the master key:
 
-1. Use a machine with the two identity files: preferably the custodian's own, with a local PostgreSQL 18, so that the
+1. Use a machine with the two identity files: preferably the custodian's own, with a local PostgreSQL 19, so that the
    restored client data never reaches the shared server. `pg_restore` must not be older than the `pg_dump` used.
 2. Create an empty scratch database and a role that owns it, as `postgres`:
 

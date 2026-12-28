@@ -50,7 +50,7 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
   not see the ports the runner host holds, so no `services:` entry here (ADR-099). Redis runs there **as a cluster** too, so a missing
   hash tag fails in CI with `CROSSSLOT` instead of in production. CI runs `sql/bootstrap.sql` with
   `-v env=test -v migrator_password=… -v app_password=…` (throwaway values; `-v backup_password=…` too only where
-  the job dumps the database, as db-setup's does). Runner hosts need Docker, Node 26.13.1, corepack, semgrep and trivy.
+  the job dumps the database, as db-setup's does). Runner hosts need Docker, Node 26.15.0, corepack, semgrep and trivy.
 - The gates were ported from the blueprint on 2026-11-27. Since 2026-12-22 the local hooks (`.githooks/` in every repo) are light and
   CI (`.github/workflows/gates.yml`) does the heavy work (ADR-068, ADR-080):
 
@@ -72,7 +72,7 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
     hooks and the tests read the one of that repo's **main** working tree. The rule is
     `.githooks/env-file.sh`, identical in all 8 repos; it works out a path, and nothing is copied, linked or
     printed. A file in the worktree wins. A service, the db-setup CLI or Vite run by hand are not covered.
-  - `qpanel-db-setup`'s `gates.yml` proves `sql/bootstrap.sql`, twice, against PostgreSQL 18.7 (the servers'
+  - `qpanel-db-setup`'s `gates.yml` proves `sql/bootstrap.sql`, twice, against PostgreSQL 19.0 (the servers'
     version), then runs every migration and the integration tests on it, and proves `redis/bootstrap-acl.sh`
     against a 3-master Redis 8.10.3 cluster. Locally its integration tests use the real `qpanel_test` database
     and start from a hard reset of schema `qpanel` (mutants can leave it in any state).
@@ -131,8 +131,8 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
   machine under your hooks, so check it out in a folder of its own and run it in throwaway containers that mount no home: install with
   no dependency script, then run the tests with no network at all. Only then `git fetch` it into the repository the hooks run in. These two commands have not been run yet.
 
-      docker run --rm -v "$PWD:/w" -w /w node:26.13.1 sh -c 'npm i -g corepack && corepack yarn install --immutable --mode=skip-build'
-      docker run --rm -v "$PWD:/w" -w /w --network none node:26.13.1 npm run test:unit
+      docker run --rm -v "$PWD:/w" -w /w node:26.15.0 sh -c 'npm i -g corepack && corepack yarn install --immutable --mode=skip-build'
+      docker run --rm -v "$PWD:/w" -w /w --network none node:26.15.0 npm run test:unit
 - **A pull request from a fork waits for an Axiumine developer** (owner, 2026-12-14, ADR-051, narrowed by ADR-058 and ADR-073): for
   it, `gates.yml` starts with the job `approval`, which sits in the environment `pr-approval`, and `gates`
   needs it, so no job reaches a runner before a reviewer of that environment approves. A pull request from a branch of the repository
