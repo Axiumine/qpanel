@@ -101,15 +101,33 @@ jobs:
             echo 'docs_only=false' >> "$GITHUB_OUTPUT"
           fi
 
+      # The self-tests run at the same time: each builds its own tree under `mktemp -d` and shares nothing with another. The output
+      # of each is kept in a file and printed in order, so the log reads as it would one after the other. All of them run to the
+      # end, and the step fails if any of them failed.
       - name: Gate 1 - cross-repo check self-tests
         if: steps.docs.outputs.docs_only != 'true'
         run: |
           shopt -s nullglob
           selftests=(scripts/*-selftest.sh)
           [ "${#selftests[@]}" -gt 0 ]
+          logs="$(mktemp -d)"
+          pids=()
           for selftest in "${selftests[@]}"; do
-            "./$selftest"
+            "./$selftest" > "$logs/${selftest##*/}.log" 2>&1 &
+            pids+=("$!")
           done
+          failed=0
+          for i in "${!selftests[@]}"; do
+            status=0
+            wait "${pids[$i]}" || status=$?
+            cat "$logs/${selftests[$i]##*/}.log"
+            if [ "$status" -ne 0 ]; then
+              echo "::error::${selftests[$i]} failed with status $status"
+              failed=1
+            fi
+          done
+          rm -rf "${logs:?}"
+          exit "$failed"
 
       # `nginx -t` on the real files, then the real configuration started against stand-in
       # services: routing, the Secure cookie rewrite, headers, limits, logs. The image is the one
