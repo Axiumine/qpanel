@@ -9,9 +9,9 @@
 # it has to, and `e2e`, which always runs on a pull request, says whether the change may merge. ⚠️ Do not rename `e2e`: the
 # ruleset names it.
 #
-# ⚠️ A fork's code never runs on a self-hosted runner: its pull request is tested on a GitHub-hosted one, `ubuntu-24.04`
-# (ADR-106), after a maintainer approved the run. Never for Dependabot, whose jobs run on the `dependabot-ci` runners alone
-# (ADR-079).
+# ⚠️ A fork's code never runs on a self-hosted runner in this workflow: its pull request is tested on a GitHub-hosted one,
+# `ubuntu-24.04` (ADR-106), after a maintainer approved the run. Every other job runs on `runner4` (ADR-114). The full app
+# is never tested for Dependabot.
 #
 # ⚠️ Every `uses:` is pinned to a commit SHA, not a tag: a tag is mutable.
 #
@@ -45,7 +45,7 @@ jobs:
   scope:
     name: e2e scope
     if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
-    runs-on: ${{ github.event.pull_request.head.repo.fork && fromJSON('["ubuntu-24.04"]') || fromJSON('["self-hosted","Linux","X64"]') }}
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-24.04' || 'runner4' }}
     timeout-minutes: 5
     outputs:
       run: ${{ steps.paths.outputs.run }}
@@ -77,9 +77,7 @@ jobs:
       !cancelled() && (github.event_name == 'workflow_dispatch' ||
       (needs.scope.result != 'skipped' && needs.scope.outputs.run != 'false'))
     # ⚠️ The fork comes first: its code must not reach the runner that serves the others.
-    runs-on: >-
-      ${{ (github.event.pull_request.head.repo.fork || inputs.hosted) && fromJSON('["ubuntu-24.04"]') ||
-      fromJSON('["self-hosted","Linux","X64","qpanel-e2e"]') }}
+    runs-on: ${{ (github.event.pull_request.head.repo.fork || inputs.hosted) && 'ubuntu-24.04' || 'runner4' }}
     timeout-minutes: 45
     steps:
       - name: Checkout the code and the pinned sub-repos
@@ -171,10 +169,8 @@ jobs:
     name: ${{ github.event_name == 'pull_request' && 'e2e' || 'e2e by hand' }}
     needs: [scope, full-app]
     if: ${{ always() }}
-    # A fork's pull request never reaches a self-hosted runner, and Dependabot's stay outside the LAN, as in gates.yml.
-    runs-on: >-
-      ${{ github.event.pull_request.head.repo.fork && fromJSON('["ubuntu-24.04"]') ||
-      github.event.pull_request.user.login == 'dependabot[bot]' && 'dependabot-ci' || fromJSON('["self-hosted","Linux","X64"]') }}
+    # A fork's pull request never reaches a self-hosted runner: it is judged on a GitHub-hosted one.
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-24.04' || 'runner4' }}
     timeout-minutes: 5
     steps:
       # Passes when the full app passed, when nothing it runs changed, and for Dependabot, which never runs it: it bumps the

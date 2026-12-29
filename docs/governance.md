@@ -39,7 +39,7 @@ replaces it, in this order:
 
 | Depends on the maintainer | Replace it by |
 |---|---|
-| the self-hosted CI runners, every job of every workflow | registering runners of your own, hardened with [`ops/runner`](../ops/runner/README.md) |
+| `runner4`, the self-hosted CI server the jobs run on | registering a runner of your own with the label `runner4`, hardened with [`ops/runner`](../ops/runner/README.md) |
 | the required reviewer of the `pr-approval` environment | naming yourself, in the settings of each repository |
 | the model key of the required check `pr-agent / Review` | your own key, or removing the check from the ruleset `main: merge only with green CI` |
 | the Qodana licence and the Infisical server that holds its token | your own licence and token, or removing the `qodana` job and the `mutation` job's need of it from `gates.yml` |

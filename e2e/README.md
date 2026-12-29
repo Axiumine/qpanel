@@ -3,8 +3,8 @@
 The whole app from a fresh install: the web app behind the parent's nginx with TLS, the four services, PostgreSQL and a
 Redis cluster, driven by Playwright, with screenshot baselines. Why and what was weighed: ADR-097.
 
-**It runs once, on the pull request of the parent repository that pins the versions** (`.github/workflows/e2e.yml`, on the
-runner labelled `qpanel-e2e`), and only when that pull request moves a submodule pointer or changes `e2e/`, `nginx/`,
+**It runs once, on the pull request of the parent repository that pins the versions** (`.github/workflows/e2e.yml`, on
+`runner4`), and only when that pull request moves a submodule pointer or changes `e2e/`, `nginx/`,
 `.nvmrc` or the workflow. Its check `e2e` is required to merge (ADR-104): the workflow starts on every pull request to
 `main`, and on one that changes none of those `e2e` passes without running a test. Not on a push to `main`, not on a tag, not in a sub-repo, never for Dependabot. A fork's pull request is tested on a GitHub-hosted `ubuntu-24.04` (ADR-106). It is
 CI only: nothing here is run on a workstation.
@@ -25,8 +25,8 @@ CI only: nothing here is run on a workstation.
 A test starts from a fresh install with one admin and nothing else, so no test sees what another made and no order
 matters between them or between files. A new `test()` is a new install: nothing to register.
 
-The installs run at once, **one per core** as long as the free memory holds them, so a run is as long as its slowest
-tests and not their sum. `run.sh` prints how many it runs and, at the end, what an install took at its peak and how much
+The installs run at once, **one per core** as long as the free memory and the kernel keys of the runner's user hold them
+(one key a container, 200 by default), so a run is as long as its slowest tests and not their sum. `run.sh` prints how many it runs and, at the end, what an install took at its peak and how much
 swap was in use. Repository variables change the numbers: `E2E_PARALLEL` (at once), `E2E_STACK_MB` (memory counted for
 one, 1600) and `E2E_MEM_RESERVE_MB` (left to the host, 8192).
 

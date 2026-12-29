@@ -1,6 +1,6 @@
 # ADR-106 — A fork is tested on a GitHub-hosted runner, and GitHub refuses an untested version tag
 
-**Status:** accepted · **Date:** 2026-12-27 · **Deciders:** owner asked for it, Claude chose the details · **Plan:** — · **Supersedes:** ADR-097 and ADR-104 in part · **Superseded by:** —
+**Status:** accepted · **Date:** 2026-12-27 · **Deciders:** owner asked for it, Claude chose the details · **Plan:** — · **Supersedes:** ADR-097 and ADR-104 in part · **Superseded by:** [ADR-114](./ADR-114-ci-runs-on-runner4-a-server-of-its-own.md) in part (the runner labels)
 
 ## Context
 

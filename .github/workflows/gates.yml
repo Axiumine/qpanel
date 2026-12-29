@@ -12,12 +12,11 @@
 # A pull request that only adds or edits Markdown no gate reads runs neither gate (ADR-085): the job
 # still runs and reports its check, which the ruleset requires. See the step "Is this a documentation-only change".
 #
-# ⚠️ The jobs run on the owner's self-hosted runners and never on a GitHub-hosted image:
-# `runs-on: [self-hosted, Linux, X64]`. One exception: `approval`, which only echoes, runs on
+# ⚠️ The jobs run on `runs-on: runner4`, the owner's dedicated CI server (parent ADR-114), and never on a
+# GitHub-hosted image. One exception: `approval`, which only echoes, runs on
 # `ubuntu-24.04` for a pull request from a fork (parent ADR-083). This file references no secret.
 #
-# ⚠️ The one other exception: the jobs of a Dependabot pull request run on the CI runners outside the LAN,
-# `runs-on: dependabot-ci`.
+# The jobs of a Dependabot pull request run on `runner4` too: it has no access to the LAN.
 #
 # ⚠️ The job id and name `gates` must not be renamed: a change merges into `main` after the check of that exact name
 # passed (parent ADR-058), and a required status check would name it too.
@@ -53,7 +52,7 @@ jobs:
     # Only a pull request from a fork waits (parent ADR-073). One from a branch of this repository is by the owner, the assistant or
     # Dependabot, which waits 7 days before it proposes a new release (`cooldown` in dependabot.yml).
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
-    runs-on: ${{ github.event.pull_request.head.repo.fork && fromJSON('["ubuntu-24.04"]') || fromJSON('["self-hosted","Linux","X64"]') }}
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-24.04' || 'runner4' }}
     environment: pr-approval
     timeout-minutes: 5
     steps:
@@ -64,8 +63,7 @@ jobs:
     name: gates
     needs: approval
     if: ${{ !cancelled() && (needs.approval.result == 'success' || needs.approval.result == 'skipped') }}
-    # Dependabot pull requests run on the CI runners outside the LAN (label dependabot-ci).
-    runs-on: ${{ github.event.pull_request.user.login == 'dependabot[bot]' && 'dependabot-ci' || fromJSON('["self-hosted","Linux","X64"]') }}
+    runs-on: runner4
     timeout-minutes: 15
     # `actions: read` is for one step: the documentation-only decision reads the latest successful run of this file.
     permissions:

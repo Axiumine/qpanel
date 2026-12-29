@@ -4,8 +4,8 @@ How qPanel itself is hosted per environment, and the PostgreSQL and Redis rules 
 
 **No Docker for development or production.** qPanel uses the PostgreSQL and Redis servers the owner has
 already deployed. There are two exceptions:
-- **CI** (`ci-and-hooks.md`): throwaway PostgreSQL and Redis run as Docker containers, inside CI jobs on the
-  self-hosted runners.
+- **CI** (`ci-and-hooks.md`): throwaway PostgreSQL and Redis run as Docker containers, inside CI jobs on
+  `runner4`.
 - **The Qodana job** of a release runs its `jetbrains/qodana-js` image in CI, on the runner, never on a workstation (ADR-057).
 
 Every other local tool runs as a native binary: semgrep and trivy included.

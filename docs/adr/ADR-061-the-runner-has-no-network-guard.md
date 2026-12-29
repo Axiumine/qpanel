@@ -1,6 +1,6 @@
 # ADR-061 — The hardened runner has no network guard
 
-**Status:** accepted · **Date:** 2026-12-21 · **Deciders:** owner; Claude for the mechanism, under the standing instruction to decide defaults · **Plan:** — · **Supersedes:** [ADR-054](./ADR-054-the-hardened-runner-opens-named-lan-endpoints.md); [ADR-051](./ADR-051-public-repositories-run-only-on-hardened-runners.md) in part (the egress guard of item 1, the LAN and loopback checks of item 5) · **Superseded by:** —
+**Status:** accepted · **Date:** 2026-12-21 · **Deciders:** owner; Claude for the mechanism, under the standing instruction to decide defaults · **Plan:** — · **Supersedes:** [ADR-054](./ADR-054-the-hardened-runner-opens-named-lan-endpoints.md); [ADR-051](./ADR-051-public-repositories-run-only-on-hardened-runners.md) in part (the egress guard of item 1, the LAN and loopback checks of item 5) · **Superseded by:** [ADR-114](./ADR-114-ci-runs-on-runner4-a-server-of-its-own.md) in part (the network guard of the CI runner)
 
 ## Context
 

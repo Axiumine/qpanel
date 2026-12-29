@@ -1,6 +1,6 @@
 # ADR-014 — CI runs only on the owner's self-hosted runners
 
-**Status:** accepted · **Date:** 2026-11-25 · **Deciders:** owner · **Plan:** D14 · **Supersedes:** — · **Superseded by:** ADR-027 (one publish job runs on a GitHub-hosted runner); ADR-099 (PostgreSQL is no longer a `services:` container)
+**Status:** accepted · **Date:** 2026-11-25 · **Deciders:** owner · **Plan:** D14 · **Supersedes:** — · **Superseded by:** ADR-027 (one publish job runs on a GitHub-hosted runner); ADR-099 (PostgreSQL is no longer a `services:` container); [ADR-114](./ADR-114-ci-runs-on-runner4-a-server-of-its-own.md) in part (which runners)
 
 ## Context
 

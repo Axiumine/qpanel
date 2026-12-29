@@ -63,10 +63,10 @@ Vitest 5, Stryker 10, ESLint 10 + Prettier.
 - **No Docker for development or production**: qPanel uses the PostgreSQL and Redis servers already deployed. Exceptions: CI service
   containers, and Qodana's image in the release job (ADR-057).
 - **Migrations are immutable**: never edit an applied one, add a new one.
-- **CI runs only on the owner's self-hosted runners** (`runs-on: [self-hosted, Linux, X64]`); two exceptions on `ubuntu-24.04`:
-  `publish` of `release.yml` (ADR-027) and `analysis` of `scorecard.yml` (ADR-046). Never give a self-hosted runner a GitHub label.
-  Off that list too: `analyze` of `codeql.yml` runs on the org runners labelled `codeql` (ADR-081), and on `ubuntu-24.04` for a
-  pull request from a fork, as `approval` of `gates.yml` does (ADR-083), and as `e2e.yml` does for a fork (ADR-106).
+- **CI runs only on `runner4`, the owner's dedicated CI server** (`runs-on: runner4`, ADR-114), a Dependabot pull request's jobs
+  included. On `ubuntu-24.04` instead: `publish` of `release.yml` (ADR-027) and its `build` (ADR-052), `analysis` of
+  `scorecard.yml` (ADR-046), and, for a pull request from a fork only, `analyze` of `codeql.yml`, `approval` of `gates.yml` and
+  the jobs of `e2e.yml` (ADR-083, ADR-106). Never give a self-hosted runner a GitHub label.
 - ⚠️ **Everything is English**: identifiers, columns, GraphQL fields, UI text, routes, comments, fixtures. Italian terms get an English
   name plus a comment (`pec`, `sdiCode`, `taxCode`, `vatNumber`); it is `registrar`.
 - ⚠️ **Exactly one admin, no `role` field anywhere.** The `admin` table is a singleton.
