@@ -132,7 +132,7 @@ Then the proof from inside a job, which is the only one that sees what a job see
 
 ```yaml
   isolation:
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: runner4
     steps:
       - uses: actions/checkout@<the pinned SHA the other workflows use>
       - name: A job cannot become root or read other projects

@@ -1,6 +1,6 @@
 # ADR-083 — The approval job runs on the self-hosted runners
 
-**Status:** accepted · **Date:** 2026-12-24 · **Deciders:** owner · **Plan:** — · **Supersedes:** where the approval job runs, in [ADR-060](./ADR-060-cheap-ci-jobs-run-on-the-app1-org-runner.md) · **Superseded by:** —
+**Status:** accepted · **Date:** 2026-12-24 · **Deciders:** owner · **Plan:** — · **Supersedes:** where the approval job runs, in [ADR-060](./ADR-060-cheap-ci-jobs-run-on-the-app1-org-runner.md) · **Superseded by:** [ADR-114](./ADR-114-ci-runs-on-runner4-a-server-of-its-own.md) in part (the runner labels)
 
 ## Context
 

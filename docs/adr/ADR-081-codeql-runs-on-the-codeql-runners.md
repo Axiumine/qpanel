@@ -1,6 +1,6 @@
 # ADR-081 — CodeQL runs on the runners labelled `codeql`
 
-**Status:** accepted · **Date:** 2026-12-24 · **Deciders:** owner · **Plan:** — · **Supersedes:** ADR-060 in part · **Superseded by:** —
+**Status:** accepted · **Date:** 2026-12-24 · **Deciders:** owner · **Plan:** — · **Supersedes:** ADR-060 in part · **Superseded by:** [ADR-114](./ADR-114-ci-runs-on-runner4-a-server-of-its-own.md)
 
 ## Context
 

@@ -135,7 +135,7 @@
 - Never commit or print a secret-bearing file (`.env`, `.env.shared`, `.npmrc`, `.yarnrc.yml` with
   credentials, `*.pem`, the master key). The secret guard in `pre-commit` refuses them; nothing in CI looks for such a
   file, because semgrep's secret rules read only the code folders.
-- No npm token on GitHub (ADR-013). CI runs on the owner's runners (ADR-014), with the exceptions of
+- No npm token on GitHub (ADR-013). CI runs on `runner4` (ADR-114), with the exceptions of
   [`ci-and-hooks.md`](./ci-and-hooks.md).
 
 ## Accepted risks
@@ -147,7 +147,7 @@ What the design knowingly leaves, so that nobody reads a protection into it that
 | The Redis `AUTH` password and the client data cross the LAN in clear (ADR-016) | The owner refused TLS to the datastores (2026-12-14). A Redis writer can delete keys (an outage) but cannot write a session: they are sealed (ADR-053) |
 | A copied password stays on the clipboard until something replaces it | The SPA cannot empty a clipboard it does not own; clipboard history tools can read it (ADR-035) |
 | A browser's password manager may offer to save what the admin types, or a revealed value | The SPA marks its fields so that managers ignore them and draws a stored value as dots without a password input, but a manager that ignores the hints can still store it |
-| A CI job reaches the LAN and the runner host's services: a fork's once approved, and whatever a dependency runs (ADR-061), a Dependabot pull request's excepted (ADR-079) | The owner removed the runner's network guard (2026-12-21): it cost repeated failures, and the LAN already runs code against the production database. Approval of fork pull requests, Dependabot's 7-day wait and runners outside the LAN, and the logins of the services are what is left |
+| A CI job reaches, on the loopback address of `runner4`, the ports the other jobs there publish | What is published is a throwaway database or cluster whose password is made for that run. The LAN and the host's SSH and metrics ports are refused to the runner users (ADR-114); approval of fork pull requests and Dependabot's 7-day wait are what keep a stranger's code off the server |
 | OpenStreetMap learns what the datacenter map shows (ADR-078) | The browser loads tiles from `tile.openstreetmap.org`, which sees its public address, the areas viewed and the panel's origin as referrer (never a path); the resource service sends the text of a place search to `nominatim.openstreetmap.org`. Neither gets a client, a credential or a server name |
 | Secret changes were not audited before `qpanel-db-setup` 0.10.0 | Nothing was deployed before it |
 | Whoever holds `SESSION_SIGNING_KEY` can sign a session; whoever holds `KEYGRIP_KEK` can read the Keygrip keys | The env files of the public and the refresh service are as sensitive as the master key file; the resource and logout services hold only the public `SESSION_VERIFY_KEY` (the logout service holds the KEK to read its cookie, and that does not let it sign a session) |

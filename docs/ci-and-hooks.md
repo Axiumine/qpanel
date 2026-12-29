@@ -1,6 +1,6 @@
 # CI, hooks and gates
 
-What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md`; read it before you touch a hook, `gates.yml`, a runner setting, Dependabot or a documentation-only change. Why: ADR-011, ADR-014, ADR-029, ADR-058, ADR-061, ADR-068, ADR-079, ADR-080, ADR-081, ADR-082, ADR-085, ADR-096, ADR-101.
+What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md`; read it before you touch a hook, `gates.yml`, a runner setting, Dependabot or a documentation-only change. Why: ADR-011, ADR-014, ADR-029, ADR-058, ADR-061, ADR-068, ADR-079, ADR-080, ADR-081, ADR-082, ADR-085, ADR-096, ADR-101, ADR-114.
 
 - **`main` changes only through a merged pull request** (ADR-058), in all eight repositories: branch `<type>/<slug>` in a worktree, push
   (the pre-push hook runs its light gates), `gh pr create`, wait for the required checks, `gh pr merge --merge --delete-branch`, then
@@ -12,11 +12,10 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
   in the root also `e2e` (ADR-104), which passes without a test when nothing the full-app test runs changed.
   The branch must be up to date with `main` (2026-12-26, ADR-096): when GitHub refuses the merge, update the branch and let CI run
   again. ⚠️ Each new commit starts `pr-agent` again, so fix what a reviewer found before the push. When its model times out the check fails: run the job again; there is no way around it.
-- ⚠️ **CI runs only on the owner's self-hosted runners, never on GitHub-hosted ones** (owner,
-  2026-11-25). Every job declares `runs-on: [self-hosted, Linux, X64]` — never `ubuntu-latest` or any
-  other GitHub-hosted image.
-  **A Dependabot pull request** (owner, 2026-12-23, ADR-079): every job it starts runs on `runs-on: dependabot-ci`, the owner's
-  runners outside the LAN, and on no other; only `pr-agent` skips it. Its host is described in the runner project, not here.
+- ⚠️ **CI runs only on `runner4`, never on GitHub-hosted runners** (owner, 2026-12-29, ADR-114). Every job declares
+  `runs-on: runner4` — never `ubuntu-latest` or any other GitHub-hosted image. `runner4` is the owner's dedicated CI server:
+  four runners with one job each, rootless Docker, no `sudo`, no access to the LAN. Its host is described in the runner project,
+  not here. A Dependabot pull request's jobs run there too, `pr-agent` excepted, which skips it.
   **Two exceptions**, both on `ubuntu-24.04`. (1) Owner, 2026-11-28, ADR-027: the job `publish` of `release.yml` in
   `qpanel-common` and `qpanel-db-setup`, because npm trusted publishing accepts no self-hosted runner. It checks out
   nothing, installs nothing and holds no secret. With it, the job `build` of the same file (ADR-052): the published tarball is built
@@ -24,27 +23,23 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
   in all eight repositories, because `api.scorecard.dev` accepts no other runner. It reads public code, has no `run:`
   step and no secret of the owner's. Any other GitHub-hosted job needs a new decision. ⚠️ Never give a self-hosted
   runner a GitHub-hosted label: it would take these jobs.
-  **`analyze` of `codeql.yml`** runs on `[codeql]` (ADR-081), and **`approval` of `gates.yml`** on `[self-hosted, Linux, X64]`
-  like the other jobs (ADR-083), in all eight repositories. For a pull request from a fork both run on `ubuntu-24.04` instead
-  (`github.event.pull_request.head.repo.fork`), to keep a fork's code off the owner's runners. So do the jobs of the root's
-  `e2e.yml` (ADR-106). The expression cannot stop a
-  pull request that edits `runs-on` itself: that is stopped by the approval of fork workflows and by the organisation's
-  runner-group settings.
-- **Runners never use the LAN** (owner, 2026-11-25): no proxy, no LAN database. A rule for the workflows of qPanel only: nothing
-  on a runner enforces it (ADR-061). They install straight
+  **For a pull request from a fork** (`github.event.pull_request.head.repo.fork`), `analyze` of `codeql.yml` and `approval` of
+  `gates.yml` in all eight repositories, and the jobs of the root's `e2e.yml` (ADR-106), run on `ubuntu-24.04`, to keep a fork's
+  code off the owner's server (ADR-083). The `gates` job of such a pull request runs on `runner4`, after the approval. The
+  expression cannot stop a pull request that edits `runs-on` itself: that is stopped by the approval of fork workflows and by the
+  organisation's runner-group settings.
+- **Runners never use the LAN** (owner, 2026-11-25): no proxy, no LAN database. `runner4` enforces it: it refuses its runner
+  users every private address, and the host's SSH and metrics ports (ADR-114, which ends ADR-061 for CI). Jobs install straight
   from npmjs, with no token: `@axiumine/qpanel-common` and `@axiumine/qpanel-db-setup` are public (ADR-045, ADR-048). A runner host
   that still has a read-only `@thedoctorweb_agency` token in its home Yarn config can drop it.
 - **Hardened runners** (owner, 2026-12-14, ADR-051): a job of a public repository must not read the owner's other projects or become
-  root, and no dedicated CI machine is bought. `ops/runner/install.sh` (run by the owner with `sudo`, once per runner host) hardens
-  the existing runner in place: rootless Docker so that `runner` leaves the `docker` group, a systemd drop-in (no new privilege,
-  read-only file system, only `/home/runner` visible, `/media` and the other data of the host inaccessible, no start while the user
-  is in a root-equivalent group), semgrep and trivy on the runner's `PATH`, and the work folder emptied after each job.
-  Install, verify, roll back and the open points: [`ops/runner/README.md`](../ops/runner/README.md). The check
-  from inside a job is `ops/runner/prove-isolation.sh`; the installer's self-test is `scripts/runner-selftest.sh`, one of the
-  `scripts/*-selftest.sh` `gates.yml` runs. Until the owner has run the installer the runners are as they were.
-- ⚠️ **The runners have no network guard** (owner, 2026-12-21, ADR-061): a job, one of a public repository included once approved,
-  reaches the LAN and the host's own services (not a Dependabot pull request's: ADR-079). Running the installer again removes the guard from a host
-  that still has it, without restarting a runner.
+  root. `runner4` is a server for CI alone, set up from the runner project. `ops/runner/install.sh` (run with `sudo`, once per
+  runner host) hardens a runner on a host that does other things too: rootless Docker so that `runner` leaves the `docker` group, a
+  systemd drop-in (no new privilege, read-only file system, only `/home/runner` visible, `/media` and the other data of the host
+  inaccessible, no start while the user is in a root-equivalent group), semgrep and trivy on the runner's `PATH`, and the work
+  folder emptied after each job. Install, verify, roll back and the open points: [`ops/runner/README.md`](../ops/runner/README.md).
+  The check from inside a job is `ops/runner/prove-isolation.sh`; the installer's self-test is `scripts/runner-selftest.sh`, one of
+  the `scripts/*-selftest.sh` `gates.yml` runs.
 - **Test databases in CI are Docker containers a step of the job starts** (`docker run`, PostgreSQL and Redis images
   pinned by digest), and removes at the end. A start whose host port does not bind is tried again: a rootless dockerd does
   not see the ports the runner host holds, so no `services:` entry here (ADR-099). Redis runs there **as a cluster** too, so a missing
@@ -121,7 +116,7 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
 - **Dependabot is on** (owner, 2026-11-27). It covers GitHub Actions and the public npm packages, the
   owner merges its pull requests, and every consumer ignores `@axiumine/qpanel-common` (its range moves by hand). Its own update
   jobs run on GitHub's runners (every repository's Dependabot runner setting read `standard` on 2026-12-21); the jobs of its
-  pull request run on the `dependabot-ci` runners (ADR-079), with no approval (owner, 2026-12-22, ADR-073).
+  pull request run on `runner4` (ADR-114), with no approval (owner, 2026-12-22, ADR-073).
 
   To merge one of its pull requests (only when the owner asks, ADR-058): look at its branch as below, wait for its required checks, then
   `gh pr merge --merge`. If `main` has moved, comment `@dependabot rebase` first.

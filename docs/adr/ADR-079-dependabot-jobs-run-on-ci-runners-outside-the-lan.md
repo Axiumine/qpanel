@@ -1,6 +1,6 @@
 # ADR-079 — Dependabot's jobs run on CI runners outside the LAN
 
-**Status:** accepted · **Date:** 2026-12-23 · **Deciders:** owner · **Plan:** — · **Supersedes:** where the jobs of a Dependabot pull request run, in [ADR-073](./ADR-073-dependabot-pull-requests-run-without-approval.md) · **Superseded by:** —
+**Status:** accepted · **Date:** 2026-12-23 · **Deciders:** owner · **Plan:** — · **Supersedes:** where the jobs of a Dependabot pull request run, in [ADR-073](./ADR-073-dependabot-pull-requests-run-without-approval.md) · **Superseded by:** [ADR-114](./ADR-114-ci-runs-on-runner4-a-server-of-its-own.md)
 
 ## Context
 

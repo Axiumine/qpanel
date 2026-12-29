@@ -111,5 +111,5 @@ Phase 3 fixes it, following the blueprint's resolver layout (`docs/architecture.
 
 ## CI and gates (ADR-011, ADR-014)
 
-`.githooks/` in every repo and `.github/workflows/gates.yml` run the same gates; CI runs only on the owner's
-self-hosted runners, with PostgreSQL and a three-master Redis cluster in Docker containers each job starts and removes (ADR-099).
+`.githooks/` in every repo and `.github/workflows/gates.yml` run the same gates; CI runs only on `runner4`, the
+owner's dedicated CI server (ADR-114), with PostgreSQL and a three-master Redis cluster in Docker containers each job starts and removes (ADR-099).
