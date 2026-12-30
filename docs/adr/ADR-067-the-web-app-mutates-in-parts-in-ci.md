@@ -1,6 +1,6 @@
 # ADR-067 — The web app mutates its source in parts in CI
 
-**Status:** accepted · **Date:** 2026-12-22 · **Deciders:** Claude, under the standing instruction to decide defaults · **Plan:** — · **Supersedes:** — · **Superseded by:** —
+**Status:** accepted · **Date:** 2026-12-22 · **Deciders:** Claude, under the standing instruction to decide defaults · **Plan:** — · **Supersedes:** — · **Superseded by:** [ADR-115](./ADR-115-the-web-app-mutates-in-one-job.md)
 
 ## Context
 

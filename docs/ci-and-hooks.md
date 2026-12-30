@@ -102,9 +102,9 @@ What runs where, and how a change reaches `main`. Moved from the root `CLAUDE.md
   fails the run. The API checks the shape of the workflow: no `env`, `defaults`, `container`, `services` or `run:` in
   that job, and only the actions it approves. Its `Fuzzing` check sees fast-check only in `*.ts` / `*.tsx` files, so the
   property tests of a package are `test/property/*.property.test.ts`, kept out of the mutation run.
-- **The web app mutates in parts** (ADR-067): `qpanel-admin`'s `gates.yml` has the jobs `checks` (every gate but mutation), `qodana`
-  (a `v*` tag only), `mutation` (one job per part of `src/` named in `scripts/mutation-shards.mjs`, each at 100, on a `v*` tag only,
-  after `qodana` passed) and `gates`, which reads their results and stays the required check.
+- **The web app mutates in a job of its own** (ADR-115): `qpanel-admin`'s `gates.yml` has the jobs `checks` (every gate but mutation),
+  `qodana` (a `v*` tag only), `mutation` (the whole of `src/` at 100, on a `v*` tag only, after `qodana` passed; 16 threads fewer than the
+  server has) and `gates`, which reads their results and stays the required check.
 - **Only listed actions run** (S-40, set by the owner's delivery of 2026-12-22 on all eight): GitHub's own actions,
   `ossf/scorecard-action` and `Axiumine`'s, each pinned by a full commit SHA, and Dependabot security updates are on. **A new
   third-party action must be added to that list first** (Settings › Actions › General), or the workflow that uses it does not start.
