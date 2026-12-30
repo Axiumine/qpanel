@@ -72,7 +72,7 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [064](./ADR-064-domain-expiry-reminders.md) | The admin is mailed about domains about to expire | — | accepted |
 | [065](./ADR-065-services-reload-the-keygrip-keys-while-running.md) | The services reload the Keygrip keys while running | amends ADR-025 | accepted |
 | [066](./ADR-066-one-system-user-per-service.md) | One system user per service | amends ADR-025 | accepted |
-| [067](./ADR-067-the-web-app-mutates-in-parts-in-ci.md) | The web app mutates its source in parts in CI | — | accepted |
+| [067](./ADR-067-the-web-app-mutates-in-parts-in-ci.md) | The web app mutates its source in parts in CI | — | superseded by ADR-115 |
 | [068](./ADR-068-heavy-checks-run-at-a-release-tag.md) | Heavy checks run at a release tag; the git hooks stay light | supersedes ADR-011 in part | accepted; what the hooks run: superseded by 080; coverage on `main` and on a tag: superseded by 096 |
 | [069](./ADR-069-a-service-says-where-it-runs-and-what-it-runs.md) | A service says where it is reached, which version it runs and where its source is | — | accepted |
 | [070](./ADR-070-a-connection-string-may-choose-its-nodes-by-role.md) | A connection string may choose its nodes by role | amends ADR-034 | accepted |
@@ -119,3 +119,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [112](./ADR-112-infisical-is-reached-by-oidc-only.md) | Infisical is reached by OIDC only, so no program has a machine identity of its own | supersedes ADR-040 in part | accepted |
 | [113](./ADR-113-a-release-fails-on-an-open-dependabot-alert.md) | A release fails on an open high or critical Dependabot alert | — | accepted |
 | [114](./ADR-114-ci-runs-on-runner4-a-server-of-its-own.md) | CI runs on `runner4`, a server of its own | supersedes ADR-079 and ADR-081, and in part 014, 051, 061, 083, 097 and 106 | accepted |
+| [115](./ADR-115-the-web-app-mutates-in-one-job.md) | The web app mutates in one job | supersedes ADR-067 | accepted |
