@@ -549,7 +549,7 @@ test('servers have hardware, addresses and reverse DNS, and hold what they use',
   await test.step('create with every field', async () => {
     await serverName.fill('web-alpha')
     // A fixed day: left blank it is today, and the edit form would show another one in every run.
-    await page.getByLabel('Creation date', { exact: true }).fill('2020-01-15')
+    await page.getByLabel('Purchase date', { exact: true }).fill('2020-01-15')
     await page.getByLabel('Public IPv4', { exact: true }).fill('192.0.2.10')
     await page.getByLabel('Public IPv6', { exact: true }).fill('2001:db8:1::/64\n2001:db8::10')
     await page.getByLabel('Private IPv4', { exact: true }).fill('198.51.100.10')
@@ -573,7 +573,6 @@ test('servers have hardware, addresses and reverse DNS, and hold what they use',
     await page.getByLabel('GPU 1 quantity', { exact: true }).fill('2')
     await page.getByLabel('Monthly price', { exact: true }).fill('125')
     await page.getByLabel('Renewed', { exact: true }).selectOption({ label: 'Every 12 months' })
-    await page.getByLabel('Renewal date', { exact: true }).fill('2099-01-15')
     await page.getByLabel('ISO image', { exact: true }).selectOption({ label: 'Rescue Srv' })
     await expectScreen(page, 'server-form-filled.png')
     await page.getByRole('button', { name: 'Save new server' }).click()
@@ -699,6 +698,7 @@ test('servers have hardware, addresses and reverse DNS, and hold what they use',
     await expect(info).toContainText('Accel Srv × 2')
     await expect(info).toContainText('€125.00')
     await expect(info).toContainText('Every 12 months')
+    await expect(info).toContainText('Next renewal')
     await expect(info).toContainText('Rescue Srv')
     await expect(page.getByText('No SSH address yet.')).toBeVisible()
     await expectScreen(page, 'server-detail.png')
@@ -708,7 +708,7 @@ test('servers have hardware, addresses and reverse DNS, and hold what they use',
     await page.getByRole('button', { name: 'Edit server', exact: true }).click()
     await expect(page.getByLabel('CPUs', { exact: true })).toHaveValue('16')
     await expect(page.getByLabel('GPU 1 quantity', { exact: true })).toHaveValue('2')
-    await expect(page.getByLabel('Creation date', { exact: true })).toHaveValue('2020-01-15')
+    await expect(page.getByLabel('Purchase date', { exact: true })).toHaveValue('2020-01-15')
     await expectScreen(page, 'server-form-edit.png')
     await page.getByLabel('RAM (GB)', { exact: true }).fill('128')
     await page.getByRole('button', { name: 'Remove disk 2', exact: true }).click()

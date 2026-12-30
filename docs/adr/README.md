@@ -93,7 +93,7 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [085](./ADR-085-markdown-only-changes-run-no-gate.md) | A change to Markdown that no gate reads runs no gate | supersedes ADR-032 | accepted |
 | [086](./ADR-086-the-map-of-one-datacenter-keeps-its-own-view.md) | A datacenter's page has a map with a view of its own, and the flag of its country | — | accepted |
 | [087](./ADR-087-one-note-per-page-kept-by-the-service.md) | One note per page, kept by the service | — | accepted |
-| [089](./ADR-089-a-server-keeps-one-renewal-date.md) | A server keeps one renewal date, and the next renewal is worked out from it | — | accepted |
+| [089](./ADR-089-a-server-keeps-one-renewal-date.md) | A server keeps one renewal date, and the next renewal is worked out from it | — | superseded by 116 |
 | [090](./ADR-090-a-servers-monthly-price-has-a-currency.md) | A server's monthly price has a currency | supersedes ADR-019 and ADR-077 in part | accepted |
 | [091](./ADR-091-a-public-ipv6-may-carry-a-prefix-length.md) | A server's public IPv6 may carry a prefix length | supersedes ADR-076 in part | accepted |
 | [092](./ADR-092-gpus-are-a-list-kept-in-settings.md) | GPU models are a list kept in Settings, and a server counts them | — | accepted |
@@ -120,3 +120,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [113](./ADR-113-a-release-fails-on-an-open-dependabot-alert.md) | A release fails on an open high or critical Dependabot alert | — | accepted |
 | [114](./ADR-114-ci-runs-on-runner4-a-server-of-its-own.md) | CI runs on `runner4`, a server of its own | supersedes ADR-079 and ADR-081, and in part 014, 051, 061, 083, 097 and 106 | accepted |
 | [115](./ADR-115-the-web-app-mutates-in-one-job.md) | The web app mutates in one job | supersedes ADR-067 | accepted |
+| [116](./ADR-116-the-next-renewal-is-counted-from-the-day-of-purchase.md) | The next renewal of a server is counted from the day it was bought | supersedes ADR-089 | accepted |
