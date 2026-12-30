@@ -923,7 +923,7 @@ test('the SSH address, the other addresses and the host keys of a server', async
 
 test('the system users of a server', async ({ signedInPage: page }) => {
   test.slow()
-  const account = page.getByRole('article', { name: 'System user deploy', exact: true })
+  const account = rowOf(page, 'System users', 'deploy')
   const username = page.getByLabel('Username', { exact: true })
   const password = page.getByLabel('Password', { exact: true })
   const shell = page.getByLabel('Shell', { exact: true })
