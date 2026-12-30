@@ -137,9 +137,26 @@ make_fixture
 run deploy/preflight.sh prod
 check 'a host with no mail settings passes, and is told what that means' equals "$RC" 0
 check 'the reminder would fail' output_has 'qpanel-domain-reminders@prod would fail every day'
-printf 'EMAIL_FROM=panel@example.test\nAPP_DOMAIN=panel.example.test\n' >> "$(service_env "$RESOURCE")"
+printf 'EMAIL_FROM=panel@example.test\nAPP_DOMAIN=https://panel.example.test\n' >> "$(service_env "$RESOURCE")"
 run deploy/preflight.sh prod
+check 'with mail settings it passes' equals "$RC" 0
 refute 'with mail settings it says nothing' output_has 'would fail every day'
+
+# APP_DOMAIN is an http(s) URL, or the resource service does not start once mail is set.
+preflight_fails 'an APP_DOMAIN without a scheme' 'must set APP_DOMAIN to an http(s) URL' \
+	eval 'echo APP_DOMAIN=panel.example.test >> "$(service_env $RESOURCE)"'
+preflight_fails 'an APP_DOMAIN of another scheme' 'must set APP_DOMAIN to an http(s) URL' \
+	eval 'echo APP_DOMAIN=ftp://panel.example.test >> "$(service_env $RESOURCE)"'
+preflight_fails 'an APP_DOMAIN with a scheme and no host' 'must set APP_DOMAIN to an http(s) URL' \
+	eval 'echo APP_DOMAIN=https:// >> "$(service_env $RESOURCE)"'
+preflight_fails 'an APP_DOMAIN without a scheme in the shared file' 'must set APP_DOMAIN to an http(s) URL' \
+	eval 'echo APP_DOMAIN=panel.example.test >> "$(shared)"'
+for url in 'http://127.0.0.1:3141' '"https://panel.example.test"' "'https://panel.example.test/'"; do
+	make_fixture
+	echo "APP_DOMAIN=$url" >> "$(service_env "$RESOURCE")"
+	run deploy/preflight.sh prod
+	check "APP_DOMAIN=$url is accepted" equals "$RC" 0
+done
 PREFLIGHT_OPTIONS=--migrate preflight_fails 'no migrator file with --migrate' 'migrator.env is missing' eval 'rm "$HOST/etc/qpanel/prod/migrator.env"'
 PREFLIGHT_OPTIONS=--migrate preflight_fails 'an app role in the migrator file' 'the role qpanel_prod_migrator' \
 	eval 'edit "s/qpanel_prod_migrator/qpanel_prod_app/" "$HOST/etc/qpanel/prod/migrator.env"'

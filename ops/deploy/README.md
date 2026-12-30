@@ -228,13 +228,17 @@ They are systemd `EnvironmentFile=` files: `NAME=value` lines, `#` comments, no 
 | `shared.env` | `REDIS_IS_CLUSTER=1`, `REDIS_DB1_HOST`, `REDIS_DB1_PORT`, `REDIS_DB2_*`, `REDIS_DB3_*`, `REDIS_USERNAME=qpanel_prod`, `REDIS_PASSWORD`, `REDIS_KEY=qpanel_prod:`, `KEYGRIP_KEK`, `SESSION_SIGNING_KEY` (`openssl rand -base64 32`), `SESSION_VERIFY_KEY` (`qpanel-db-setup session-key public`), `DATABASE_URL` (role `qpanel_prod_app`), `QPANEL_MASTER_KEY_PATH=/etc/qpanel/keys/prod/master-key.json` |
 | `qpanel-public-authorization.env` | `PORT=4141`, `TRUST_PROXY=1` |
 | `qpanel-admin-authenticated-authorization.env` | `PORT=4142`, `TRUST_PROXY=1`, optional `DSN` |
-| `qpanel-admin-authenticated-resource.env` | `PORT=4143`, `TRUST_PROXY=1`, optional mail: `SOCKETLABS_SERVER_ID`, `SOCKETLABS_SERVER_APIKEY`, `EMAIL_FROM` (all three or none), `APP_DOMAIN`, `PLATFORM_NAME` |
+| `qpanel-admin-authenticated-resource.env` | `PORT=4143`, `TRUST_PROXY=1`, optional mail: `SOCKETLABS_SERVER_ID`, `SOCKETLABS_SERVER_APIKEY`, `EMAIL_FROM` (all three or none), `APP_DOMAIN` (a URL, see below), `PLATFORM_NAME` |
 | `qpanel-authenticated-logout.env` | `PORT=4144` |
+| `migrator.env` | `DATABASE_MIGRATOR_URL` (role `qpanel_prod_migrator`); only a deploy with `--migrate` reads it |
+
+`APP_DOMAIN` is the address of the SPA as a whole `http` or `https` URL, scheme included (`https://panel.example.test`, not
+`panel.example.test`): the links in the mails are built on it, and with mail set the resource service does not start on anything else.
+The preflight refuses such a value in any env file that sets it.
 
 Every service listens on `127.0.0.1` unless `HOST` says otherwise (S-07): leave it out. The preflight refuses a `HOST` that is not the loopback, and
 it reads the listening sockets (`ss`): a port of a service that something listens on at another address than the loopback is a failed check,
 because a LAN host that reached it would skip nginx's LAN rule, its rate limits and its TLS, and would choose the address written to the audit rows.
-| `migrator.env` | `DATABASE_MIGRATOR_URL` (role `qpanel_prod_migrator`); only a deploy with `--migrate` reads it |
 
 What each variable means is in the services' `README.md` and `env.example`. `NODE_ENV` is set by the units, and no
 `*_TEST` URL belongs on a server.

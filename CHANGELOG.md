@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The deploy preflight refuses an `APP_DOMAIN` that is not an `http` or `https` URL: with mail set, the resource service does not
+  start on one.
+
 ## [0.5.0] - 2026-12-28
 
 ### Added
