@@ -7,8 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-30
+
+No migration and no unit change. `ops/deploy/` changed: update the operations checkout.
+
+### Added
+
+- `ops/deploy/uninstall.sh` removes the units and the releases from a host and keeps the env files, the keys and the data.
+
+### Security
+
+- The web app's and the services' build tooling is on `tar` 8.1.9 or later.
+
 ### Fixed
 
+- A registrar icon whose file name does not match its bytes, such as a JPEG named `.png`, now saves.
 - The deploy preflight refuses an `APP_DOMAIN` that is not an `http` or `https` URL: with mail set, the resource service does not
   start on one.
 
@@ -107,3 +120,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [0.3.0]: https://github.com/Axiumine/qPanel/compare/v0.2.0...v0.3.0
 [0.4.0]: https://github.com/Axiumine/qPanel/compare/v0.3.0...v0.4.0
 [0.5.0]: https://github.com/Axiumine/qPanel/compare/v0.4.0...v0.5.0
+[0.5.1]: https://github.com/Axiumine/qPanel/compare/v0.5.0...v0.5.1
