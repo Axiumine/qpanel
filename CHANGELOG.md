@@ -21,6 +21,7 @@ No migration and no unit change. `ops/deploy/` changed: update the operations ch
 
 ### Fixed
 
+- `qpanel-db-setup`'s `sql/bootstrap.sql` keeps the password of a role that has one, when a rerun passes a password.
 - A registrar icon whose file name does not match its bytes, such as a JPEG named `.png`, now saves.
 - The deploy preflight refuses an `APP_DOMAIN` that is not an `http` or `https` URL: with mail set, the resource service does not
   start on one.
