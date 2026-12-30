@@ -500,10 +500,11 @@ units.
 
 ## Tests
 
-`scripts/deploy-selftest.sh` runs in the root repo's CI. It runs `preflight.sh`, `deploy.sh` and `uninstall.sh`
-against a pretend host in a temporary folder, with stand-ins for git, Yarn, Node, systemd, curl and the user switch: no
-network, no database, no real unit, no key. It also checks the units' text, and, where the submodules are checked out,
-their start commands and ports.
+Three self-tests run in the root repo's CI, at the same time: `scripts/deploy-preflight-selftest.sh`,
+`scripts/deploy-selftest.sh` and `scripts/deploy-rollback-selftest.sh`. Between them they run `preflight.sh`, `deploy.sh`
+and `uninstall.sh` against a pretend host in a temporary folder, with stand-ins for git, Yarn, Node, systemd, curl and the
+user switch: no network, no database, no real unit, no key. The preflight one also checks the units' text, and, where the
+submodules are checked out, their start commands and ports.
 
 ## Never run for real
 
