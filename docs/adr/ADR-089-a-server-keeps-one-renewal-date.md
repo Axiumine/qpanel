@@ -1,6 +1,6 @@
 # ADR-089 — A server keeps one renewal date, and the next renewal is worked out from it
 
-**Status:** accepted · **Date:** 2026-12-26 · **Deciders:** owner asked for it, Claude chose the details · **Plan:** — · **Supersedes:** — · **Superseded by:** —
+**Status:** accepted · **Date:** 2026-12-26 · **Deciders:** owner asked for it, Claude chose the details · **Plan:** — · **Supersedes:** — · **Superseded by:** [ADR-116](./ADR-116-the-next-renewal-is-counted-from-the-day-of-purchase.md)
 
 ## Context
 
