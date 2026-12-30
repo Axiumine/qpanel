@@ -241,6 +241,17 @@ no_tool_urls() {
 	done
 }
 
+# expect_app_domain <file>: the links of the mails are built on APP_DOMAIN, and with mail set the resource service does not
+# start on a value that is not an http(s) URL. A file that does not set it is not asked.
+expect_app_domain() {
+	env_defines "$1" APP_DOMAIN || return 0
+	if grep -qE "^APP_DOMAIN=[\"']?https?://[^\"'[:space:]/]" "$1"; then
+		ok
+	else
+		bad "$1 must set APP_DOMAIN to an http(s) URL, such as https://panel.example.test"
+	fi
+}
+
 shared="$(env_dir)/shared.env"
 if checked_env_file "$shared"; then
 	expect_value "$shared" REDIS_IS_CLUSTER 1
@@ -256,6 +267,7 @@ if checked_env_file "$shared"; then
 	expect_defined "$shared" SESSION_VERIFY_KEY
 	if held_here "$shared" DATABASE_URL; then expect_role "$shared" DATABASE_URL "qpanel_${ENV_NAME}_app"; fi
 	no_tool_urls "$shared"
+	expect_app_domain "$shared"
 fi
 
 for service in "${SERVICES[@]}"; do
@@ -275,6 +287,7 @@ for service in "${SERVICES[@]}"; do
 	# The logout service reads no client address; the three others must take it from nginx.
 	[ "$service" = qpanel-authenticated-logout ] || expect_value "$file" TRUST_PROXY 1
 	no_tool_urls "$file"
+	expect_app_domain "$file"
 done
 
 if [ "$MIGRATE" -eq 1 ]; then
