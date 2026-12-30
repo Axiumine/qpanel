@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034  # a sourced file: its callers use these variables
-# ops-test-lib.sh — what scripts/deploy-selftest.sh and scripts/rotate-selftest.sh share. Sourced, never run (it is not
-# named *-selftest.sh, so the pre-push hook does not run it either).
+# ops-test-lib.sh — what the deploy self-tests (through scripts/deploy-test-lib.sh) and scripts/rotate-selftest.sh share.
+# Sourced, never run (it is not named *-selftest.sh, so Gate 1 does not run it either).
 #
 # ⚠️ Nothing here touches the host, a database, the network or a key of anyone. A fixture is a `mktemp -d` tree that
 # plays the host (opt/, srv/, etc/, home/) with a `bin/` of shims put first on PATH: git, yarn, node (which also plays
