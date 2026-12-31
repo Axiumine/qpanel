@@ -66,6 +66,7 @@ const addDatacenter = async (page: Page, name: string, place: string, servers: S
     await button(page, 'Add server').click()
     const form = page.getByRole('group', { name: 'New server', exact: true })
     await field(form, 'Server name').fill(server.name)
+    await field(form, 'CPU type').selectOption('VIRTUAL')
     if (server.ip !== undefined) await field(form, 'Private IPv4').fill(server.ip)
     await button(form, 'Save new server').click()
     await expect(link(table(page, 'Servers'), server.name)).toBeVisible()
