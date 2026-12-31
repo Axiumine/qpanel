@@ -18,6 +18,9 @@ const link = (scope: Scope, name: string): Locator => scope.getByRole('link', { 
 
 const heading = (scope: Scope, name: string, level = 1): Locator => scope.getByRole('heading', { name, level, exact: true })
 
+/** The card of a node in the instance form: its fields and its "Add IP" say which node by it. */
+const card = (page: Page, number: number): Locator => page.getByRole('group', { name: `Node ${number}`, exact: true })
+
 const region = (scope: Scope, name: string): Locator => scope.getByRole('region', { name, exact: true })
 
 const table = (scope: Scope, name: string): Locator => scope.getByRole('table', { name, exact: true })
@@ -105,9 +108,9 @@ interface NodeSeed {
 }
 
 const fillNode = async (page: Page, number: number, node: NodeSeed): Promise<void> => {
-  await field(page, `Node ${number} datacenter`).selectOption({ label: node.datacenter })
-  await field(page, `Node ${number} host`).selectOption({ label: node.server })
-  if (node.role !== undefined) await field(page, `Node ${number} role`).selectOption({ label: node.role })
+  await field(card(page, number), 'Datacenter').selectOption({ label: node.datacenter })
+  await field(card(page, number), 'Host').selectOption({ label: node.server })
+  if (node.role !== undefined) await field(card(page, number), 'Role').selectOption({ label: node.role })
 }
 
 interface InstanceSeed {
@@ -183,8 +186,8 @@ test('an instance is refused, made, edited and deleted', async ({ signedInPage: 
     await expectRefused(field(page, 'Name'), 'Enter the instance name.')
     await expect(page.getByRole('switch', { name: 'Production', exact: true })).toHaveAttribute('aria-invalid', 'true')
     await expect(page.getByText('Choose at least one environment.')).toBeVisible()
-    await expectRefused(field(page, 'Node 1 datacenter'), 'Choose the datacenter.')
-    await expectRefused(field(page, 'Node 1 host'), 'Choose the server.')
+    await expectRefused(field(card(page, 1), 'Datacenter'), 'Choose the datacenter.')
+    await expectRefused(field(card(page, 1), 'Host'), 'Choose the server.')
     await expectScreen(page, 'instance-create-empty-refused.png')
   })
 
@@ -196,32 +199,32 @@ test('an instance is refused, made, edited and deleted', async ({ signedInPage: 
       nodes: [{ datacenter: 'Solo Falkenstein', server: 'solo-bare' }]
     })
     await button(page, 'Save new instance').click()
-    await expectRefused(field(page, 'Node 1 IP'), 'This server has no IP address: write one.')
+    await expectRefused(field(card(page, 1), 'IP'), 'This server has no IP address: write one.')
     await expect(page).toHaveURL(/\/instances\/new$/)
     await expectScreen(page, 'instance-create-no-address.png')
   })
 
   await test.step('a bad address and a bad parameter are refused', async () => {
-    await field(page, 'Node 1 host').selectOption({ label: 'solo-a' })
-    await expect(field(page, 'Node 1 IP')).toHaveAttribute('placeholder', '192.0.2.10')
-    await expect(field(page, 'Node 1 port')).toHaveAttribute('placeholder', '5432')
-    await field(page, 'Node 1 IP').fill('http://solo')
-    await field(page, 'Node 1 port').fill('99999')
+    await field(card(page, 1), 'Host').selectOption({ label: 'solo-a' })
+    await expect(field(card(page, 1), 'IP')).toHaveAttribute('placeholder', '192.0.2.10')
+    await expect(field(card(page, 1), 'Port')).toHaveAttribute('placeholder', '5432')
+    await field(card(page, 1), 'IP').fill('http://solo')
+    await field(card(page, 1), 'Port').fill('99999')
     await button(page, 'Add parameter').click()
     await field(page, 'Parameter 1 key').fill('connect_timeout')
     await field(page, 'Parameter 1 type').selectOption({ label: 'Number' })
     await field(page, 'Parameter 1 value').fill('soon')
     await button(page, 'Save new instance').click()
 
-    await expectRefused(field(page, 'Node 1 IP'), 'Enter a host name or an IP address, with no port or scheme.')
-    await expectRefused(field(page, 'Node 1 port'), 'Enter a port from 1 to 65535.')
+    await expectRefused(field(card(page, 1), 'IP'), 'Enter a host name or an IP address, with no port or scheme.')
+    await expectRefused(field(card(page, 1), 'Port'), 'Enter a port from 1 to 65535.')
     await expectRefused(field(page, 'Parameter 1 value'), 'Enter a number.')
     await expectScreen(page, 'instance-create-address-refused.png')
   })
 
   await test.step('it is saved and shown', async () => {
-    await field(page, 'Node 1 IP').fill('')
-    await field(page, 'Node 1 port').fill('')
+    await field(card(page, 1), 'IP').fill('')
+    await field(card(page, 1), 'Port').fill('')
     await field(page, 'Parameter 1 value').fill('10')
     await field(page, 'Version').fill('16.4')
     await field(page, 'Notes').fill('Main ledger database.')
@@ -258,7 +261,7 @@ test('an instance is refused, made, edited and deleted', async ({ signedInPage: 
     await expect(heading(page, 'Edit instance')).toBeVisible()
     await expect(field(page, 'Name')).toHaveValue('Ledger db')
     await expect(page.getByText('An instance keeps its engine.')).toBeVisible()
-    await expect(field(page, 'Node 1 IP')).toHaveAttribute('placeholder', '192.0.2.10')
+    await expect(field(card(page, 1), 'IP')).toHaveAttribute('placeholder', '192.0.2.10')
     await expectScreen(page, 'instance-edit-form.png')
 
     await field(page, 'Version').fill('17.2')
@@ -324,14 +327,14 @@ test('a replica set and a Sentinel deployment take several nodes with roles', as
   await test.step('a MongoDB replica set with roles, order and parameters', async () => {
     await field(page, 'Topology').selectOption({ label: 'Replica set' })
     await field(page, 'Replica set name').fill('rs0')
-    await field(page, 'Node 1 role').selectOption({ label: 'Data node' })
-    await field(page, 'Node 2 role').selectOption({ label: 'Data node' })
-    await field(page, 'Node 3 role').selectOption({ label: 'Arbiter' })
+    await field(card(page, 1), 'Role').selectOption({ label: 'Data node' })
+    await field(card(page, 2), 'Role').selectOption({ label: 'Data node' })
+    await field(card(page, 3), 'Role').selectOption({ label: 'Arbiter' })
 
     await button(page, 'Move node 3 up').click()
-    await expect(field(page, 'Node 2 role')).toHaveValue('arbiter')
+    await expect(field(card(page, 2), 'Role')).toHaveValue('arbiter')
     await button(page, 'Move node 2 down').click()
-    await expect(field(page, 'Node 3 role')).toHaveValue('arbiter')
+    await expect(field(card(page, 3), 'Role')).toHaveValue('arbiter')
 
     await button(page, 'Add parameter').click()
     await field(page, 'Parameter 1 key').fill('authSource')
@@ -344,13 +347,13 @@ test('a replica set and a Sentinel deployment take several nodes with roles', as
     await field(page, 'Parameter 3 key').fill('retryWrites')
     await field(page, 'Parameter 3 type').selectOption({ label: 'Yes or no' })
     await field(page, 'Parameter 3 value').selectOption({ label: 'Yes' })
-    await button(page, 'Add address to node 1').click()
-    await field(page, 'Node 1 IP 2').fill('198.51.100.21')
-    await button(page, 'Add address to node 2').click()
+    await button(card(page, 1), 'Add IP').click()
+    await field(card(page, 1), 'IP 2').fill('198.51.100.21')
+    await button(card(page, 2), 'Add IP').click()
     await button(page, 'Remove address 2 of node 2').click()
-    await expect(field(page, 'Node 2 IP 2')).toHaveCount(0)
+    await expect(field(card(page, 2), 'IP 2')).toHaveCount(0)
     for (const [index, address] of ['192.0.2.21', '192.0.2.22', '192.0.2.23'].entries()) {
-      await expect(field(page, `Node ${index + 1} IP`)).toHaveAttribute('placeholder', address)
+      await expect(field(card(page, index + 1), 'IP')).toHaveAttribute('placeholder', address)
     }
     await expectScreen(page, 'instance-mongo-form.png')
 
@@ -376,7 +379,7 @@ test('a replica set and a Sentinel deployment take several nodes with roles', as
       ]
     })
     await field(page, 'Master name').fill('sessions')
-    await expect(field(page, 'Node 2 port')).toHaveAttribute('placeholder', '26379')
+    await expect(field(card(page, 2), 'Port')).toHaveAttribute('placeholder', '26379')
     await expectScreen(page, 'instance-sentinel-form.png')
 
     await saveNewInstance(page, 'Session sentinel')
@@ -889,7 +892,7 @@ test('MongoDB and Redis have their own names and connection formats', async ({ s
     await field(page, 'Topology').selectOption({ label: 'Redis Cluster' })
     const warning = page.getByRole('alert').filter({ hasText: 'A Redis Cluster has database 0 only.' })
     await expect(warning).toContainText('(3)')
-    await expect(field(page, 'Node 1 IP')).toHaveAttribute('placeholder', '192.0.2.61')
+    await expect(field(card(page, 1), 'IP')).toHaveAttribute('placeholder', '192.0.2.61')
     await expectScreen(page, 'instance-redis-cluster-warning.png')
     await button(page, 'Save instance').click()
     await expect(heading(page, 'Format redis')).toBeVisible()
