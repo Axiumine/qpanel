@@ -109,6 +109,9 @@ subst_user() {
 
 subst_user
 sed -i "s#^pid /run/nginx.pid;#pid $T/nginx.pid;#" "$CONF/nginx.conf"
+# `auto` is one worker a core, and each takes async I/O events from a limit of the whole host (fs.aio-max-nr): on a CI server
+# with many cores, beside other jobs, `io_setup()` fails and is logged at emerg. Two workers serve this suite.
+sed -i 's#^worker_processes auto;#worker_processes 2;#' "$CONF/nginx.conf"
 
 find "$CONF" -name '*.conf' -print0 | xargs -0 sed -i -E \
 	-e "s#/var/log/nginx#$LOG#g" \
