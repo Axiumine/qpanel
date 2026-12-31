@@ -21,7 +21,7 @@
 | Enum | Values |
 |---|---|
 | `environment` | `development`, `testing`, `staging`, `production` |
-| `db_engine` | `mongodb`, `redis`, `postgres`, `mysql` |
+| `db_engine` | `mongodb`, `redis`, `postgres`, `mysql`, `neo4j`, `qdrant` |
 | `db_topology` | `standalone`, `replica_set`, `sharded`, `cluster`, `sentinel` |
 | `invoice_frequency` | `monthly`, `quarterly`, `semiannual`, `annual`, `one_off` |
 | `currency` | `eur`, `usd`, `gbp`, `chf` |
@@ -136,8 +136,9 @@ Audit actions so far (`audit_event.action`, free text; a new one is added here w
 | `ssh_knock_sent` | `knockServer` (admin-authenticated-resource), before the first packet: without the row nothing is sent | `server` / the server's id | `{ sequence: 'open' }` or `{ sequence: 'close' }` |
 | `admin_password_reset` | `qpanel-db-setup` `admin reset-password` (Phase 21), the server-side way out of a forgotten password or a lock-out | `admin` / `1` | none |
 
-Role catalogues per engine (MongoDB, PostgreSQL, MySQL, Redis) live in `qpanel-common` and are validated on
-write; free entries are allowed with a warning. The plan (§2) lists them.
+Role catalogues per engine (MongoDB, PostgreSQL, MySQL, Redis, Neo4j, Qdrant) live in `qpanel-common` and are validated on
+write; free entries are allowed with a warning. The plan (§2) lists them. For Qdrant, which has no users, a `db_account` or
+`app_database_user` is one API key: `username` is the key's name and the secret is the key (ADR-117).
 
 ## Billing (ADR-019)
 
