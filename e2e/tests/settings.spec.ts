@@ -137,6 +137,7 @@ test('ISO images are added, edited and deleted', async ({ signedInPage: page }) 
 
     await page.getByRole('button', { name: 'Add server' }).click()
     await page.getByLabel('Server name', { exact: true }).fill('iso-server')
+    await page.getByLabel('CPU type', { exact: true }).selectOption('VIRTUAL')
     await page.getByLabel('ISO image', { exact: true }).selectOption({ label: ISO_DEBIAN })
     await page.getByRole('button', { name: 'Save new server' }).click()
     await expect(page.getByRole('link', { name: 'iso-server', exact: true })).toBeVisible()
