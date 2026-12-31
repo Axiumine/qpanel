@@ -13,7 +13,7 @@ Back office for a web agency. One admin keeps, in one place:
 - their **domains** (registrar, expiry date, holder, price, invoice frequency and payment terms), **subdomains**, and
   the **services** running on each subdomain, optionally priced the same way;
 - the **datacenters** the agency runs in and the **database instances** there (MongoDB, Redis,
-  PostgreSQL, MySQL), with server parameters and the management accounts of each one;
+  PostgreSQL, MySQL, Neo4j, Qdrant), with server parameters and the management accounts of each one;
 - the **servers** of each datacenter, with how each is reached over **SSH**: address, port knocking, jump host, and its
   users with their passwords, keys and ready-to-copy commands;
 - the **application databases** each subdomain uses, with their credentials and every connection-string
@@ -40,7 +40,7 @@ Back office for a web agency. One admin keeps, in one place:
 | Datacenter providers | Kept in Settings: name, and optionally website, user name, password, logo and map colour |
 | SSH access | Per server: host and port, port knocking with ordered ports, jump host; any number of users, each with ordered ways to log in (public key, password, one-time code), every way with its own password, one-time secret and note, and keys (key file, security key or passkey, certificate); the knock, `ssh` and `~/.ssh/config` commands ready to copy |
 | Database instances | Per datacenter, any number of the same engine; standalone or multi-node (replica set, cluster), nodes may span datacenters; each serves one or more environments |
-| Management accounts | Per instance: username, password, engine-specific roles (e.g. `root`, `userAdminAnyDatabase`, `SUPERUSER`) |
+| Management accounts | Per instance: username, password, engine-specific roles (e.g. `root`, `userAdminAnyDatabase`, `SUPERUSER`); a Qdrant account is a named API key |
 | Application databases | Per subdomain: instance, database name, user, password, roles, environment; each subdomain shows its databases, and each database the subdomains that use it |
 | Connection helpers | Every way to write the connection data, plus the script that creates the database and its user |
 | Statistics | Totals, expiring domains, yearly fees (price × invoices per year, a one-off counted once), instances per engine, databases and their users per engine and environment (an instance that serves several is counted as shared) |
@@ -53,6 +53,8 @@ Back office for a web agency. One admin keeps, in one place:
 | PostgreSQL | `postgresql://` URI, keyword/value DSN, `psql` command, `PG*` env vars, JDBC, `pg` config, `CREATE ROLE` / `CREATE DATABASE` / `GRANT` script |
 | MySQL | `mysql://` URI, `mysql` CLI, JDBC, `mysql2` config, env vars, `CREATE DATABASE` / `CREATE USER` / `GRANT` script |
 | Redis | `redis://` and `rediss://` URIs with user and db index, `redis-cli` command, Sentinel form, node-redis and ioredis config, `ACL SETUSER` script |
+| Neo4j | `neo4j://` and `neo4j+s://` URIs, `cypher-shell` command, Node driver, env vars, Cypher database, user and role script |
+| Qdrant | REST URL, `curl` with the `api-key` header, `@qdrant/js-client-rest` config, env vars, collection script |
 
 Passwords are percent-encoded inside URIs and stay masked until revealed. Copy puts the real password on the clipboard
 while the screen stays masked (ADR-035). A MongoDB instance with an SRV host shows the connections without it too.

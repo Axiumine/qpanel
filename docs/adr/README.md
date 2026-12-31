@@ -121,3 +121,4 @@ names the decision's row in the project plan (D1–D14), where it has one.
 | [114](./ADR-114-ci-runs-on-runner4-a-server-of-its-own.md) | CI runs on `runner4`, a server of its own | supersedes ADR-079 and ADR-081, and in part 014, 051, 061, 083, 097 and 106 | accepted |
 | [115](./ADR-115-the-web-app-mutates-in-one-job.md) | The web app mutates in one job | supersedes ADR-067 | accepted |
 | [116](./ADR-116-the-next-renewal-is-counted-from-the-day-of-purchase.md) | The next renewal of a server is counted from the day it was bought | supersedes ADR-089 | accepted |
+| [117](./ADR-117-neo4j-and-qdrant-instances.md) | qPanel keeps Neo4j and Qdrant instances; a Qdrant account is an API key | — | accepted |

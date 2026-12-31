@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+One migration: two values added to `qpanel.db_engine`.
+
+### Added
+
+- Neo4j and Qdrant instances, with their accounts (a named API key on Qdrant), databases or collections, connection outputs and
+  statistics (ADR-117).
+
 ## [0.5.1] - 2026-12-30
 
 No migration and no unit change. `ops/deploy/` changed: update the operations checkout.
