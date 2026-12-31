@@ -1046,6 +1046,8 @@ fi
 
 if grep -qE '\[(emerg|alert|crit)\]' "$LOG/error.log" "$LOG"/qpanel.error.log 2>/dev/null; then
 	fail 'the error log holds an emerg, alert or crit entry'
+	# The entries themselves: the logs go with the run, and without them a failure cannot be read.
+	grep -hE '\[(emerg|alert|crit)\]' "$LOG/error.log" "$LOG"/qpanel.error.log 2>/dev/null | head -n 10
 else
 	pass 'the error log holds no emerg, alert or crit entry'
 fi
