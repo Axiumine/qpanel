@@ -624,10 +624,11 @@ test('servers have hardware, addresses and reverse DNS, and hold what they use',
     await page.getByLabel('Name', { exact: true }).fill('dc-db')
     await page.getByLabel('Version', { exact: true }).fill('16.4')
     await page.getByLabel('Production', { exact: true }).check()
-    await page.getByLabel('Node 1 datacenter', { exact: true }).selectOption({ label: 'DC Servers' })
-    await page.getByLabel('Node 1 host', { exact: true }).selectOption({ label: 'web-alpha' })
+    const node = page.getByRole('group', { name: 'Node 1', exact: true })
+    await node.getByLabel('Datacenter', { exact: true }).selectOption({ label: 'DC Servers' })
+    await node.getByLabel('Host', { exact: true }).selectOption({ label: 'web-alpha' })
     // A blank IP is the server's private address.
-    await expect(page.getByLabel('Node 1 IP', { exact: true })).toHaveAttribute('placeholder', '198.51.100.10')
+    await expect(node.getByLabel('IP', { exact: true })).toHaveAttribute('placeholder', '198.51.100.10')
     await page.getByRole('button', { name: 'Save new instance' }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'dc-db' })).toBeVisible()
 
