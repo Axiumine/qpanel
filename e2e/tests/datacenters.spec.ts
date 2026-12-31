@@ -599,6 +599,7 @@ test('servers have hardware, addresses and reverse DNS, and hold what they use',
   await test.step('a taken name is refused', async () => {
     await page.getByRole('button', { name: 'Add server', exact: true }).click()
     await serverName.fill('web-alpha')
+    await page.getByLabel('CPU type', { exact: true }).selectOption('VIRTUAL')
     await page.getByRole('button', { name: 'Save new server' }).click()
     await expectToast(page, 'This datacenter already has a server of that name. Choose another name.')
     await invalid(serverName)
