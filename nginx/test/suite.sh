@@ -1046,6 +1046,9 @@ fi
 
 if grep -qE '\[(emerg|alert|crit)\]' "$LOG/error.log" "$LOG"/qpanel.error.log 2>/dev/null; then
 	fail 'the error log holds an emerg, alert or crit entry'
+	# Each line is cut at its first `?`, so that no query string reaches the job log.
+	grep -hE '\[(emerg|alert|crit)\]' "$LOG/error.log" "$LOG"/qpanel.error.log 2>/dev/null |
+		head -n 20 | sed 's/?.*/?.../; s/^/        /'
 else
 	pass 'the error log holds no emerg, alert or crit entry'
 fi
